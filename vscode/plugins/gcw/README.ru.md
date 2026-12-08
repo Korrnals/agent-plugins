@@ -23,7 +23,7 @@ GCW (General Coding Workflow) — инженерная команда в вид�
 1. Откройте **VS Code**.
 2. Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins**.
 3. **Configure Marketplaces** → **Add Marketplace** → добавьте:
-   `https://github.com/Korrnals/vscode-plugins`
+   `https://github.com/Korrnals/agent-plugins`
 4. Найдите **gcw** в списке маркетплейса → **Install**.
 5. Откройте свежую сессию чата: агенты появятся в пикере как `GCW: …`.
 

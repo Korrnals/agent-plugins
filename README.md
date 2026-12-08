@@ -5,12 +5,12 @@ harness'ов. Структура — per-integration roots: содержимое
 в своей ветке раскладки, манифесты каждого харнесса лежат по пути, который
 фиксирует его контракт.
 
-> **Статус (08.12.2026).** До cutover канонами обёрток остаются исходные репо
+> **Статус (09.12.2026).** Cutover выполнен (волна `agent-plugins-hub-prep` +
+> wave A, 08–09.12.2026): канон обёрток, канонические иконки и все ссылки
+> манифестов перенесены в этот хаб; иконки — в `assets/icons/`. Исходные репо
 > [Korrnals/zcode-plugins](https://github.com/Korrnals/zcode-plugins) и
-> [Korrnals/vscode-plugins](https://github.com/Korrnals/vscode-plugins); хаб
-> подготовлен волной `agent-plugins-hub-prep`. Приём иконок и перепривязка
-> машин выполняются на cutover (координация GWS); старые репо умирают после
-> перепривязки.
+> [Korrnals/vscode-plugins](https://github.com/Korrnals/vscode-plugins)
+> архивируются — упоминания ниже (снимок источников) исторические.
 
 ## Каталог: плагин × интеграция × версия
 

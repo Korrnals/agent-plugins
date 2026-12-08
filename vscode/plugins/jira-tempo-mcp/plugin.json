@@ -13,7 +13,7 @@
   "author": {
     "name": "Korrnals"
   },
-  "repository": "https://github.com/Korrnals/vscode-plugins",
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/jira-tempo-mcp",
   "license": "MIT",
   "agents": [
     "./agents"

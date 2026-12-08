@@ -18,7 +18,7 @@
       },
       "category": "productivity",
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/google-workspace.svg",
-      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/google-workspace",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/google-workspace",
       "examplePrompts": [
         "Walk me through Google Workspace setup: create the OAuth client, then authorize via browser",
         "Authorize my Google account via browser and show my 5 most recent unread emails",
@@ -39,7 +39,7 @@
       },
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/gcw.svg",
-      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/gcw",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/gcw",
       "examplePrompts": [
         "Use the GCW team: add rate limiting to the API - implementation, tests and a review wave",
         "/gcw-tasks show the current project board",
@@ -60,7 +60,7 @@
       },
       "category": "productivity",
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/vesma.svg",
-      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/vesma",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/vesma",
       "examplePrompts": [
         "Remember: we chose PostgreSQL over MongoDB because of JSONB index performance",
         "What did we decide about the rate limiter last week, and why?",
@@ -81,7 +81,7 @@
       },
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/bathys.svg",
-      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/bathys",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/bathys",
       "examplePrompts": [
         "Research how project X solved latency spikes and give me a cited summary with URLs",
         "Verify the claim in this blog post against two independent sources",
@@ -102,7 +102,7 @@
       },
       "category": "productivity",
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/jira-tempo-mcp.svg",
-      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/jira-tempo-mcp",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/jira-tempo-mcp",
       "examplePrompts": [
         "Generate my weekly worklog report for the current week and save it as markdown",
         "Log 3h on ABC-123 with a summary of what was done",

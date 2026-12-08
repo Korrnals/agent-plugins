@@ -23,7 +23,7 @@ canonical GCW repository.
 1. Open **VS Code**.
 2. Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins**.
 3. **Configure Marketplaces** → **Add Marketplace** → add:
-   `https://github.com/Korrnals/vscode-plugins`
+   `https://github.com/Korrnals/agent-plugins`
 4. Find **gcw** in the marketplace list → **Install**.
 5. Start a fresh chat session: the agents appear in the agent picker as `GCW: …`.
 
