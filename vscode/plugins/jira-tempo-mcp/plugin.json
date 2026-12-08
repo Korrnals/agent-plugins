@@ -1,0 +1,24 @@
+{
+  "name": "jira-tempo-mcp",
+  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in VS Code Copilot: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token (environment variables, see README).",
+  "version": "0.8.3",
+  "keywords": [
+    "jira",
+    "tempo",
+    "mcp",
+    "worklog",
+    "timesheets",
+    "reports"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/vscode-plugins",
+  "license": "MIT",
+  "agents": [
+    "./agents"
+  ],
+  "skills": [
+    "./skills"
+  ]
+}

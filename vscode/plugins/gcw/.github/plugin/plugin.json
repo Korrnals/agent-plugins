@@ -1,0 +1,26 @@
+{
+  "name": "gcw",
+  "description": "GCW — General Coding Workflow: a full IT-team of Copilot agents (46 specialists), 132 workflow skills — 9 of them slash skills converted from the GCW prompt files. Built from the canonical GCW repository.",
+  "version": "0.49.0",
+  "keywords": [
+    "team",
+    "agents",
+    "workflow",
+    "copilot",
+    "multi-agent",
+    "orchestration",
+    "best-practices",
+    "gcw"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/vscode-plugins",
+  "license": "MIT",
+  "agents": [
+    "./agents"
+  ],
+  "skills": [
+    "./skills"
+  ]
+}

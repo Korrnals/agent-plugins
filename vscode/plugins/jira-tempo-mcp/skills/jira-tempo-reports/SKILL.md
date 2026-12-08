@@ -1,0 +1,118 @@
+---
+name: jira-tempo-reports
+description: (JTM) Domain skill for the JTM: Jira Tempo Reports agent — picker flow (VS Code-hosted sessions) and host-specific behavior. The universal report matrix, work scenarios (including time tracking with a summary comment and task creation + decomposition), and the worklog-comment style contract live in JTM_AGENT.md next to this skill file in the plugin.
+user-invocable: false
+---
+
+# jira-tempo-reports
+
+This skill is the host-behavior companion to `JTM_AGENT.md` (shipped
+in this plugin's skill directory, next to this `SKILL.md`). It covers
+ONLY the interactive picker flow (`vscode_askQuestions` — when a
+VS Code-style UI is available) and the host
+behavior nuances — the report knowledge itself (report matrix,
+parameter semantics, work scenarios — including the two write
+scenarios, time tracking with a summary comment and task creation
++ decomposition —, the worklog-comment style contract, and fallback
+rules) lives in `JTM_AGENT.md`. **Do not duplicate that
+content here.** Time tracking covers a single `create_worklog` entry
+and the `create_worklogs` batch (retrospective week, ≤20 entries,
+per-entry confirmation and per-entry result) — the batch contract
+lives in `JTM_AGENT.md` §Scenario 5.
+
+Tool names: this document (and `JTM_AGENT.md`) reference the MCP tools
+by their server-side names (`generate_weekly_report`, `list_worklogs`,
+…); in VS Code Copilot Chat they surface under the `jira-tempo` server
+namespace — e.g. `jira-tempo/generate_weekly_report`,
+`jira-tempo/create_worklogs`. Same tools, prefixed names.
+
+## When to apply
+
+- The `JTM: Jira Tempo Reports` agent is running inside VS Code
+  Copilot Chat (picker UI available) and receives a report request.
+- VS Code UI tools (`vscode_askQuestions`) are available.
+- A clarification is needed on type / format / period / user before
+  calling a `jira-tempo` MCP generator (report requests), or on the
+  project key for task creation (§Scenario 6 of `JTM_AGENT.md`).
+- A confirmation is needed before `create_worklogs` runs (batch
+  write — the per-entry breakdown is confirmed with the user first)
+  or before `create_issue_from_template` runs
+  (it is not idempotent — a rerun duplicates the task tree).
+
+## When NOT to apply
+
+- VS Code UI is unavailable (headless CI, non-VS Code host, CLI
+  mode) — fall back to prose clarifying questions (see
+  `JTM_AGENT.md` §Parameter semantics; max 2 questions with
+  recommended defaults).
+- The user already specified type + format + period + user in their
+  first message — skip the picker and run the generator directly.
+- The request is a Jira operation outside this agent's scope
+  (`delete_worklog`, issue/comment/worklog updates, template file
+  authoring), analytics beyond raw aggregation, or non-Jira data —
+  see `JTM_AGENT.md` §Hard rules.
+
+## Interactive picker flow
+
+The agent makes **one** `vscode_askQuestions` call (up to 4 questions)
+to keep the flow atomic. The picker replaces prose clarifying questions
+when VS Code UI is available.
+
+### Question 0 — quick-default one-click option (always present)
+
+A `pick` (single-select) question with these options:
+
+| Label (click) | Effect |
+|---|---|
+| **📊 Недельный отчёт (по умолчанию)** | Runs `generate_weekly_report(template="default", format="txt", username=<get_current_user>, target_date=<today>)` immediately — the generator resolves the week (Mon–Fri) itself. Skips follow-up questions. Handles the 80% case (single user, current week, basic report) in one click. |
+| **🎯 Настроить параметры** | Shows follow-up questions (type, format, period, user, path). |
+| **👥 Командный отчёт** | Shows users (multi-select) + type/format/period follow-ups for a team report. |
+
+The first option is the one-click default. If the user wants "the
+usual", they click once and the agent runs without further
+interaction.
+
+### Follow-up questions (only if "Настроить" or "Командный")
+
+| # | Input type | Question | Default |
+|---|---|---|---|
+| 1 | `pick` | Тип отчёта (see `JTM_AGENT.md` §7-type matrix) | `basic` |
+| 2 | `pick` | Формат (txt, md, json) | follows type |
+| 3a | `input` | Целевая неделя — любая дата внутри неё (ISO YYYY-MM-DD); генератор развернёт её в пн–пт сам | today (current week) |
+| 3b | `input` | Период team-отчёта — начало и конец через запятую (ISO YYYY-MM-DD) | Monday and Friday of the current week |
+| 4 | `input` | Пользователь (Jira username; comma-separated for team) | `get_current_user` |
+| 5 | `input` | Путь сохранения (абсолютный) | `REPORT_OUTPUT_DIR` from config |
+
+Empty inputs fall back to the documented default; the agent states the
+chosen default in the response.
+
+### Picker behavior rules
+
+- **Atomic.** One `vscode_askQuestions` call per clarification round —
+  not a sequence of single-question dialogs.
+- **Skip when resolved.** If the user named a period ("W29") or user
+  ("for alice") in their message, do not re-ask those axes. The
+  picker only covers axes the user left ambiguous.
+- **No "are you sure?" loop.** Once the dialog closes, proceed.
+- **Report the saved file path** after the generator runs.
+
+## Clarifying questions (prose fallback)
+
+When VS Code UI is unavailable (headless, CLI, non-VS Code host), fall
+back to prose clarifying questions. The substantive axes, defaults,
+and the 2-question grouping live in `JTM_AGENT.md` §Parameter
+semantics — do not duplicate the matrix here. Apply those defaults;
+ask at most 2 questions, each with a recommended default the user can
+accept silently.
+
+## Hard rules
+
+The hard rules (only `jira-tempo` MCP tools; writes scoped to
+`create_worklog` / batch `create_worklogs` with a style-contract
+comment on every entry, and issue creation;
+no secrets; state the file path; fallback explicit; match type to
+audience) live in `JTM_AGENT.md` §Hard rules and in the
+`JTM: Jira Tempo Reports` agent body. This skill does not re-state
+them — apply both sources, with `JTM_AGENT.md` as the authority for
+report composition and the agent body as the authority for VS Code
+behavior.

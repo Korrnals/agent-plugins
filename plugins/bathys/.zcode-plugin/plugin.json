@@ -1,0 +1,37 @@
+{
+  "name": "bathys",
+  "version": "0.14.3",
+  "description": "Bathys deep research for ZCode: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher subagent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
+  "description_i18n": {
+    "en": "Bathys deep research for ZCode: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher subagent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
+    "ru-RU": "Глубокий ресёрч Bathys для ZCode: локальный MCP-сервис поиска, который реализует весь конвейер сам — метапоиск с дедупликацией, двухуровневое извлечение, дистилляция под запрос с жёсткими токен-бюджетами, TTL-кэш и robots-этика. Включает субагента bathys-researcher и скиллы deep-dive / source-audit. Требует установленный на этой машине пакет bathys (установка одной командой — см. скилл bathys-setup)."
+  },
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "agents": "./agents",
+  "skills": "./skills",
+  "userConfig": {
+    "bathysBin": {
+      "type": "string",
+      "title": "Path to the bathys binary (optional)",
+      "description": "Full path to the bathys executable if it is neither in the official venv (~/.local/share/bathys/venv/bin/bathys) nor on PATH. Leave empty otherwise - the launcher resolves it automatically.",
+      "default": "",
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "bathys": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh"
+      ],
+      "env": {
+        "BATHYS_BIN": "${user_config.bathysBin}"
+      },
+      "timeoutMs": 120000
+    }
+  }
+}

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Bathys — local deep research service">
+  <defs>
+    <linearGradient id="bt-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d2b45"/>
+      <stop offset="0.5" stop-color="#0a2038"/>
+      <stop offset="1" stop-color="#04101f"/>
+    </linearGradient>
+    <radialGradient id="bt-vignette" cx="0.5" cy="0.22" r="0.9">
+      <stop offset="0" stop-color="#14415f" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#04101f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bt-hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9af2e8"/>
+      <stop offset="0.5" stop-color="#5fd0c5"/>
+      <stop offset="1" stop-color="#2e9d94"/>
+    </linearGradient>
+    <radialGradient id="bt-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#9af2e8" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#5fd0c5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bt-bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bt-vignette)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#5fd0c5" stroke-opacity="0.2" stroke-width="1.5"/>
+
+  <!-- light shafts from the surface -->
+  <g fill="#bdf3ec" stroke="none">
+    <polygon points="40,4 52,4 30,44 24,44" opacity="0.07"/>
+    <polygon points="66,4 74,4 58,40 52,40" opacity="0.09"/>
+    <polygon points="92,4 104,4 84,46 78,46" opacity="0.07"/>
+  </g>
+
+  <!-- sonar rings, expanding upward from the vessel -->
+  <g fill="none" stroke="#5fd0c5" stroke-linecap="round">
+    <path d="M32 58 A36 36 0 0 1 96 58" stroke-width="2" stroke-opacity="0.5"/>
+    <path d="M22 58 A46 46 0 0 1 106 58" stroke-width="2" stroke-opacity="0.3"/>
+    <path d="M12 58 A56 56 0 0 1 116 58" stroke-width="2" stroke-opacity="0.16"/>
+    <line x1="64" y1="52" x2="64" y2="26" stroke-width="2" stroke-opacity="0.55"/>
+    <circle cx="64" cy="23" r="2.5" fill="#bdf3ec" stroke="none"/>
+  </g>
+
+  <!-- bathyscaphe: float tank on top, crew sphere below -->
+  <g>
+    <ellipse cx="64" cy="66" rx="26" ry="12" fill="url(#bt-hull)"/>
+    <circle cx="64" cy="84" r="15" fill="url(#bt-hull)"/>
+    <circle cx="64" cy="84" r="7" fill="#04101f" opacity="0.55"/>
+    <circle cx="64" cy="84" r="7" fill="none" stroke="#e6fffb" stroke-width="1.6" stroke-opacity="0.85"/>
+    <rect x="52" y="76" width="24" height="3" rx="1.5" fill="#04101f" opacity="0.35"/>
+    <!-- skids -->
+    <path d="M50 97 L46 103 M78 97 L82 103" fill="none" stroke="#2e9d94" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- rudder -->
+    <path d="M90 62 L98 58 L98 72 L90 70 Z" fill="#2e9d94"/>
+  </g>
+
+  <!-- glow halo behind the vessel -->
+  <circle cx="64" cy="78" r="26" fill="url(#bt-glow)" opacity="0.5"/>
+
+  <!-- rising bubbles -->
+  <g fill="#bdf3ec">
+    <circle cx="42" cy="100" r="1.8" opacity="0.5"/>
+    <circle cx="88" cy="94" r="2.2" opacity="0.4"/>
+    <circle cx="50" cy="110" r="1.4" opacity="0.35"/>
+    <circle cx="78" cy="108" r="1.6" opacity="0.3"/>
+  </g>
+
+  <!-- seabed hint -->
+  <path d="M4 116 Q 34 110 64 116 T 124 116" fill="none" stroke="#2e9d94" stroke-width="1.5" stroke-opacity="0.35"/>
+</svg>

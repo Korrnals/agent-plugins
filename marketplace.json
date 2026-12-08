@@ -1,0 +1,112 @@
+{
+  "name": "korrnals-community",
+  "displayName": "Korrnals Community",
+  "description": "Korrnals community plugins: Google Workspace MCP bridge, GCW IT-team workflow, Vesma agent memory, Bathys deep research, Jira+Tempo worklog tracking.",
+  "plugins": [
+    {
+      "name": "google-workspace",
+      "source": "./plugins/google-workspace",
+      "version": "0.1.5",
+      "description": "Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People directly in ZCode, powered by Google's official remote MCP servers. One-time browser sign-in with automatic token refresh; destructive tools (trash, spam, filters) are disabled out of the box and every tool can be toggled with wildcard masks. Setup: paste your Google OAuth client credentials in the plugin Configuration below, then restart the session - the Google sign-in opens in your browser automatically. Full docs are on the plugin homepage.",
+      "displayName": "Google Workspace MCP",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "productivity",
+      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/google-workspace.svg",
+      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/google-workspace",
+      "examplePrompts": [
+        "Walk me through Google Workspace setup: create the OAuth client, then authorize via browser",
+        "Authorize my Google account via browser and show my 5 most recent unread emails",
+        "Summarize today's inbox and draft replies to anything from my team",
+        "Create a draft to alex@example.com saying I approve the marketing plan"
+      ],
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/google-workspace-hero.svg"
+    },
+    {
+      "name": "gcw",
+      "source": "./plugins/gcw",
+      "version": "0.49.0",
+      "description": "GCW - General Coding Workflow: a full IT-team of 46 ZCode subagents across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE) with 124 workflow skills and 9 slash commands. Chief of Staff routes any task to the right senior; releases follow a disciplined release train. Source code and documentation: see the plugin homepage.",
+      "displayName": "GCW IT-Team",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "developer-tools",
+      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/gcw.svg",
+      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/gcw",
+      "examplePrompts": [
+        "Use the GCW team: add rate limiting to the API - implementation, tests and a review wave",
+        "/gcw-tasks show the current project board",
+        "Assemble a research wave: compare vector databases and recommend one with tradeoffs",
+        "Run a code review of the current diff with security and QA specialists"
+      ],
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/gcw-hero.svg"
+    },
+    {
+      "name": "vesma",
+      "source": "./plugins/vesma",
+      "version": "6.18.0",
+      "description": "Long-term memory for your agent: MCP connector to a self-hosted Vesma server (semantic memory with hybrid search, session checkpoints that survive compaction, project code graph, parallel-session awareness, lossless context compression) plus the full vesma-* skill set for memory discipline. Point it at your Vesma URL in the plugin Configuration below - everything else is automatic. Server project and documentation: see the plugin homepage.",
+      "displayName": "Vesma Agent Memory",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "productivity",
+      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/vesma.svg",
+      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/vesma",
+      "examplePrompts": [
+        "Remember: we chose PostgreSQL over MongoDB because of JSONB index performance",
+        "What did we decide about the rate limiter last week, and why?",
+        "Recall the payments project context and continue where we stopped",
+        "Save a checkpoint: current goal, progress and open questions"
+      ],
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/vesma-hero.svg"
+    },
+    {
+      "name": "bathys",
+      "source": "./plugins/bathys",
+      "version": "0.14.3",
+      "description": "Bathys deep research for your agent: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier page extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Ships the bathys-researcher subagent and the deep-dive / source-audit skills. One-time install of the bathys package on this machine (one-liner installer, see the bathys-setup skill).",
+      "displayName": "Bathys Deep Research",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "developer-tools",
+      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/bathys.svg",
+      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/bathys",
+      "examplePrompts": [
+        "Research how project X solved latency spikes and give me a cited summary with URLs",
+        "Verify the claim in this blog post against two independent sources",
+        "Find the current API signature for httpx retries - check the official docs, not your memory",
+        "Delegate a deep-dive to the bathys researcher: compare the three vector DBs we shortlisted"
+      ],
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/bathys-hero.svg"
+    },
+    {
+      "name": "jira-tempo-mcp",
+      "source": "./plugins/jira-tempo-mcp",
+      "version": "0.8.3",
+      "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, and create issues from task templates. Ships the JTM: Jira Tempo Reports specialist agent plus setup and report skills. Needs the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+      "displayName": "Jira Tempo MCP",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "productivity",
+      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/jira-tempo-mcp.svg",
+      "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/jira-tempo-mcp",
+      "examplePrompts": [
+        "Generate my weekly worklog report for the current week and save it as markdown",
+        "Log 3h on ABC-123 with a summary of what was done",
+        "Team report for sprint 42 for alice, bob and carol, txt format",
+        "Create a task from the bug-fix template with two subtasks in project DEV"
+      ],
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
+    }
+  ]
+}

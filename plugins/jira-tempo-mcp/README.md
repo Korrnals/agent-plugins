@@ -1,0 +1,47 @@
+# Jira Tempo MCP
+
+**Self-hosted Jira (Server / Data Center) + Tempo Timesheets directly in ZCode**, powered by the [jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) MCP server (PyPI package `jira-tempo-mcp`).
+
+## What you get
+
+- **MCP server `jira-tempo`** (stdio): worklog listing/aggregation, time logging (single entry or a confirmed batch with summary comments), weekly / team / by-tasks report generators (txt/md/json), issue creation from task templates, JQL search, week-status and report-gap checks.
+- **`JTM: Jira Tempo Reports` specialist agent** - picks report type + format + period, calls the generator, saves the file and reports the path; also handles time tracking and task creation.
+- **Skills**: `jira-tempo-setup` (first-run connection) and `jira-tempo-reports` (report behavior layer over the bundled `JTM_AGENT.md` knowledge document).
+
+## Requirements
+
+- A self-hosted **Jira Server / Data Center** with **Tempo Timesheets** (Jira Cloud is not supported).
+- Python ≥ 3.11 and the `jira-tempo-mcp` package on this machine. The plugin does **not** vendor the server: its launcher resolves the binary in order `JTM_BIN` → pipx venv (`~/.local/pipx/venvs/jira-tempo-mcp/`) → the official curl-installer venv → `PATH`.
+- A Jira **Personal Access Token**; a Tempo API token is optional (tempo-specific tools only).
+
+## Setup (5 minutes)
+
+1. Install the server:
+
+   ```bash
+   pipx install jira-tempo-mcp
+   # or: pip install jira-tempo-mcp
+   # or the official installer:
+   curl -fsSL https://raw.githubusercontent.com/Korrnals/jira-tempo-mcp/main/scripts/install.sh | bash
+   ```
+
+2. Create the tokens:
+   - Jira: **Profile → Personal Access Tokens → Create token**;
+   - Tempo (optional): **Tempo → Settings → API integration**.
+
+3. **Plugin Management → jira-tempo-mcp → Configuration**, fill:
+   `jiraBaseUrl`, `jiraUser`, `jiraPat` (required), `tempoToken`, `jiraTimezone`, `logLevel` (optional). **Save** → **restart the session**.
+
+   The `jira-tempo-setup` skill (installed with this plugin) walks through every step inside ZCode.
+
+4. Verify: ask the agent for `health_check` or a weekly report.
+
+## Security
+
+- Tokens are stored as **sensitive** plugin settings; they are passed to the server process via environment, never logged into the MCP channel.
+- The server talks to your Jira/Tempo over HTTPS from your machine - no third-party relay.
+- The specialist agent's writes are scoped: worklog creation and issue creation only - no updates or deletes.
+
+## Updating
+
+`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart the session. Plugin releases (this wrapper) are versioned independently of the server product (currently 0.8.x).

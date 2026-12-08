@@ -1,0 +1,76 @@
+{
+  "name": "jira-tempo-mcp",
+  "version": "0.8.3",
+  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+  "description_i18n": {
+    "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+    "ru-RU": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets в ZCode: логирование работы с сводными комментариями, просмотр и агрегация ворклогов, генерация недельных / командных / по-задачных отчётов в txt/md/json, создание задач из шаблонов. Включает специалист-агента JTM: Jira Tempo Reports и скиллы setup / reports. Требует установленный на этой машине пакет jira-tempo-mcp и Personal Access Token Jira."
+  },
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "agents": "./agents",
+  "skills": "./skills",
+  "userConfig": {
+    "jiraBaseUrl": {
+      "type": "string",
+      "title": "Jira base URL",
+      "description": "Base URL of your Jira Server / Data Center instance, e.g. https://jira.example.com (no trailing slash needed).",
+      "required": true
+    },
+    "jiraUser": {
+      "type": "string",
+      "title": "Jira username",
+      "description": "Your Jira username (the one the Personal Access Token belongs to).",
+      "required": true
+    },
+    "jiraPat": {
+      "type": "string",
+      "title": "Jira Personal Access Token",
+      "description": "Personal Access Token of your Jira DC account: Profile → Personal Access Tokens → Create token. Stored as a sensitive value. See the jira-tempo-setup skill.",
+      "required": true,
+      "sensitive": true
+    },
+    "tempoToken": {
+      "type": "string",
+      "title": "Tempo API token (optional)",
+      "description": "Tempo Timesheets API token for the tempo-specific tools: Tempo → Settings → API integration → Create token. Leave empty if you only use Jira-native worklogs.",
+      "default": "",
+      "required": false,
+      "sensitive": true
+    },
+    "jiraTimezone": {
+      "type": "string",
+      "title": "Timezone (optional)",
+      "description": "IANA timezone for worklog dates, e.g. Europe/Berlin. Empty = server default.",
+      "default": "",
+      "required": false
+    },
+    "logLevel": {
+      "type": "string",
+      "title": "Log level (optional)",
+      "description": "Server log verbosity: DEBUG, INFO, WARNING or ERROR. Logs go to stderr, never into the MCP channel.",
+      "default": "INFO",
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "jira-tempo": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh"
+      ],
+      "env": {
+        "JIRA_BASE_URL": "${user_config.jiraBaseUrl}",
+        "JIRA_USER": "${user_config.jiraUser}",
+        "JIRA_PAT": "${user_config.jiraPat}",
+        "JIRA_TIMEZONE": "${user_config.jiraTimezone}",
+        "TEMPO_API_TOKEN": "${user_config.tempoToken}",
+        "LOG_LEVEL": "${user_config.logLevel}"
+      },
+      "timeoutMs": 120000
+    }
+  }
+}

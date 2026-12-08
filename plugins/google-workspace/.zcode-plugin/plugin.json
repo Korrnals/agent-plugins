@@ -1,0 +1,172 @@
+{
+  "name": "google-workspace",
+  "version": "0.1.5",
+  "description": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) to ZCode via Google's official remote MCP servers. OAuth handled by a bundled mcp-remote bridge; destructive tools disabled by default; per-tool toggles via plugin settings.",
+  "description_i18n": {
+    "en": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) to ZCode via Google's official remote MCP servers. OAuth handled by a bundled mcp-remote bridge; destructive tools disabled by default; per-tool toggles via plugin settings.",
+    "ru-RU": "Подключает Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) к ZCode через официальные MCP-серверы Google. OAuth через встроенный мост mcp-remote; деструктивные тулзы выключены по умолчанию; включение/отключение отдельных тулзов — в настройках плагина."
+  },
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "commands": "./commands",
+  "skills": "./skills",
+  "userConfig": {
+    "clientId": {
+      "type": "string",
+      "title": "Google OAuth Client ID",
+      "description": "STEP 1: enable both APIs (one click each): console.cloud.google.com/apis/library/gmail.googleapis.com and .../gmailmcp.googleapis.com. STEP 2: configure consent at console.cloud.google.com/auth (External, add yourself to Test users). STEP 3: create the client at console.cloud.google.com/auth/clients/create - type Web application, redirect URI http://localhost:3334/oauth/callback, toggle ON \"Use this client for an AI-powered agent\". Paste the Client ID (…apps.googleusercontent.com) here.",
+      "required": true
+    },
+    "clientSecret": {
+      "type": "string",
+      "title": "Google OAuth Client Secret",
+      "description": "The client secret of the same OAuth client (starts with GOCSPX-). After pasting BOTH values: Save configuration, then restart the session - the Google sign-in opens in your browser automatically. Manual re-auth anytime: /google-workspace-auth",
+      "required": true,
+      "sensitive": true
+    },
+    "disabledTools": {
+      "type": "string",
+      "title": "Disabled tools (comma-separated masks)",
+      "description": "Wildcard masks of tools the agent must not have. Defaults disable destructive Gmail tools: trash_*,mark_*_spam,create_filter. Example to also block sending: trash_*,mark_*_spam,create_filter,send_message,reply,forward",
+      "default": "trash_*,mark_*_spam,create_filter"
+    }
+  },
+  "mcpServers": {
+    "gmail": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "gmail"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "drive": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "drive"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "calendar": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "calendar"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "docs": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "docs"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "sheets": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "sheets"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "slides": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "slides"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "chat": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "chat"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "tasks": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "tasks"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    },
+    "people": {
+      "type": "stdio",
+      "enabled": false,
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh",
+        "people"
+      ],
+      "env": {
+        "GW_CLIENT_ID": "${user_config.clientId}",
+        "GW_CLIENT_SECRET": "${user_config.clientSecret}",
+        "GW_DISABLED_TOOLS": "${user_config.disabledTools}"
+      },
+      "timeoutMs": 120000
+    }
+  }
+}

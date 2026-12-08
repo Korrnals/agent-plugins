@@ -1,0 +1,31 @@
+{
+  "name": "vscode-plugins",
+  "metadata": {
+    "description": "GCW plugin marketplace — General Coding Workflow for VS Code Copilot",
+    "version": "0.49.0",
+    "pluginRoot": "./vscode/plugins"
+  },
+  "owner": {
+    "name": "Korrnals"
+  },
+  "plugins": [
+    {
+      "name": "gcw",
+      "source": "gcw",
+      "description": "GCW — General Coding Workflow: a full IT-team of Copilot agents (46 specialists), 132 workflow skills — 9 of them slash skills converted from the GCW prompt files. Built from the canonical GCW repository.",
+      "version": "0.49.0"
+    },
+    {
+      "name": "bathys",
+      "source": "bathys",
+      "description": "Bathys deep research for VS Code Copilot: a local MCP search server that runs the whole deep-research pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher agent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
+      "version": "0.14.1"
+    },
+    {
+      "name": "jira-tempo-mcp",
+      "source": "jira-tempo-mcp",
+      "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in VS Code Copilot: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token (environment variables, see README).",
+      "version": "0.8.1"
+    }
+  ]
+}
