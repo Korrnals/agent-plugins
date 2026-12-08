@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <defs>
+    <linearGradient id="bh-bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1200" y2="420">
+      <stop offset="0" stop-color="#0d2b45"/>
+      <stop offset="0.45" stop-color="#0a2038"/>
+      <stop offset="1" stop-color="#04101f"/>
+    </linearGradient>
+    <radialGradient id="bh-corner" cx="0.22" cy="0.2" r="0.65">
+      <stop offset="0" stop-color="#14415f" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#0f2f48" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#0f2f48" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bh-glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#9af2e8" stop-opacity="0.35"/>
+      <stop offset="0.4" stop-color="#5fd0c5" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#5fd0c5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bh-depth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bdf3ec" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#bdf3ec" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="420" fill="url(#bh-bg)"/>
+  <rect width="1200" height="420" fill="url(#bh-corner)"/>
+  <rect width="1200" height="150" fill="url(#bh-depth)"/>
+
+  <!-- light shafts from the surface, left cluster -->
+  <g fill="#bdf3ec">
+    <polygon points="90,0 150,0 60,230 30,230" opacity="0.06"/>
+    <polygon points="190,0 240,0 150,190 120,190" opacity="0.05"/>
+    <polygon points="960,0 1030,0 1120,240 1080,240" opacity="0.05"/>
+  </g>
+
+  <!-- sonar arcs, echo rings around the vessel (right side) -->
+  <g fill="none" stroke="#5fd0c5" stroke-linecap="round">
+    <path d="M880 210 A170 170 0 0 1 1140 210" stroke-width="2.5" stroke-opacity="0.4"/>
+    <path d="M836 210 A214 214 0 0 1 1184 210" stroke-width="2" stroke-opacity="0.24"/>
+    <path d="M792 210 A258 258 0 0 1 1208 210" stroke-width="2" stroke-opacity="0.12"/>
+    <line x1="1010" y1="180" x2="1010" y2="96" stroke-width="2" stroke-opacity="0.4"/>
+    <circle cx="1010" cy="88" r="4" fill="#bdf3ec"/>
+  </g>
+
+  <!-- bathyscaphe silhouette (right, mid-depth) -->
+  <g>
+    <ellipse cx="1010" cy="218" rx="52" ry="24" fill="#5fd0c5" opacity="0.85"/>
+    <circle cx="1010" cy="254" r="30" fill="#5fd0c5"/>
+    <circle cx="1010" cy="254" r="14" fill="#04101f" opacity="0.6"/>
+    <circle cx="1010" cy="254" r="14" fill="none" stroke="#e6fffb" stroke-width="2" stroke-opacity="0.8"/>
+    <path d="M976 266 L962 282 M1044 266 L1058 282" stroke="#2e9d94" stroke-width="5" stroke-linecap="round"/>
+    <path d="M1062 210 L1080 202 L1080 232 L1062 228 Z" fill="#2e9d94"/>
+  </g>
+  <circle cx="1010" cy="248" r="60" fill="url(#bh-glowCyan)" opacity="0.6"/>
+
+  <!-- bubbles rising along both edges -->
+  <g fill="#bdf3ec">
+    <circle cx="64" cy="330" r="3.5" opacity="0.35"/>
+    <circle cx="84" cy="284" r="2.2" opacity="0.3"/>
+    <circle cx="56" cy="240" r="2" opacity="0.25"/>
+    <circle cx="1122" cy="330" r="3" opacity="0.3"/>
+    <circle cx="1160" cy="290" r="2" opacity="0.25"/>
+  </g>
+
+  <!-- sonar ping points, left edge -->
+  <g fill="none" stroke="#5fd0c5" stroke-linecap="round">
+    <circle cx="120" cy="120" r="7" stroke-width="2" stroke-opacity="0.35"/>
+    <path d="M104 120 A16 16 0 0 1 136 120" stroke-width="1.6" stroke-opacity="0.2"/>
+    <circle cx="120" cy="120" r="2.5" fill="#bdf3ec" stroke="none"/>
+    <circle cx="210" cy="70" r="5" stroke-width="2" stroke-opacity="0.25"/>
+    <circle cx="210" cy="70" r="2" fill="#bdf3ec" stroke="none"/>
+  </g>
+
+  <!-- seabed line -->
+  <path d="M0 388 Q 200 372 400 388 T 800 388 T 1200 384" fill="none" stroke="#2e9d94" stroke-width="2" stroke-opacity="0.28"/>
+</svg>

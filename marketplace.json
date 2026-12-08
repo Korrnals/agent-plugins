@@ -25,7 +25,7 @@
         "Summarize today's inbox and draft replies to anything from my team",
         "Create a draft to alex@example.com saying I approve the marketing plan"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/google-workspace-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/google-workspace-hero.svg"
     },
     {
       "name": "gcw",
@@ -46,7 +46,7 @@
         "Assemble a research wave: compare vector databases and recommend one with tradeoffs",
         "Run a code review of the current diff with security and QA specialists"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/gcw-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/gcw-hero.svg"
     },
     {
       "name": "vesma",
@@ -67,7 +67,7 @@
         "Recall the payments project context and continue where we stopped",
         "Save a checkpoint: current goal, progress and open questions"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/vesma-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/vesma-hero.svg"
     },
     {
       "name": "bathys",
@@ -88,7 +88,7 @@
         "Find the current API signature for httpx retries - check the official docs, not your memory",
         "Delegate a deep-dive to the bathys researcher: compare the three vector DBs we shortlisted"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/bathys-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/bathys-hero.svg"
     },
     {
       "name": "jira-tempo-mcp",
@@ -109,7 +109,7 @@
         "Team report for sprint 42 for alice, bob and carol, txt format",
         "Create a task from the bug-fix template with two subtasks in project DEV"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
     }
   ]
 }
