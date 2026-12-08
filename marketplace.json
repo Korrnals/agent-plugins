@@ -17,7 +17,7 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/google-workspace.svg",
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/google-workspace.svg",
       "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/google-workspace",
       "examplePrompts": [
         "Walk me through Google Workspace setup: create the OAuth client, then authorize via browser",
@@ -38,7 +38,7 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/gcw.svg",
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/gcw.svg",
       "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/gcw",
       "examplePrompts": [
         "Use the GCW team: add rate limiting to the API - implementation, tests and a review wave",
@@ -59,7 +59,7 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/vesma.svg",
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/vesma.svg",
       "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/vesma",
       "examplePrompts": [
         "Remember: we chose PostgreSQL over MongoDB because of JSONB index performance",
@@ -80,7 +80,7 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/bathys.svg",
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/bathys.svg",
       "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/bathys",
       "examplePrompts": [
         "Research how project X solved latency spikes and give me a cited summary with URLs",
@@ -101,7 +101,7 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/zcode-plugins/main/assets/icons/jira-tempo-mcp.svg",
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/jira-tempo-mcp.svg",
       "homepage": "https://github.com/Korrnals/zcode-plugins/tree/main/plugins/jira-tempo-mcp",
       "examplePrompts": [
         "Generate my weekly worklog report for the current week and save it as markdown",

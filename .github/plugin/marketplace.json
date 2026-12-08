@@ -26,6 +26,12 @@
       "source": "jira-tempo-mcp",
       "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in VS Code Copilot: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token (environment variables, see README).",
       "version": "0.8.1"
+    },
+    {
+      "name": "google-workspace",
+      "source": "google-workspace",
+      "description": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) to ZCode via Google's official remote MCP servers. OAuth handled by a bundled mcp-remote bridge; destructive tools disabled by default; per-tool toggles via plugin settings.",
+      "version": "0.1.5"
     }
   ]
 }

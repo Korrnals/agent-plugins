@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Google Workspace MCP — pinwheel with G and W chips hugging the cross and a small envelope seal at the center">
+  <!-- gws-r5 (round 5, FINAL, card 1626c695): owner directive — «добавь еще в иконке для гуглового
+       мсп (в центре - маленький конвертик письма)». Accepted gws-r4 kept BYTE-IDENTICAL (pinwheel
+       tiles, tile shadows, glow, tile bg + outline, G/W cross chips); the ONLY addition is the
+       center seal. CENTER SEAL — DOCUMENTED CHOICE:
+       - Position: (64,64), where the four tile seams converge. In r4 the tiles' inner corners leave
+         a ~26u empty square around the cross, so the seal covers ZERO tile pixels — clearances from
+         the chip to the tiles: 3 (BR top y77) / 5 (TL bottom y49) / 5 (TR left x79) / 5 (BL right
+         x49); BR drop shadow starts y80, 6 clear. Backing chip provides the directed separation.
+       - Backing chip: 20x20 rx6 at (54,54), fill #E8ECF4 — the glow's own light (family neutral),
+         with the existing chip shadow pattern (+1.5 down-right, #05070c @0.35).
+       - Envelope: visual 16x11 (path rect 13.8x8.8 rx1.5 at (57.1,59.6) + stroke 2.2), stroke-based,
+         hand-built, NO text elements; glyph color #151B2A = the tile bg's own mid stop.
+         CHOICE light-chip + dark-glyph (vs dark-chip + light-glyph): glyph on chip 14.5:1, chip on
+         dark bg 14.5:1, the 3-5u dark moat (bg + shadow) separates the chip from all four tile
+         colors; at 16px the seal degenerates to a clean solid LIGHT dot in the center (a dark chip
+         would leave only 0.27px glyph strokes). Flap V springs from the side edges, meets at x=64,
+         58% depth — Feather-mail proportions, same stroke library as the G/W letterforms.
+       - Mass: envelope ink ~129u2 = 4.8% of the four tiles' combined 2704u2 (gate <=10%); seal
+         footprint 400u2 = 2.8% of the 120x120 artboard; no tile pixel covered — pinwheel dominant.
+       - 16px: seal = ~2.5px light dot at the center — documented degeneration, identity carried by
+         the pinwheel. Mono twin: gws-r5-mono.svg carries the envelope as an outline glyph. -->
+  <!-- gws-r4 (round 4, card 1626c695): owner directive — «G и W поближе к перекрестию смести
+       (сильно на края сместил, может быть незаметно!) и возможно, стоит чуть увеличить (буквы)».
+       Pinwheel tiles, tile shadows, glow, tile bg and outline — BYTE-IDENTICAL to accepted gws-r3.
+       Chips repositioned from the OUTER corners (11,11)/(99,99) 14x14 to the CROSS pockets:
+       G 18x18 rx5 at (78.5,30) — NE pocket, hugging the TL tile inner corner (77,49): 1.5 clearance
+       to the TL right edge (x77), 3 to the TR top edge (y51);
+       W 18x18 rx5 at (31.5,81) — SW pocket: 1.5 clearance to the BR left edge (x51), 4 to the BL
+       bottom edge (y77), clear of the BL drop shadow (ends y80).
+       Chip size 14 -> 18 (directive band 16-18), letters scaled 1.3x about the chip centers
+       (stroke 2.2 -> 2.85) — same hand-built stroke glyphs (nominative citation of the initials,
+       NOT official Google letterforms). Family offset shadows kept (+1.5 down-right).
+       Numeric: nearest chip corners now 21.6 / 22.4 from the cross center (64,64) vs ~65 before. -->
+  <defs>
+    <linearGradient id="gw-bg4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e2534"/>
+      <stop offset="0.55" stop-color="#151b2a"/>
+      <stop offset="1" stop-color="#0e1320"/>
+    </linearGradient>
+    <radialGradient id="gw-glow4" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e8ecf4" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#e8ecf4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- tile (accepted r2/r3, unchanged) -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gw-bg4)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#8a93a6" stroke-opacity="0.18" stroke-width="1.5"/>
+  <circle cx="64" cy="64" r="32" fill="url(#gw-glow4)"/>
+
+  <!-- offset shadows: depth -->
+  <g fill="#05070c" opacity="0.35">
+    <rect x="51" y="26" width="26" height="26" rx="8"/>
+    <rect x="79" y="54" width="26" height="26" rx="8"/>
+    <rect x="51" y="80" width="26" height="26" rx="8"/>
+    <rect x="23" y="54" width="26" height="26" rx="8"/>
+    <rect x="80" y="31.5" width="18" height="18" rx="5"/>
+    <rect x="33" y="82.5" width="18" height="18" rx="5"/>
+  </g>
+
+  <!-- pinwheel: four canonical-color rounded tiles (unchanged) -->
+  <rect x="51" y="23" width="26" height="26" rx="8" fill="#4285F4"/>
+  <rect x="79" y="51" width="26" height="26" rx="8" fill="#EA4335"/>
+  <rect x="51" y="77" width="26" height="26" rx="8" fill="#FBBC05"/>
+  <rect x="23" y="51" width="26" height="26" rx="8" fill="#34A853"/>
+
+  <!-- cross chips: G (google, NE pocket) and W (workspace, SW pocket) -->
+  <rect x="78.5" y="30" width="18" height="18" rx="5" fill="#4285F4"/>
+  <g fill="none" stroke="#ffffff" stroke-width="2.85" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M91.27 34.97 A5.85 5.85 0 1 0 91.27 43.03"/>
+    <path d="M86.85 39 H91.4 M91.4 39 V42.71"/>
+  </g>
+  <rect x="31.5" y="81" width="18" height="18" rx="5" fill="#34A853"/>
+  <path d="M36.47 87.01 L38.16 92.99 L40.5 88.31 L42.84 92.99 L44.53 87.01" fill="none" stroke="#ffffff" stroke-width="2.85" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- center seal: envelope hub (r5 addition, the only change vs gws-r4) -->
+  <rect x="55.5" y="55.5" width="20" height="20" rx="6" fill="#05070c" opacity="0.35"/>
+  <rect x="54" y="54" width="20" height="20" rx="6" fill="#E8ECF4"/>
+  <g fill="none" stroke="#151B2A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="57.1" y="59.6" width="13.8" height="8.8" rx="1.5"/>
+    <path d="M57.1 60.8 L64 64.9 L70.9 60.8"/>
+  </g>
+</svg>

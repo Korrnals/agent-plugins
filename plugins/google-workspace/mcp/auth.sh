@@ -14,14 +14,23 @@ done
 [ -n "$NODE" ] || { echo "google-workspace: node не найден" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "google-workspace: нет $CONFIG" >&2; exit 1; }
 
-# Креды из настроек плагина (advanced settings)
+# Креды из настроек плагина (advanced settings).
+# Биндинг: сначала новый (google-workspace@agent-plugins), потом старый
+# (google-workspace@korrnals-community) — берём первую непустую пару значений.
 read -r CID CSEC < <("$NODE" -e "
-const c=JSON.parse(require('fs').readFileSync('$CONFIG','utf8'));
-const o=(c.plugins.options||{})['google-workspace@korrnals-community']||{};
+const fs=require('fs');
+const KEYS=['google-workspace@agent-plugins','google-workspace@korrnals-community'];
+let o={};
+try{
+  const c=JSON.parse(fs.readFileSync('$CONFIG','utf8'));
+  const opts=(c.plugins&&c.plugins.options)||{};
+  for(const k of KEYS){ if(opts[k]&&opts[k].clientId){ o=opts[k]; break; } }
+}catch{}
 let secret=o.clientSecret;
 if(!secret){ try{
   const sp=JSON.parse(fs.readFileSync(process.env.HOME+'/.zcode/cli/plugin-secrets.json','utf8'));
-  secret=((sp.user||{})['google-workspace@korrnals-community']||{}).clientSecret;
+  const u=sp.user||{};
+  for(const k of KEYS){ if(u[k]&&u[k].clientSecret){ secret=u[k].clientSecret; break; } }
 }catch{} }
 console.log((o.clientId||'-')+' '+(secret||'-'));
 " 2>/dev/null) || true

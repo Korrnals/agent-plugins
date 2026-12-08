@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Agent Plugins mono r2 — radial hub">
+  <!-- agent-plugins-r2-mono (recovery round): derived from agent-plugins-r2.svg, mass-based.
+       r2 strengthens nodes (5.5 @128 ≈ 1 @24) — mono now carries them as filled tips r1.2;
+       spokes stroke 2 (system weight), hub r2.4 (r2 mass bump from 2.25). -->
+  <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <line x1="12" y1="12" x2="12" y2="3.7"/>
+    <line x1="12" y1="12" x2="19.89" y2="9.44"/>
+    <line x1="12" y1="12" x2="16.88" y2="18.71"/>
+    <line x1="12" y1="12" x2="7.12" y2="18.71"/>
+    <line x1="12" y1="12" x2="4.11" y2="9.44"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="12" cy="3.7" r="1.2"/>
+    <circle cx="19.89" cy="9.44" r="1.2"/>
+    <circle cx="16.88" cy="18.71" r="1.2"/>
+    <circle cx="7.12" cy="18.71" r="1.2"/>
+    <circle cx="4.11" cy="9.44" r="1.2"/>
+    <circle cx="12" cy="12" r="2.4"/>
+  </g>
+</svg>

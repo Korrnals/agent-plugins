@@ -1,0 +1,41 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "gmail": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-gmail.sh"
+    },
+    "drive": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-drive.sh"
+    },
+    "calendar": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-calendar.sh"
+    },
+    "docs": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-docs.sh"
+    },
+    "sheets": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-sheets.sh"
+    },
+    "tasks": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-tasks.sh"
+    },
+    "slides": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-slides.sh"
+    },
+    "chat": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-chat.sh"
+    },
+    "people": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run-people.sh"
+    }
+  }
+}

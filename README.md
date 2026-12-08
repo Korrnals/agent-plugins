@@ -20,7 +20,7 @@ harness'ов. Структура — per-integration roots: содержимое
 |---|---|---|---|
 | gcw | 0.49.0 | 0.49.0 | паритет |
 | vesma | 6.18.0 | 6.18.0 (plugin.json)¹ | в манифесте vscode-маркетплейса не заявлен |
-| google-workspace | 0.1.5 | — | обёртки для VS Code нет |
+| google-workspace | 0.1.5 | 0.1.5 | vscode-обёртка: креды через `~/.secrets/google-workspace-oauth.env` (GW_CLIENT_ID / GW_CLIENT_SECRET / GW_DISABLED_TOOLS), порты OAuth-callback 3334-3342; токен-кэш `~/.mcp-auth` общий с zcode-харнессом — один вход в браузере покрывает оба |
 | bathys | 0.14.3 | 0.14.1 (plugin.json: 0.14.3)² | index vscode отстаёт от обёртки |
 | jira-tempo-mcp | 0.8.3 | 0.8.1 (plugin.json: 0.8.3)² | аналогично |
 | a2a-orchestrator | — | 1.1.1 (plugin.json)¹ | в zcode-хабе обёртки нет |
@@ -77,6 +77,7 @@ agent-plugins/
 │   └── plugins/                     # vscode-обёртки (pluginRoot "./vscode/plugins")
 │       ├── gcw/
 │       ├── vesma/
+│       ├── google-workspace/
 │       ├── bathys/
 │       ├── jira-tempo-mcp/
 │       └── a2a-orchestrator/
@@ -103,6 +104,9 @@ agent-plugins/
 их самостоятельно. URL'ы иконок и hero-картинок в манифестах перенесены в хаб как
 есть и перепривязываются на хаб при cutover (в prep-волне правки иконок не
 вносятся).
+
+Канонические иконки (волна 08.12.2026) лежат в `assets/icons/`; карта канона —
+`assets/icons/README.md`, URL'ы `icon` корневого манифеста указывают на них.
 
 ## Источники (снимок, 08.12.2026)
 
