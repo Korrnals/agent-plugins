@@ -93,7 +93,7 @@
     {
       "name": "jira-tempo-mcp",
       "source": "./plugins/jira-tempo-mcp",
-      "version": "0.8.3",
+      "version": "0.8.4",
       "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, and create issues from task templates. Ships the JTM: Jira Tempo Reports specialist agent plus setup and report skills. Needs the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
       "displayName": "Jira Tempo MCP",
       "author": {
