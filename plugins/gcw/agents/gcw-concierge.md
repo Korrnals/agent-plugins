@@ -4,6 +4,7 @@ description: (GCW) Entry point and dispatch hub for the IT-team. Routes user req
 argument-hint: "[your request — task, question, or which senior you need]"
 model_tier: fast
 tool_profile: orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

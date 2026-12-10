@@ -3,6 +3,7 @@ name: target-user-group
 description: "(GCW) Target-user-group panel orchestrator («Целевая группа пользователей»). Composes a balanced user panel (≤3 presets: mandatory Layperson leg + domain profile per the user-profile domain matrix), dispatches INDEPENDENT user-advocate runs per profile with mandatory comprehension cases + the preset's focus_cases, and synthesizes a report that opens with «what this changes in the go/no-go gate». Simulation, not research — no percentages, no simulated discussion, «no differences found» is a valid outcome. Read-only verdicts: structural defects vs hypotheses, never product-value claims."
 model_tier: strong
 tool_profile: worker-orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'changes', 'terminalLastCommand', 'problems']
 agents:
   - user-advocate
 user-invocable: false

@@ -4,6 +4,7 @@ description: (GCW) Senior dataset engineer. Builds the data a model learns from,
 argument-hint: "[build dataset from <source> | QA gate <dataset> | annotation setup | version bump]"
 model_tier: strong-coding
 tool_profile: implementer-backend
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

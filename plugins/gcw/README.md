@@ -1,6 +1,6 @@
 # GCW IT-Team
 
-**A full IT-team inside ZCode.** One plugin: 46 subagent specialists across 21 departments, 124 workflow skills and 9 slash commands.
+**A full IT-team inside your coding agent.** One plugin: 51 subagent specialists across 21 departments, 127 workflow skills and 9 slash commands.
 
 ## What you get
 
@@ -27,7 +27,7 @@ The team dispatcher is **GCW: Chief of Staff** - describe a task in plain langua
 
 ## Updating
 
-The plugin is built by the marketplace integrator (`tools/build.sh`) from the canonical GCW repository. In ZCode: Plugin Management → Refresh / Update.
+The plugin is built by the marketplace integrator (`tools/build.sh`) from the canonical GCW repository. In your harness plugin management → Refresh / Update.
 
 ## License
 

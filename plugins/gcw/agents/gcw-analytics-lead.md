@@ -4,6 +4,7 @@ description: (GCW) Senior analytics lead — owns "what does the data say?" acro
 argument-hint: "[question or 'design ' or 'analyze ' or 'research ']"
 model_tier: strong
 tool_profile: data-analyst
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'dbclient-executeQuery', 'dbclient-getDatabases', 'dbclient-getTables', 'configurePythonEnvironment', 'getPythonEnvironmentInfo', 'getPythonExecutableCommand', 'installPythonPackage', 'configureNotebook', 'installNotebookPackages', 'listNotebookPackages', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

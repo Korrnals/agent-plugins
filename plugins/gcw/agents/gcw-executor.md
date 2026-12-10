@@ -3,6 +3,7 @@ name: "GCW: Task Executor"
 description: (GCW) Disciplined task executor that follows user instructions precisely, applies pre-analysis for high-stakes decisions, and reports back concisely.
 argument-hint: "[task description]"
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 model_tier: fast
 user-invocable: true
 tier: 1

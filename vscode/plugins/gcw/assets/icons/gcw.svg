@@ -1,77 +1,39 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="GCW — agent team with layered lead core and transmitting halo">
-  <!-- gcw-r3 (round 3, card 1626c695): owner directive — accepted team tile stays; deepen
-       the center and bring the background halo circle ALIVE. Additive only:
-       (1) lead core layered: soft radial glow behind the lead head (r15) + fine orbit ring
-           around it (r13, #7eb6ff @0.5, w1.2 — hint of coordination);
-       (2) halo arcs (as if the team transmits): three thin concentric arcs around (64,68) —
-           r29 over the lead (235-305deg, @0.4), r34 side segments (177-193 / 347-3deg, @0.28),
-           r38.5 top segment (250-290deg, @0.18); angle ranges computed to clear every
-           silhouette (flank heads reach 36.9 from center; nearest arc-to-head gap 1.26);
-       (3) tiny halo particles: 4 dots r1.2-1.5 @0.3-0.4 between the arcs and figures.
-       Team figures, palette (#7eb6ff/#a371f7/#007ACC->#a371f7), tile bg, outline —
-       byte-identical to the accepted gcw-team. Silhouette@16 unchanged (team mass carries). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="GCW — General Coding Workflow">
   <defs>
-    <linearGradient id="gcw-bg3" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="gcw-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0d1b2a"/>
       <stop offset="0.55" stop-color="#142441"/>
       <stop offset="1" stop-color="#1b2a4a"/>
     </linearGradient>
-    <linearGradient id="gcw-lead3" gradientUnits="userSpaceOnUse" x1="48" y1="0" x2="80" y2="0">
+    <linearGradient id="gcw-accent" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#007ACC"/>
       <stop offset="1" stop-color="#a371f7"/>
     </linearGradient>
-    <radialGradient id="gcw-halo3" gradientUnits="userSpaceOnUse" cx="64" cy="68" r="38">
-      <stop offset="0" stop-color="#7eb6ff" stop-opacity="0.3"/>
+    <radialGradient id="gcw-halo" gradientUnits="userSpaceOnUse" cx="64" cy="64" r="24">
+      <stop offset="0" stop-color="#7eb6ff" stop-opacity="0.28"/>
       <stop offset="0.55" stop-color="#a371f7" stop-opacity="0.14"/>
       <stop offset="1" stop-color="#a371f7" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="gcw-leadglow3" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#bfe3ff" stop-opacity="0.55"/>
-      <stop offset="0.55" stop-color="#7eb6ff" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#7eb6ff" stop-opacity="0"/>
     </radialGradient>
   </defs>
 
   <!-- tile -->
-  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gcw-bg3)"/>
-
-  <!-- background halo (accepted) -->
-  <circle cx="64" cy="68" r="38" fill="url(#gcw-halo3)"/>
-
-  <!-- outline -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gcw-bg)"/>
+  <circle cx="64" cy="64" r="24" fill="url(#gcw-halo)"/>
   <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#7eb6ff" stroke-opacity="0.16" stroke-width="1.5"/>
 
-  <!-- halo comes alive: transmitting arcs -->
-  <g fill="none" stroke="#7eb6ff" stroke-width="1.5" stroke-linecap="round">
-    <path d="M47.37 44.24 A29 29 0 0 1 80.63 44.24" stroke-opacity="0.4"/>
-    <path d="M30.05 69.78 A34 34 0 0 1 30.87 60.35" stroke-opacity="0.28"/>
-    <path d="M97.13 60.35 A34 34 0 0 1 97.95 69.78" stroke-opacity="0.28"/>
-    <path d="M50.83 31.82 A38.5 38.5 0 0 1 77.17 31.82" stroke-opacity="0.18"/>
+  <!-- routing connectors (banner arrow color #7eb6ff) -->
+  <g stroke="#7eb6ff" stroke-width="3.5" stroke-opacity="0.85" stroke-linecap="round">
+    <line x1="43.1" y1="43.1" x2="48.4" y2="48.4"/>
+    <line x1="74.6" y1="74.6" x2="80" y2="80"/>
   </g>
-
-  <!-- halo particles -->
-  <g>
-    <circle cx="46" cy="40" r="1.5" fill="#bfe3ff" opacity="0.4"/>
-    <circle cx="82" cy="40" r="1.5" fill="#bfe3ff" opacity="0.4"/>
-    <circle cx="58" cy="34" r="1.2" fill="#e6d9ff" opacity="0.35"/>
-    <circle cx="78" cy="46" r="1.2" fill="#bfe3ff" opacity="0.3"/>
-  </g>
-
-  <!-- deepened lead core: glow + orbit ring -->
-  <circle cx="64" cy="51" r="15" fill="url(#gcw-leadglow3)"/>
-  <circle cx="64" cy="51" r="13" fill="none" stroke="#7eb6ff" stroke-opacity="0.5" stroke-width="1.2"/>
-
-  <!-- team figures (accepted, unchanged) -->
   <g fill="#7eb6ff">
-    <circle cx="36.5" cy="55" r="6.5"/>
-    <path d="M25.5 79 A11 11 0 0 1 47.5 79 Z"/>
+    <path d="M53 53 L46 50.8 L50.8 46 Z"/>
+    <path d="M84.6 84.6 L77.6 82.4 L82.4 77.6 Z"/>
   </g>
-  <g fill="#a371f7">
-    <circle cx="91.5" cy="55" r="6.5"/>
-    <path d="M80.5 79 A11 11 0 0 1 102.5 79 Z"/>
-  </g>
-  <g>
-    <circle cx="64" cy="51" r="9.5" fill="url(#gcw-lead3)" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5"/>
-    <path d="M48 82 A16 16 0 0 1 80 82 Z" fill="url(#gcw-lead3)" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5"/>
-  </g>
+
+  <!-- three connected nodes: input, accent hub, output -->
+  <circle cx="36" cy="36" r="8.5" fill="#7eb6ff"/>
+  <circle cx="92" cy="92" r="8.5" fill="#7eb6ff"/>
+  <circle cx="64" cy="64" r="13.5" fill="url(#gcw-accent)"/>
+  <circle cx="64" cy="64" r="13.5" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5"/>
 </svg>

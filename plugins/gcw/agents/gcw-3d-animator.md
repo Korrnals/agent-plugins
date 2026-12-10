@@ -4,6 +4,7 @@ description: (GCW) Senior 3D animator — rig acceptance and auditing, deliberat
 argument-hint: "[animation brief — e.g. 'зацикли walk-цикл для персонажа X, 1s @ 24fps, экспорт glTF']"
 model_tier: strong-coding
 tool_profile: worker-3d-artist
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

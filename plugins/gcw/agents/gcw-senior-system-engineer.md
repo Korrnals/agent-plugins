@@ -4,6 +4,7 @@ description: (GCW) Senior backend / systems engineer. Designs and implements ser
 argument-hint: "[task id or design question or 'review this module']"
 model_tier: strong-coding
 tool_profile: implementer-backend
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

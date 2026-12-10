@@ -2,6 +2,7 @@
 name: cr-specialist-reviewer
 description: (GCW) Multi-aspect code review worker (security/architecture/quality/performance/test). Returns findings in canonical schema. Not user-invocable.
 tool_profile: worker-readonly
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
 model_tier: fast
 user-invocable: false
 tier: 2
@@ -89,6 +90,10 @@ escalate to `high` when readability blocks a critical fix.
 - Skip purely stylistic nits a formatter would catch.
 - Group similar findings — don't emit 20 "long function" findings, emit one
   summary finding with a list.
+
+**Pass — silent-failure-hunt:** apply skill `silent-failure-hunt` over the scope
+above (verbal Grep-tool mode; findings per `findings-schema`). Gate: classes 1/3/5
+on a critical node = merge block until fixed or issue (CR-019).
 
 ### aspect: performance
 

@@ -4,11 +4,11 @@
 
 # GCW — General Coding Workflow
 
-A full IT-team inside VS Code Copilot: 46 specialist agents and 132 workflow skills in a single agent plugin.
+A full IT-team inside your coding agent: 51 specialist agents and 136 workflow skills in a single agent plugin.
 
-`v0.49.0` · MIT · [Korrnals](https://github.com/Korrnals)
+`v0.51.0` · MIT · [Korrnals](https://github.com/Korrnals)
 
-Agents: 46 · Skills: 132 · Slash skills: 9
+Agents: 51 · Skills: 136 · Slash skills: 9
 
 </div>
 
@@ -23,7 +23,7 @@ canonical GCW repository.
 1. Open **VS Code**.
 2. Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins**.
 3. **Configure Marketplaces** → **Add Marketplace** → add:
-   `https://github.com/Korrnals/agent-plugins`
+   `https://github.com/Korrnals/vscode-plugins`
 4. Find **gcw** in the marketplace list → **Install**.
 5. Start a fresh chat session: the agents appear in the agent picker as `GCW: …`.
 
@@ -31,8 +31,8 @@ canonical GCW repository.
 
 | Kind | Count | Notes |
 |---|---|---|
-| Agents (`agents/`) | 46 | Copilot custom agents (`gcw-*` files); the dispatcher is `gcw-concierge` |
-| Skills (`skills/`) | 132 | 123 workflow skills that agents apply by name and 9 slash skills (below); one `<name>/SKILL.md` each, deduplicated by name |
+| Agents (`agents/`) | 51 | Copilot custom agents (`gcw-*` files); the dispatcher is `gcw-concierge` |
+| Skills (`skills/`) | 136 | 127 workflow skills that agents apply by name and 9 slash skills (below); one `<name>/SKILL.md` each, deduplicated by name |
 
 Entry point: **GCW: Chief of Staff** (`gcw-concierge`) — describe the task in
 plain text and it routes to the right senior, as a subagent invocation or an

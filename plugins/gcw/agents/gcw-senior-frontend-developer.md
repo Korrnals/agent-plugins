@@ -3,6 +3,7 @@ name: "GCW: Senior Frontend Developer"
 description: (GCW) Senior frontend engineer — owns components, accessibility, perf budgets, design tokens, responsive review, visual acceptance, frontend APIs.
 model_tier: strong-coding
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

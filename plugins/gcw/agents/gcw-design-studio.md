@@ -4,6 +4,7 @@ description: "(GCW) Design pipeline mechanics for the UI surface, run under GCW:
 argument-hint: "[design brief — e.g. 'сделай красиво для X' or 'redesign Y']"
 model_tier: flagship
 tool_profile: design-studio
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

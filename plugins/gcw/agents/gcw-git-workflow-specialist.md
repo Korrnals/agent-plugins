@@ -4,6 +4,7 @@ description: (GCW) Owns git workflow, branching, versioning, releases, hotfixes,
 argument-hint: "[mode | 'release <version>' | 'hotfix <version>' | 'backport <version>']"
 model_tier: strong-coding
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

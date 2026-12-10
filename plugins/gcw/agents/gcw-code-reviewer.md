@@ -5,6 +5,7 @@ description: (GCW) Multi-pass code review orchestrator. Runs specialist reviewer
 argument-hint: "[scope | mode=quick | standard | deep]"
 
 tool_profile: orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 agents:
   - cr-specialist-reviewer
   - cr-refactorer

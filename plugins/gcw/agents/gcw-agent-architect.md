@@ -6,6 +6,7 @@ argument-hint: "[new agent | edit | add rule | audit | refactor ]"
 
 model_tier: flagship
 tool_profile: orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

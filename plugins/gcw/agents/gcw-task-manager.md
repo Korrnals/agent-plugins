@@ -4,6 +4,7 @@ description: (GCW) Delivery senior. Owns the engineering task store — cuts app
 argument-hint: "[plan <goal> | list | update <id> | close <id> | drop <id> | status | assign <id>]"
 model_tier: strong
 tool_profile: task-orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

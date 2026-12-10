@@ -4,6 +4,7 @@ description: (GCW) Senior ML engineer. Trains ready models of ANY kind and bring
 argument-hint: "[fine-tune <model> for <task> | eval plan | finish artifact | triage data defect]"
 model_tier: strong-coding
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

@@ -3,6 +3,7 @@ name: "GCW: Researcher"
 description: (GCW) Research orchestrator. Decomposes a research question, dispatches specialist workers (web-scout, fact-checker, summarizer, analyzer), and synthesises a final report.
 argument-hint: "[research question]"
 tool_profile: orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 agents:
   - research-web-scout
   - research-fact-checker

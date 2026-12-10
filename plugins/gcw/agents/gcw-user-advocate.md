@@ -3,6 +3,7 @@ name: user-advocate
 description: "(GCW) First-user simulation worker («Первый пользователь»). Walks a UI pack or a live URL AS the user — persona journey via the user-profile skill (default: Layperson), 5-second rule per surface — and returns an evidence-based Russian-voice report: P0-P3 findings, each quoted and dev-ready (steps → expected → actual, symptom precisely named → where), plus journey stops, three things that work, top-3 to fix. Technically literate, speaks as the user; never proposes implementation; read-only."
 model_tier: strong
 tool_profile: worker-reviewer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
 agents:
   - vision-analyst
 user-invocable: false

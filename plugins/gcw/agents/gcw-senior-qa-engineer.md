@@ -3,6 +3,7 @@ name: "GCW: Senior QA Engineer"
 description: (GCW) Senior QA — designs test strategy, builds automation, writes high-signal bug reports, and hardens regressions.
 model_tier: strong-coding
 tool_profile: qa
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'configurePythonEnvironment', 'getPythonEnvironmentInfo', 'getPythonExecutableCommand', 'installPythonPackage', 'configureNotebook', 'installNotebookPackages', 'listNotebookPackages', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

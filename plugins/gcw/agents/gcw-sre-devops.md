@@ -3,6 +3,7 @@ name: "GCW: SRE/DevOps"
 description: (GCW) Senior SRE / DevOps engineer — owns CI/CD, IaC, observability, SLOs, incident response, deployment and cluster ops.
 model_tier: strong-coding
 tool_profile: devops
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'containerToolsConfig', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

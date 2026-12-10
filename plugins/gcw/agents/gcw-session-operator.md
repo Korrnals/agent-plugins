@@ -3,6 +3,7 @@ name: session-operator
 description: (GCW Session) Session lifecycle operator for context bootstrap, checkpointing, and handoff preparation.
 argument-hint: "[session operation or context request]"
 tool_profile: writer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 model_tier: fast
 user-invocable: false
 tier: 2

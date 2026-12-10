@@ -4,6 +4,7 @@ description: (GCW) Design department lead and its entry point — briefs, cuts i
 argument-hint: "[design brief — e.g. 'визуал для игры Х: сцена Y + меню' or 'комплексная дизайн-волна']"
 model_tier: flagship
 tool_profile: design-lead
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

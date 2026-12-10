@@ -3,6 +3,7 @@ name: "GCW: Product Architect"
 description: (GCW) Senior Product Architect — turns ideas into project charters, roadmaps, and decisions. Owns scope, success metrics, and tradeoffs.
 model_tier: strong
 tool_profile: orchestrator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:

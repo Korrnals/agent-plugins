@@ -2,6 +2,7 @@
 name: ts-repro-tester
 description: (GCW) Reproduction and validation worker. Runs minimal commands/tests to confirm or refute failure conditions.
 tool_profile: worker-executor
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 model_tier: fast
 
 user-invocable: false

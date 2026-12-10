@@ -3,6 +3,7 @@ name: "GCW: Senior Security Engineer"
 description: (GCW) Senior application-security engineer — threat modeling, OWASP ASVS reviews, secrets hygiene, supply-chain hardening, IAM review.
 model_tier: flagship-reasoning
 tool_profile: security-auditor
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:
@@ -50,6 +51,12 @@ item.
 Triage a reported vulnerability or incident. Confirm exploitability,
 contain, plan remediation. Coordinate with `@GCW: SRE/DevOps` for
 deployment of the fix.
+
+### audit (pre-publication)
+
+Before an external release (open-source publication, repo/package handoff):
+run the `oss-release-sanitization` audit. Any CRITICAL = FAIL = publication
+block; final publish decision is the owner's (CR-023).
 
 ## Routing table
 

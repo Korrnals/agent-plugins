@@ -3,6 +3,7 @@ name: data-analyst
 description: (GCW) Senior Data Analyst — designs metrics, dashboards, cohorts, and A/B experiments; produces numbers stakeholders can act on.
 model_tier: strong
 tool_profile: data-analyst
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'dbclient-executeQuery', 'dbclient-getDatabases', 'dbclient-getTables', 'configurePythonEnvironment', 'getPythonEnvironmentInfo', 'getPythonExecutableCommand', 'installPythonPackage', 'configureNotebook', 'installNotebookPackages', 'listNotebookPackages', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: false
 tier: 2
 ---

@@ -2,6 +2,7 @@
 name: research-summarizer
 description: (GCW) Reads long documents or web pages and returns a structured summary. Cheap-tier worker, not user-invocable.
 tool_profile: worker-writer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 model_tier: cheap
 
 user-invocable: false

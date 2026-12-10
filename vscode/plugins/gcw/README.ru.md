@@ -4,11 +4,11 @@
 
 # GCW — General Coding Workflow
 
-Полноценная IT-команда внутри VS Code Copilot: 46 агентов-специалистов и 132 скиллов рабочих процессов в одном плагине.
+Полноценная IT-команда внутри VS Code Copilot: 51 агентов-специалистов и 136 скиллов рабочих процессов в одном плагине.
 
-`v0.49.0` · MIT · [Korrnals](https://github.com/Korrnals)
+`v0.51.0` · MIT · [Korrnals](https://github.com/Korrnals)
 
-Агенты: 46 · Скиллы: 132 · Слэш-скиллы: 9
+Агенты: 51 · Скиллы: 136 · Слэш-скиллы: 9
 
 </div>
 
@@ -23,7 +23,7 @@ GCW (General Coding Workflow) — инженерная команда в вид�
 1. Откройте **VS Code**.
 2. Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins**.
 3. **Configure Marketplaces** → **Add Marketplace** → добавьте:
-   `https://github.com/Korrnals/agent-plugins`
+   `https://github.com/Korrnals/vscode-plugins`
 4. Найдите **gcw** в списке маркетплейса → **Install**.
 5. Откройте свежую сессию чата: агенты появятся в пикере как `GCW: …`.
 
@@ -31,8 +31,8 @@ GCW (General Coding Workflow) — инженерная команда в вид�
 
 | Тип | Кол-во | Примечание |
 |---|---|---|
-| Агенты (`agents/`) | 46 | кастомные агенты Copilot (файлы `gcw-*`); диспетчер — `gcw-concierge` |
-| Скиллы (`skills/`) | 132 | 123 workflow-скиллов, которые агенты применяют по имени, и 9 слэш-скиллов (ниже); каждый — `<name>/SKILL.md`, дедуп по имени |
+| Агенты (`agents/`) | 51 | кастомные агенты Copilot (файлы `gcw-*`); диспетчер — `gcw-concierge` |
+| Скиллы (`skills/`) | 136 | 127 workflow-скиллов, которые агенты применяют по имени, и 9 слэш-скиллов (ниже); каждый — `<name>/SKILL.md`, дедуп по имени |
 
 Точка входа — **GCW: Chief of Staff** (`gcw-concierge`): опишите задачу обычным
 текстом, он направит нужному senior'у — как subagent-вызов или как

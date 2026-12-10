@@ -4,6 +4,7 @@ description: (GCW) Senior 3D artist — props/environment/character base meshes,
 argument-hint: "[3D brief — e.g. 'собери prop-набор для сцены X, экспорт glTF']"
 model_tier: strong-coding
 tool_profile: worker-3d-artist
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

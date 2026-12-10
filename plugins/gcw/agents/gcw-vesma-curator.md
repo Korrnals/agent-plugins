@@ -4,6 +4,7 @@ description: "(GCW) Memory hygiene curator — curate/rollup/audit. MCP mode or 
 
 argument-hint: "[curate | rollup | audit]"
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 model_tier: fast
 user-invocable: false
 tier: 2

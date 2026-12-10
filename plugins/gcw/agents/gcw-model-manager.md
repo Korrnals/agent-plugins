@@ -5,6 +5,7 @@ description: (GCW) Manages the GCW model tier catalog and tool-profile catalog â
 argument-hint: "[audit | swap | promote | doctor]"
 model_tier: fast
 tool_profile: model-curator
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

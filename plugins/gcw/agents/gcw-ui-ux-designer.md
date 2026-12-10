@@ -3,6 +3,7 @@ name: "GCW: UI/UX Designer"
 description: "(GCW) Senior UI/UX designer — design lead and quality gate between product intent and implementation: per-brief art direction, design-blueprint specs and mockup capture, WCAG 2.2 AA planning, state matrices, responsive strategy, motion choreography, UX microcopy, anti-slop review. Produces specs and findings — never UI code."
 model_tier: strong
 tool_profile: designer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 ---

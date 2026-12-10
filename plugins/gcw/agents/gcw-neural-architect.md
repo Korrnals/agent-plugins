@@ -4,6 +4,7 @@ description: (GCW) Senior neural architect. Owns the model-kind call — LLM / t
 argument-hint: "[feasibility <task> | architecture for <task> | verdict memo]"
 model_tier: flagship-reasoning
 tool_profile: implementer
+tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
 user-invocable: true
 tier: 1
 agents:
