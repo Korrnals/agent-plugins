@@ -83,6 +83,59 @@ def check_neutral(obj, label: str) -> None:
             check_neutral(v, label)
 
 
+PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
+ROOT_ALLOWED = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
+KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def check_root_manifest(path: Path) -> None:
+    d = load_json(path)
+    if not d:
+        return
+    if d.get("$schema") != PLUGIN_SCHEMA:
+        err(f"{path.relative_to(ROOT)}: $schema must be the Agent Plugins 1.0 plugin schema (format auto-detection depends on it)")
+    extra = set(d) - ROOT_ALLOWED
+    if extra:
+        err(f"{path.relative_to(ROOT)}: fields outside the 1.0 schema (additionalProperties=false): {sorted(extra)}")
+    if d.get("name") and not KEBAB_RE.match(d["name"]):
+        err(f"{path.relative_to(ROOT)}: name not kebab-case: {d['name']}")
+
+
+def check_skill_names(pack: Path) -> None:
+    skills = pack / "skills"
+    if not skills.is_dir():
+        return
+    try:
+        import yaml as _y
+    except ImportError:
+        return
+    for d in sorted(skills.iterdir()):
+        sf = d / "SKILL.md"
+        if not d.is_dir() or not sf.exists():
+            continue
+        m = FRONTMATTER_RE.match(sf.read_text(encoding="utf-8", errors="replace"))
+        if not m:
+            continue
+        try:
+            fm = _y.safe_load(m.group(1)) or {}
+        except Exception:
+            continue
+        name = fm.get("name")
+        if name != d.name:
+            err(f"{sf.relative_to(ROOT)}: SKILL.md name '{name}' != directory '{d.name}' (VS Code silently skips the skill)")
+        elif not KEBAB_RE.match(str(name)):
+            err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
+
+
+def check_mcp_manifest(path: Path) -> None:
+    if not path.exists():
+        return  # mcp.json is optional
+    d = load_json(path)
+    if d and d.get("$schema") != MCP_SCHEMA:
+        err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
+
+
 def check_agent_keys(path: Path, section: str) -> None:
     text = path.read_text(encoding="utf-8", errors="replace")
     m = FRONTMATTER_RE.match(text)
@@ -148,6 +201,14 @@ def main() -> int:
                 d = load_json(manifest)
                 if d:
                     check_neutral(d, f"{section}/{pack.name}")
+            if section == "plugins":
+                check_root_manifest(pack / "plugin.json")
+                check_skill_names(pack)
+                check_mcp_manifest(pack / "mcp.json")
+                wc = pack / "com.github.copilot" / "agents"
+                wrap_a = ROOT / "vscode/plugins" / pack.name / "agents"
+                if wrap_a.is_dir() and any(wrap_a.glob("*.md")) and not (wc.is_dir() and any(wc.glob("*.md"))):
+                    err(f"{pack.relative_to(ROOT)}: wrapper declares agents but com.github.copilot/agents is missing/empty")
             for agent in list((pack / "agents").glob("*.md")) if (pack / "agents").is_dir() else []:
                 check_agent_keys(agent, section)
             mcp = pack / "mcp.json"

@@ -1,17 +1,11 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "bathys",
-  "description": "Bathys deep research: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher subagent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
   "version": "0.14.3",
-  "keywords": [],
+  "description": "Bathys deep research: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher subagent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
   "author": {
     "name": "Korrnals"
   },
-  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/bathys",
   "license": "MIT",
-  "agents": [
-    "./agents"
-  ],
-  "skills": [
-    "./skills"
-  ]
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/bathys"
 }
