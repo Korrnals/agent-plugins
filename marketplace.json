@@ -110,6 +110,24 @@
         "Create a task from the bug-fix template with two subtasks in project DEV"
       ],
       "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
+    },
+    {
+      "name": "a2a-orchestrator",
+      "source": "./plugins/a2a-orchestrator",
+      "version": "1.1.1",
+      "description": "A2A agent-to-agent orchestration MCP server: routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
+      "displayName": "A2A Orchestrator",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "developer-tools",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/a2a-orchestrator",
+      "examplePrompts": [
+        "Register my agent for A2A and show the routing checks",
+        "Send an A2A task to another agent with a structured handoff",
+        "Show chain status and saga state for the current orchestration"
+      ]
     }
   ]
 }

@@ -1,0 +1,17 @@
+{
+  "name": "a2a-orchestrator",
+  "description": "A2A agent-to-agent orchestration MCP server for VS Code Copilot: routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Carries 11 MCP tools (send_a2a, create_saga, load_context, get_chain_status, get_saga_status, search_messages, external agent registration and more). Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
+  "version": "1.1.1",
+  "keywords": [
+    "a2a",
+    "agent-to-agent",
+    "orchestration",
+    "mcp",
+    "copilot"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/a2a-orchestrator",
+  "license": "MIT"
+}

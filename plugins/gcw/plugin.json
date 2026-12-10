@@ -1,0 +1,20 @@
+{
+  "name": "gcw",
+  "description": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
+  "version": "0.51.0",
+  "keywords": [],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/gcw",
+  "license": "MIT",
+  "agents": [
+    "./agents"
+  ],
+  "skills": [
+    "./skills"
+  ],
+  "commands": [
+    "./commands"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "google-workspace",
+  "description": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) via Google's official remote MCP servers. OAuth handled by a bundled mcp-remote bridge; destructive tools disabled by default; per-tool toggles via plugin settings.",
+  "version": "0.1.5",
+  "keywords": [],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/google-workspace",
+  "license": "MIT",
+  "skills": [
+    "./skills"
+  ],
+  "commands": [
+    "./commands"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "a2a-orchestrator",
+  "version": "1.1.1",
+  "description": "A2A agent-to-agent orchestration MCP server routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Carries 11 MCP tools (send_a2a, create_saga, load_context, get_chain_status, get_saga_status, search_messages, external agent registration and more). Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
+  "description_i18n": {
+    "en": "A2A agent-to-agent orchestration MCP server routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Carries 11 MCP tools (send_a2a, create_saga, load_context, get_chain_status, get_saga_status, search_messages, external agent registration and more). Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
+    "ru-RU": "A2A-оркестрация агент-к-агенту: MCP-сервер маршрутизации задач между агентами со структурными handoff-сообщениями вместо пересылки полных транскриптов. Проверки маршрутизации R1-R6, сага-паттерн, подписанные сообщения, мультиарендность, WebSocket-стриминг, REST-обёртка и поиск сообщений. Требует установленный на машине пакет a2a-orchestrator (однострочный инсталлер — см. README)."
+  },
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "mcpServers": {
+    "a2a-orchestrator": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh"
+      ],
+      "timeoutMs": 120000
+    }
+  }
+}
