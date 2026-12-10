@@ -10,7 +10,7 @@
       "name": "google-workspace",
       "source": "./plugins/google-workspace",
       "version": "0.1.5",
-      "description": "Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People directly in ZCode, powered by Google's official remote MCP servers. One-time browser sign-in with automatic token refresh; destructive tools (trash, spam, filters) are disabled out of the box and every tool can be toggled with wildcard masks. Setup: paste your Google OAuth client credentials in the plugin Configuration below, then restart the session - the Google sign-in opens in your browser automatically. Full docs are on the plugin homepage.",
+      "description": "Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People, powered by Google's official remote MCP servers. One-time browser sign-in with automatic token refresh; destructive tools (trash, spam, filters) are disabled out of the box and every tool can be toggled with wildcard masks. Setup: paste your Google OAuth client credentials in the plugin Configuration below, then restart the session - the Google sign-in opens in your browser automatically. Full docs are on the plugin homepage.",
       "displayName": "Google Workspace MCP",
       "author": {
         "name": "Korrnals",
@@ -30,8 +30,8 @@
     {
       "name": "gcw",
       "source": "./plugins/gcw",
-      "version": "0.49.0",
-      "description": "GCW - General Coding Workflow: a full IT-team of 46 ZCode subagents across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE) with 124 workflow skills and 9 slash commands. Chief of Staff routes any task to the right senior; releases follow a disciplined release train. Source code and documentation: see the plugin homepage.",
+      "version": "0.51.0",
+      "description": "GCW - General Coding Workflow: a full IT-team of 51 specialist agents across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE) with 127 workflow skills and 9 slash commands. Chief of Staff routes any task to the right senior; releases follow a disciplined release train. Source code and documentation: see the plugin homepage.",
       "displayName": "GCW IT-Team",
       "author": {
         "name": "Korrnals",
@@ -94,7 +94,7 @@
       "name": "jira-tempo-mcp",
       "source": "./plugins/jira-tempo-mcp",
       "version": "0.8.3",
-      "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, and create issues from task templates. Ships the JTM: Jira Tempo Reports specialist agent plus setup and report skills. Needs the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+      "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, and create issues from task templates. Ships the JTM: Jira Tempo Reports specialist agent plus setup and report skills. Needs the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
       "displayName": "Jira Tempo MCP",
       "author": {
         "name": "Korrnals",

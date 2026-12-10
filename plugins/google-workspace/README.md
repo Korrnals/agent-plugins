@@ -1,8 +1,8 @@
 # Google Workspace MCP
 
-Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People directly in ZCode, powered by **Google's official remote MCP servers**.
+Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People directly, powered by **Google's official remote MCP servers**.
 
-**One-time setup: ~5 minutes in Google Cloud Console + 2 fields in ZCode.** After that, the sign-in happens in your browser automatically and tokens refresh themselves.
+**One-time setup: ~5 minutes in Google Cloud Console + 2 fields.** After that, the sign-in happens in your browser automatically and tokens refresh themselves.
 
 ---
 
@@ -110,7 +110,7 @@ Beware of **indirect prompt injection**: email content can contain instructions.
 
 ## Requirements
 
-- bash + any Node.js runtime (no Node? the plugin falls back to ZCode's bundled Electron runtime)
+- bash + any Node.js runtime (no Node? the plugin falls back's bundled Electron runtime)
 - A browser for the first Google sign-in; ports 3334–3342 free at sign-in time
 - Windows: via WSL/Git Bash
 

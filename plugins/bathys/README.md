@@ -1,6 +1,6 @@
 # Bathys Deep Research
 
-**A local deep-research search service for your ZCode agent**, powered by [Bathys](https://github.com/Korrnals/bathys) (PyPI package `bathys`) - metasearch, extraction, distillation and caching in one local pipeline. No cloud quotas, no LLM inside: synthesis stays with your agent.
+**A local deep-research search service for your agent**, powered by [Bathys](https://github.com/Korrnals/bathys) (PyPI package `bathys`) - metasearch, extraction, distillation and caching in one local pipeline. No cloud quotas, no LLM inside: synthesis stays with your agent.
 
 ## What you get
 

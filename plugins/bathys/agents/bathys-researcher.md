@@ -1,6 +1,5 @@
 ---
 name: bathys-researcher
-tools: [Read, Grep, Glob, Bash, mcp__bathys__deep_research, mcp__bathys__web_search, mcp__bathys__read_url, mcp__bathys__read_urls, mcp__bathys__library_docs, mcp__bathys__source_check]
 description: >-
   Специалист по веб-ресёрчу: весь интернет-доступ — через локальный MCP-сервис
   Bathys (`deep_research`, `web_search`, `read_url`, `read_urls`,
