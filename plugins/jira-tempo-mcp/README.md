@@ -1,6 +1,6 @@
 # Jira Tempo MCP
 
-**Self-hosted Jira (Server / Data Center) + Tempo Timesheets directly in ZCode**, powered by the [jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) MCP server (PyPI package `jira-tempo-mcp`).
+**Self-hosted Jira (Server / Data Center) + Tempo Timesheets directly**, powered by the [jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) MCP server (PyPI package `jira-tempo-mcp`).
 
 ## What you get
 

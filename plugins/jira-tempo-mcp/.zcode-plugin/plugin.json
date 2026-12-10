@@ -1,10 +1,10 @@
 {
   "name": "jira-tempo-mcp",
   "version": "0.8.3",
-  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
   "description_i18n": {
-    "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in ZCode: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
-    "ru-RU": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets в ZCode: логирование работы с сводными комментариями, просмотр и агрегация ворклогов, генерация недельных / командных / по-задачных отчётов в txt/md/json, создание задач из шаблонов. Включает специалист-агента JTM: Jira Tempo Reports и скиллы setup / reports. Требует установленный на этой машине пакет jira-tempo-mcp и Personal Access Token Jira."
+    "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+    "ru-RU": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: логирование работы с сводными комментариями, просмотр и агрегация ворклогов, генерация недельных / командных / по-задачных отчётов в txt/md/json, создание задач из шаблонов. Включает специалист-агента JTM: Jira Tempo Reports и скиллы setup / reports. Требует установленный на этой машине пакет jira-tempo-mcp и Personal Access Token Jira."
   },
   "author": {
     "name": "Korrnals"

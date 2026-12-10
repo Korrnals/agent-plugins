@@ -2,7 +2,12 @@
 name: "JTM: Jira Tempo Reports"
 description: "(JTM) Jira/Tempo worklog report specialist — produces weekly, team, and by-tasks reports via the jira-tempo MCP generators; logs time on issues (single entry or a confirmed batch) with a brief summary comment; creates issues from task templates. Picks report type + format + template, calls the matching generator, saves the file."
 argument-hint: "[report request — e.g. 'weekly report for alice' | 'team report sprint 42']"
-tools: [Read, Grep, Glob, Bash, TodoWrite, mcp__jira-tempo__generate_weekly_report, mcp__jira-tempo__generate_team_report, mcp__jira-tempo__generate_tasks_report, mcp__jira-tempo__list_report_templates, mcp__jira-tempo__preview_report_template, mcp__jira-tempo__list_issue_templates, mcp__jira-tempo__create_issue_from_template, mcp__jira-tempo__create_issue, mcp__jira-tempo__add_issue_comment, mcp__jira-tempo__create_worklog, mcp__jira-tempo__create_worklogs, mcp__jira-tempo__list_worklogs, mcp__jira-tempo__get_worklog, mcp__jira-tempo__get_issue, mcp__jira-tempo__list_issues_by_jql, mcp__jira-tempo__get_current_user, mcp__jira-tempo__search_users, mcp__jira-tempo__list_user_tasks, mcp__jira-tempo__week_status, mcp__jira-tempo__report_gaps, mcp__jira-tempo__health_check]
+tools:
+  - read
+  - search
+  - todos
+  - vscode
+  - jira-tempo/*
 user-invocable: true
 ---
 
