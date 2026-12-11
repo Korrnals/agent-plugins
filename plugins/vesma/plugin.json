@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "vesma",
-  "version": "6.18.0",
+  "version": "6.19.0",
   "description": "Vesma agent memory: MCP connector for a self-hosted Vesma server (long-term memory, project graph, awareness) plus the full vesma-* skill set for memory operations discipline.",
   "author": {
     "name": "Korrnals"

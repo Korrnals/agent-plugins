@@ -1,10 +1,20 @@
 {
   "name": "vesma",
   "description": "Vesma agent memory skills for VS Code Copilot: the full vesma-* memory-operations discipline set (checkpoints, recall-before-reread, tag contract, lossless compression, project code graph) synced from the canonical Vesma integration pack. MCP connection to a self-hosted Vesma server is configured separately (vesma integration setup / .copilot/mcp-config.json) - this plugin carries skills only.",
-  "version": "6.18.0",
-  "keywords": ["memory", "mcp", "vesma", "copilot", "agents"],
-  "author": {"name": "Korrnals"},
+  "version": "6.19.0",
+  "keywords": [
+    "memory",
+    "mcp",
+    "vesma",
+    "copilot",
+    "agents"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
   "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/vesma",
   "license": "Apache-2.0",
-  "skills": ["./skills"]
+  "skills": [
+    "./skills"
+  ]
 }

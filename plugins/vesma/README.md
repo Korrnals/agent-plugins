@@ -1,6 +1,6 @@
 # Vesma Agent Memory
 
-**Long-term memory for your agent** via a self-hosted [Vesma](https://github.com/vesmaro/vesma) server - plus the full `vesma-*` skill set (19) for memory discipline.
+**Long-term memory for your ZCode agent** via a self-hosted [Vesma](https://github.com/vesmaro/vesma) server - plus the full `vesma-*` skill set (19) for memory discipline.
 
 ## What you get
 
