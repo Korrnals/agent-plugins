@@ -3,39 +3,75 @@
   "mcpServers": {
     "gmail": {
       "type": "stdio",
-      "command": "./mcp/run-gmail.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "gmail"
+      ],
+      "timeoutMs": 120000
     },
     "drive": {
       "type": "stdio",
-      "command": "./mcp/run-drive.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "drive"
+      ],
+      "timeoutMs": 120000
     },
     "calendar": {
       "type": "stdio",
-      "command": "./mcp/run-calendar.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "calendar"
+      ],
+      "timeoutMs": 120000
     },
     "docs": {
       "type": "stdio",
-      "command": "./mcp/run-docs.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "docs"
+      ],
+      "timeoutMs": 120000
     },
     "sheets": {
       "type": "stdio",
-      "command": "./mcp/run-sheets.sh"
-    },
-    "tasks": {
-      "type": "stdio",
-      "command": "./mcp/run-tasks.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "sheets"
+      ],
+      "timeoutMs": 120000
     },
     "slides": {
       "type": "stdio",
-      "command": "./mcp/run-slides.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "slides"
+      ],
+      "timeoutMs": 120000
     },
     "chat": {
       "type": "stdio",
-      "command": "./mcp/run-chat.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "chat"
+      ],
+      "timeoutMs": 120000
+    },
+    "tasks": {
+      "type": "stdio",
+      "command": "./mcp/run.sh",
+      "args": [
+        "tasks"
+      ],
+      "timeoutMs": 120000
     },
     "people": {
       "type": "stdio",
-      "command": "./mcp/run-people.sh"
+      "command": "./mcp/run.sh",
+      "args": [
+        "people"
+      ],
+      "timeoutMs": 120000
     }
   }
 }

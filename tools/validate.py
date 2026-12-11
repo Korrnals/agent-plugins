@@ -21,6 +21,7 @@ Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -212,6 +213,11 @@ def main() -> int:
                     check_neutral(d, f"{section}/{pack.name}")
             if section == "plugins":
                 check_root_manifest(pack / "plugin.json")
+                na = pack / "com.github.copilot" / "agents"
+                if na.is_dir():
+                    bad_names = [f for f in os.listdir(na) if f.endswith(".md") and not f.endswith(".agent.md")]
+                    if bad_names:
+                        err(f"{pack.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
                 check_skill_names(pack)
                 check_mcp_manifest(pack / "mcp.json")
                 wc = pack / "com.github.copilot" / "agents"

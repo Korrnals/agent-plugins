@@ -28,13 +28,15 @@ case "$SERVICE" in
   *) echo "google-workspace: неизвестный сервис: $SERVICE" >&2; exit 1 ;;
 esac
 
-# VS Code has no per-plugin config UI: creds come from the secrets env-file (house pattern).
+# --- креды обязательны; только безопасные символы (иначе сломают client.json)
+# VS Code Agent Plugins 1.0 mcp.json has no per-plugin config store:
+# fall back to the documented secrets file when env is not provided.
 if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
-  ENVFILE="${GW_OAUTH_ENVFILE:-$HOME/.secrets/google-workspace-oauth.env}"
-  if [ -f "$ENVFILE" ]; then set -a; . "$ENVFILE"; set +a; fi
+  _GW_ENV="${GW_SECRETS_FILE:-$HOME/.secrets/google-workspace-oauth.env}"
+  [ -f "$_GW_ENV" ] && . "$_GW_ENV"
+  unset _GW_ENV
 fi
 
-# --- креды обязательны; только безопасные символы (иначе сломают client.json)
 [ -n "${GW_CLIENT_ID:-}" ] && [ -n "${GW_CLIENT_SECRET:-}" ] || {
   echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни настройки плагина (Plugin Management → advanced settings)" >&2
   exit 1
@@ -84,7 +86,7 @@ else
 fi
 
 # --- аргументы моста; файл кредов указывается как @path, сам файл пишется ниже
-CONF_DIR="${GW_CONF_DIR:-$HOME/.config/google-workspace}"
+CONF_DIR="${GW_CONF_DIR:-$HOME/.zcode/google-workspace}"
 CLIENT_FILE="$CONF_DIR/$SERVICE-client.json"
 
 ARGS=(

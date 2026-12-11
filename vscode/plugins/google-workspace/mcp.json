@@ -3,39 +3,66 @@
   "mcpServers": {
     "gmail": {
       "type": "stdio",
-      "command": "./mcp/run-gmail.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "gmail"
+      ]
     },
     "drive": {
       "type": "stdio",
-      "command": "./mcp/run-drive.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "drive"
+      ]
     },
     "calendar": {
       "type": "stdio",
-      "command": "./mcp/run-calendar.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "calendar"
+      ]
     },
     "docs": {
       "type": "stdio",
-      "command": "./mcp/run-docs.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "docs"
+      ]
     },
     "sheets": {
       "type": "stdio",
-      "command": "./mcp/run-sheets.sh"
-    },
-    "tasks": {
-      "type": "stdio",
-      "command": "./mcp/run-tasks.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "sheets"
+      ]
     },
     "slides": {
       "type": "stdio",
-      "command": "./mcp/run-slides.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "slides"
+      ]
     },
     "chat": {
       "type": "stdio",
-      "command": "./mcp/run-chat.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "chat"
+      ]
+    },
+    "tasks": {
+      "type": "stdio",
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "tasks"
+      ]
     },
     "people": {
       "type": "stdio",
-      "command": "./mcp/run-people.sh"
+      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "args": [
+        "people"
+      ]
     }
   }
 }
