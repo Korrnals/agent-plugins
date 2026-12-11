@@ -20,6 +20,8 @@ Canon map — target file in this directory ← source file in the wave director
 | gcw-mono.svg | gcw-mono.svg |
 | agent-plugins.svg | agent-plugins-r3.svg |
 | agent-plugins-mono.svg | agent-plugins-r2-mono.svg |
+| a2a-orchestrator.svg | a2a-r1 (authored in-hub 2026-12-11, pending owner verdict) |
+| a2a-orchestrator-mono.svg | a2a-r1-mono (same round) |
 
 Notes:
 

@@ -127,7 +127,8 @@
         "Register my agent for A2A and show the routing checks",
         "Send an A2A task to another agent with a structured handoff",
         "Show chain status and saga state for the current orchestration"
-      ]
+      ],
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/a2a-orchestrator.svg"
     }
   ]
 }
