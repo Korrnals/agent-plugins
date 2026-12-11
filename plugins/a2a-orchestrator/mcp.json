@@ -3,7 +3,7 @@
   "mcpServers": {
     "a2a-orchestrator": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh"
+      "command": "./mcp/run.sh"
     }
   }
 }

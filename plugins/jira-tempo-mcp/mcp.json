@@ -3,7 +3,7 @@
   "mcpServers": {
     "jira-tempo": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh"
+      "command": "./mcp/run.sh"
     }
   }
 }

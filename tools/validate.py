@@ -134,6 +134,15 @@ def check_mcp_manifest(path: Path) -> None:
     d = load_json(path)
     if d and d.get("$schema") != MCP_SCHEMA:
         err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
+    for sname, srv in (d.get("mcpServers", {}) or {}).items() if d else []:
+        cmd = srv.get("command", "")
+        # VS Code loader: bare executable name or "./" plugin-relative path;
+        # ${PLUGIN_ROOT} in `command` is NOT substituted ("not a bare executable
+        # name or ./ plugin-relative path; leaving it unchanged" -> launch fails)
+        if cmd.startswith("${") or cmd.startswith("/"):
+            err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' must be a bare executable name or a './' plugin-relative path")
+        if (path.parent / "commands").is_dir():
+            err(f"{path.parent.relative_to(ROOT)}: root commands/ exists — with the 1.0 $schema VS Code reads commands only from com.github.copilot/commands")
 
 
 def check_agent_keys(path: Path, section: str) -> None:

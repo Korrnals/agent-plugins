@@ -10,7 +10,7 @@
     "name": "Korrnals"
   },
   "license": "MIT",
-  "commands": "./commands",
+  "commands": "./.zcode-plugin/commands",
   "skills": "./skills",
   "userConfig": {
     "clientId": {

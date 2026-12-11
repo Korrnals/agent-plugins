@@ -11,6 +11,6 @@
   },
   "license": "MIT",
   "skills": "./skills",
-  "commands": "./commands",
+  "commands": "./.zcode-plugin/commands",
   "agents": "./agents"
 }
