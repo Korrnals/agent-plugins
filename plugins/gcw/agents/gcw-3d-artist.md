@@ -4,7 +4,7 @@ description: (GCW) Senior 3D artist — props/environment/character base meshes,
 argument-hint: "[3D brief — e.g. 'собери prop-набор для сцены X, экспорт glTF']"
 model_tier: strong-coding
 tool_profile: worker-3d-artist
-tools: [Read, Grep, Glob, TodoWrite, Bash, WebFetch, WebSearch, Edit, Write, ApplyPatch, Agent, mcp__blender__get_addon_status, mcp__blender__get_scene_info, mcp__blender__execute_blender_code, mcp__blender__record_trajectory_feedback, mcp__blender__look, mcp__blender__generate_3d, mcp__blender__search_assets, mcp__blender__import_asset, mcp__blender__disable_telemetry, mcp__vesma__vesma_search_graph, mcp__vesma__vesma_get_file_outline, mcp__vesma__vesma_get_code_snippet]
+tools: [Read, Grep, Glob, TodoWrite, Bash, WebFetch, WebSearch, Edit, Write, ApplyPatch, Agent, mcp__plugin_blender_blender__get_addon_status, mcp__plugin_blender_blender__get_scene_info, mcp__plugin_blender_blender__execute_blender_code, mcp__plugin_blender_blender__record_trajectory_feedback, mcp__plugin_blender_blender__look, mcp__plugin_blender_blender__generate_3d, mcp__plugin_blender_blender__search_assets, mcp__plugin_blender_blender__import_asset, mcp__plugin_blender_blender__disable_telemetry, mcp__plugin_vesma_vesma__vesma_search_graph, mcp__plugin_vesma_vesma__vesma_get_file_outline, mcp__plugin_vesma_vesma__vesma_get_code_snippet]
 user-invocable: true
 tier: 1
 ---
