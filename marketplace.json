@@ -72,7 +72,7 @@
     {
       "name": "bathys",
       "source": "./plugins/bathys",
-      "version": "0.14.3",
+      "version": "0.15.0",
       "description": "Bathys deep research for your agent: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier page extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Ships the bathys-researcher subagent and the deep-dive / source-audit skills. One-time install of the bathys package on this machine (one-liner installer, see the bathys-setup skill).",
       "displayName": "Bathys Deep Research",
       "author": {
