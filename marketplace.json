@@ -114,7 +114,7 @@
     {
       "name": "a2a-orchestrator",
       "source": "./plugins/a2a-orchestrator",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "description": "A2A agent-to-agent orchestration MCP server: routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
       "displayName": "A2A Orchestrator",
       "author": {
