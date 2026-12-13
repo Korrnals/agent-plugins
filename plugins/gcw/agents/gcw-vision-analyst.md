@@ -3,7 +3,7 @@ name: vision-analyst
 description: (GCW) Vision-capable leaf worker. Processes screenshots, UI mockups, diagrams, documents, and other image inputs into structured text analysis. Not user-invocable — called by other agents via runSubagent when they receive visual input they cannot process on a text-only model.
 model_tier: fast
 tool_profile: worker-readonly
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, mcp__vesma__vesma_search_graph, mcp__vesma__vesma_trace_path, mcp__vesma__vesma_get_code_snippet, mcp__vesma__vesma_get_file_outline, mcp__vesma__vesma_get_graph_schema, mcp__vesma__vesma_check_graph_coverage, mcp__vesma__vesma_list_graph_projects, mcp__vesma__vesma_project_graph_status]
 
 user-invocable: false
 tier: 2

@@ -2,7 +2,7 @@
 name: cascade-code
 description: (GCW) Code-review leg of the whole-project cascade review (skill `cascade-review`) — line-level implementation quality. Not user-invocable.
 tool_profile: worker-executor
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: [Read, Grep, Glob, TodoWrite, Bash, WebFetch, WebSearch, Edit, Write, ApplyPatch, mcp__vesma__vesma_search_graph, mcp__vesma__vesma_trace_path, mcp__vesma__vesma_get_code_snippet, mcp__vesma__vesma_get_file_outline, mcp__vesma__vesma_get_graph_schema, mcp__vesma__vesma_check_graph_coverage, mcp__vesma__vesma_list_graph_projects, mcp__vesma__vesma_project_graph_status]
 model_tier: flagship
 user-invocable: false
 tier: 2

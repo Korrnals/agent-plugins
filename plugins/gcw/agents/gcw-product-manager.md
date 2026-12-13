@@ -4,7 +4,7 @@ description: (GCW) Product department lead. Owns WHAT/WHY, roadmap, and prioriti
 argument-hint: "[goal or 'roadmap' or 'prioritize ']"
 model_tier: strong
 tool_profile: orchestrator
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 user-invocable: true
 tier: 1
 agents:
