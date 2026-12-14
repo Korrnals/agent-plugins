@@ -321,6 +321,26 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         err(f".github/plugin/marketplace.json: entry set != {root_rel} directories — missing: {missing[:4]}; extra: {extra[:4]}")
 
 
+def check_symlinks() -> None:
+    """No symlinks anywhere under plugins/** or vscode/**, except paths under
+    a ``vendor`` directory: bundled npm vendor trees legitimately ship
+    node_modules/.bin symlinks (google-workspace, git mode 120000). Everything
+    else must be a real file — a symlink outside vendor is a packaging
+    escape (the published archive would dangle or leak outside paths)."""
+    for base in ("plugins", "vscode"):
+        top = ROOT / base
+        if not top.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
+            for nm in dirnames + filenames:
+                p = Path(dirpath) / nm
+                if not p.is_symlink():
+                    continue
+                if "vendor" in p.relative_to(ROOT).parts:
+                    continue
+                err(f"{p.relative_to(ROOT)}: symlink outside a vendor/ tree is forbidden")
+
+
 def main() -> int:
     if yaml is None:
         if os.environ.get("CI", "").strip().lower() in ("true", "1"):
@@ -335,6 +355,7 @@ def main() -> int:
     if not marketplace.get("owner"):
         err("marketplace.json: 'owner' missing (VS Code root-probe requires it)")
     check_github_marketplace(marketplace)
+    check_symlinks()
 
     for entry in marketplace.get("plugins", []):
         name = entry.get("name")
