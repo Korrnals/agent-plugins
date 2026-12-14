@@ -265,6 +265,16 @@ def pack_version(pack_dir: Path) -> str | None:
 
 
 CHANNEL_ARTIFACTS = {"agents", "skills", "commands", "mcp", "mcp.json", "plugin.json", "com.github.copilot", ".zcode-plugin", "vendor"}
+# spec v2 §3: per-instance artifact whitelists. Entries outside the whitelist
+# are cross-channel infection classes (e.g. a zcode agents/ dir inside a
+# vscode instance, or an instance manifest in the wrong channel). README*/
+# and LICENSE* are prefix-allowed on both sides.
+INSTANCE_FORBIDDEN = {
+    "zcode": {"plugin.json", "com.github.copilot"},  # zcode manifest lives at .zcode-plugin/plugin.json
+    "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
+}
+ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
+VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
 
 
 def check_instance_layout(pack: Path) -> None:
@@ -277,6 +287,17 @@ def check_instance_layout(pack: Path) -> None:
     leftovers = [d.name for d in pack.iterdir() if d.name not in ("zcode", "vscode")]
     if leftovers:
         err(f"{rel}: channel artifacts outside the instances: {sorted(leftovers)}")
+    for inst_name, allowed in (("zcode", ZCODE_INSTANCE_ALLOWED), ("vscode", VSCODE_INSTANCE_ALLOWED)):
+        inst = pack / inst_name
+        if not inst.is_dir():
+            continue
+        for bad in sorted(INSTANCE_FORBIDDEN[inst_name]):
+            if (inst / bad).exists():
+                err(f"{rel}/{inst_name}: '{bad}' present — forbidden artifact in the {inst_name} instance (spec v2 §3)")
+        for child in sorted(inst.iterdir()):
+            if child.name in allowed or child.name.startswith(("README", "LICENSE")):
+                continue
+            err(f"{rel}/{inst_name}: artifact '{child.name}' is outside the {inst_name} instance whitelist — likely cross-channel infection (spec v2 §3)")
     zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
     if zman:
         for key, val in zman.items():
