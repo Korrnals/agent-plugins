@@ -160,27 +160,96 @@ def check_skill_names(pack: Path) -> None:
             err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
 
 
-def check_mcp_manifest(path: Path, forbid_commands_dir: bool) -> None:
+# Launch-path tokens per manifest flavor (spec v2; cascade wave 2 gate B):
+# a zcode instance manifest may anchor paths at the zcode instance root, the
+# vscode instance manifest and the vscode/plugins/* wrapper manifests at
+# their own instance root. Instance mcp.json files allow no tokens at all.
+TOKEN_ZCODE_INSTANCE = "${ZCODE_PLUGIN_ROOT}"
+TOKEN_PLUGIN_ROOT = "${PLUGIN_ROOT}"
+
+
+def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, token: str | None) -> None:
+    """One command/args launch value. Bare executable names (bash, node, ...)
+    resolve on PATH and pass; path-like values ('./x' or '<TOKEN>/x') must
+    resolve to an existing regular file inside ``root`` — no '..', no
+    symlinks (checked on the raw path BEFORE resolve, since resolve() erases
+    them), no absolute paths, no foreign ${...} tokens."""
+    if not val:
+        return  # absence of a value is not a path defect
+    if "${" in val:
+        if token is None:
+            err(f"{rel}: server '{sname}' {what} '{val}': ${{...}} tokens are not allowed in this manifest")
+            return
+        if token not in val:
+            err(f"{rel}: server '{sname}' {what} '{val}': unknown ${{...}} token — allowed: {token}")
+            return
+        raw = Path(val.replace(token, str(root)))
+    elif val.startswith("./"):
+        raw = root / val
+    elif val.startswith("/"):
+        err(f"{rel}: server '{sname}' {what} '{val}': absolute launch path is forbidden")
+        return
+    else:
+        return
+    if ".." in raw.parts:
+        err(f"{rel}: server '{sname}' {what} '{val}': path must not contain '..'")
+        return
+    if raw.is_symlink():
+        err(f"{rel}: server '{sname}' {what} '{val}': resolves through a symlink (raw path before resolve)")
+        return
+    try:
+        resolved = raw.resolve()
+        resolved.relative_to(root.resolve())
+    except (OSError, ValueError):
+        err(f"{rel}: server '{sname}' {what} '{val}': escapes the root '{root}'")
+        return
+    if not resolved.is_file():
+        err(f"{rel}: server '{sname}' {what} '{val}': is not an existing file inside the root")
+
+
+def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
+    """Launch-path gate over mcpServers[*].command and args[] of one manifest."""
+    if not manifest.exists():
+        return  # missing manifests are reported by the layout checks
+    d = load_json(manifest)
+    if not d:
+        return
+    rel = str(manifest.relative_to(ROOT))
+    servers = d.get("mcpServers")
+    if servers is None:
+        return
+    if not isinstance(servers, dict):
+        err(f"{rel}: mcpServers must be an object")
+        return
+    for sname, srv in servers.items():
+        if not isinstance(srv, dict):
+            err(f"{rel}: server '{sname}' must be an object")
+            continue
+        cmd = srv.get("command")
+        if cmd is not None and not isinstance(cmd, str):
+            err(f"{rel}: server '{sname}': command must be a string")
+            cmd = None
+        if isinstance(cmd, str):
+            check_launch_value(rel, sname, "command", cmd, root, token)
+        args = srv.get("args")
+        if args is None:
+            continue
+        if not isinstance(args, list):
+            err(f"{rel}: server '{sname}': args must be an array")
+            continue
+        for i, arg in enumerate(args):
+            if isinstance(arg, str):
+                check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
+
+
+def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None) -> None:
     if not path.exists():
         return  # mcp.json is optional
     d = load_json(path)
     if d and d.get("$schema") != MCP_SCHEMA:
         err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
-    for sname, srv in (d.get("mcpServers", {}) or {}).items() if d else []:
-        cmd = srv.get("command", "")
-        if cmd.startswith("./"):
-            raw = path.parent / cmd
-            target = raw.resolve()
-            if raw.is_symlink() or target.is_symlink():
-                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' resolves through a symlink")
-            try:
-                target.relative_to(path.parent.resolve())
-            except ValueError:
-                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' escapes the instance directory")
-            if not target.exists():
-                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' does not exist inside the instance")
-        elif cmd.startswith("${") or cmd.startswith("/"):
-            err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' must be a bare executable name or a './' plugin-relative path")
+    if d:
+        check_launch_paths(path, path.parent, token)
     if forbid_commands_dir and (path.parent / "commands").is_dir():
         err(f"{path.parent.relative_to(ROOT)}: commands/ exists in the vscode instance — VS Code reads commands only from com.github.copilot/commands")
 
@@ -478,6 +547,10 @@ def main() -> int:
             d = load_json(pack / "plugin.json") if (pack / "plugin.json").exists() else None
             if d:
                 check_neutral(d, f"vscode/plugins/{pack.name}")
+            # launch-path gate over the wrapper's own manifests:
+            # ${PLUGIN_ROOT} resolves to the wrapper directory there
+            check_launch_paths(pack / "plugin.json", pack, TOKEN_PLUGIN_ROOT)
+            check_mcp_manifest(pack / "mcp.json", forbid_commands_dir=False, token=TOKEN_PLUGIN_ROOT)
 
     # instance walk
     plugins_base = ROOT / "plugins"
@@ -498,10 +571,13 @@ def main() -> int:
                     if inst_name == "vscode":
                         check_root_manifest(manifest)
             check_skill_names(inst)
-            check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=is_vscode)
             if inst_name == "zcode":
+                check_launch_paths(inst / ".zcode-plugin" / "plugin.json", inst, TOKEN_ZCODE_INSTANCE)
+                check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
                 check_zcode_purity(pack.name, inst)
             else:
+                check_launch_paths(inst / "plugin.json", inst, TOKEN_PLUGIN_ROOT)
+                check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=True, token=None)
                 check_vscode_purity(pack.name, inst)
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
