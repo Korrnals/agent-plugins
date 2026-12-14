@@ -616,6 +616,10 @@ def main() -> int:
             d = load_json(pack / "plugin.json") if (pack / "plugin.json").exists() else None
             if d:
                 check_neutral(d, f"vscode/plugins/{pack.name}")
+            if not (pack / "plugin.json").is_file():
+                err(f"vscode/plugins/{pack.name}: wrapper dir exists but plugin.json is missing")
+            elif not (d or {}).get("version"):
+                err(f"vscode/plugins/{pack.name}: wrapper plugin.json has no version field (wrapper is load-bearing)")
             # launch-path gate over the wrapper's own manifests:
             # ${PLUGIN_ROOT} resolves to the wrapper directory there
             check_launch_paths(pack / "plugin.json", pack, TOKEN_PLUGIN_ROOT)
