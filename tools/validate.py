@@ -168,7 +168,18 @@ def check_mcp_manifest(path: Path, forbid_commands_dir: bool) -> None:
         err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
     for sname, srv in (d.get("mcpServers", {}) or {}).items() if d else []:
         cmd = srv.get("command", "")
-        if cmd.startswith("${") or cmd.startswith("/"):
+        if cmd.startswith("./"):
+            raw = path.parent / cmd
+            target = raw.resolve()
+            if raw.is_symlink() or target.is_symlink():
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' resolves through a symlink")
+            try:
+                target.relative_to(path.parent.resolve())
+            except ValueError:
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' escapes the instance directory")
+            if not target.exists():
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' does not exist inside the instance")
+        elif cmd.startswith("${") or cmd.startswith("/"):
             err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' must be a bare executable name or a './' plugin-relative path")
     if forbid_commands_dir and (path.parent / "commands").is_dir():
         err(f"{path.parent.relative_to(ROOT)}: commands/ exists in the vscode instance — VS Code reads commands only from com.github.copilot/commands")
