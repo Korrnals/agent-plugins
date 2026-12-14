@@ -440,6 +440,10 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     if not root_rel:
         err(".github/plugin/marketplace.json: metadata.pluginRoot missing")
         return
+    rp = Path(root_rel)
+    if rp.is_absolute() or ".." in rp.parts:
+        err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' must be a repo-relative path without '..'")
+        return
     plugin_root = ROOT / root_rel.removeprefix("./")
     if not plugin_root.is_dir():
         err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
@@ -519,11 +523,14 @@ def main() -> int:
             err(f"marketplace.json: {name}: entry has no 'version'")
         src = entry.get("source", "")
         expected = f"./plugins/{name}/zcode"
-        if ".." in Path(src).parts:
-            err(f"marketplace.json: {name}: source '{src}' must not contain '..'")
+        check_neutral(entry, f"marketplace.json[{name}]")
         if src != expected:
+            if ".." in Path(src).parts:
+                err(f"marketplace.json: {name}: source '{src}' must not contain '..'")
+            if Path(src).is_absolute():
+                err(f"marketplace.json: {name}: source '{src}' must be a relative path")
             err(f"marketplace.json: {name}: source '{src}' must be exactly '{expected}'")
-        check_neutral({k: v for k, v in entry.items() if k != "plugins"}, f"marketplace.json[{name}]")
+            continue  # never walk a forged source — rglob over ROOT/src is attacker-controlled surface
         source = ROOT / src.removeprefix("./")
         if not source.is_dir():
             err(f"marketplace.json: {name}: source '{src}' does not exist")
