@@ -23,6 +23,8 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      zcode MCP names; no commands/ in the vscode instance.
  10. Role parity: the agent name set must match between the zcode and vscode
      instances of the same plugin.
+ 11. PyYAML availability: locally the strict frontmatter/parity checks degrade
+     to a warning; in a CI environment (env CI=true) the gate fails closed.
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -84,8 +86,7 @@ def check_frontmatter(path: Path) -> None:
     if not m:
         return  # no frontmatter — nothing to parse
     if yaml is None:
-        warn("PyYAML unavailable — skipping strict frontmatter parse")
-        return
+        return  # degraded mode — the global notice in main() already covers it
     try:
         yaml.safe_load(m.group(1))
     except Exception as exc:
@@ -178,22 +179,28 @@ def check_agent_keys(path: Path, section: str) -> None:
 
 
 def agent_names(agents_dir: Path) -> set:
+    """Agent names from frontmatter; falls back to the file stem when the
+    frontmatter carries no name or PyYAML is unavailable. VS Code's
+    ``<name>.agent.md`` double suffix is stripped so the stem fallback
+    compares equal across channels."""
     names = set()
     if not agents_dir.is_dir():
         return names
     for md in agents_dir.glob("*.md"):
         m = FRONTMATTER_RE.match(md.read_text(encoding="utf-8", errors="replace"))
-        if m:
+        if m and yaml is not None:
             try:
-                import yaml as _y
-                fm = _y.safe_load(m.group(1)) or {}
+                fm = yaml.safe_load(m.group(1)) or {}
                 nm = fm.get("name")
                 if nm:
                     names.add(str(nm))
                     continue
             except Exception:
                 pass
-        names.add(md.stem)
+        stem = md.stem
+        if stem.endswith(".agent"):
+            stem = stem[: -len(".agent")]
+        names.add(stem)
     return names
 
 
@@ -281,7 +288,10 @@ def check_instance_layout(pack: Path) -> None:
 
 def main() -> int:
     if yaml is None:
-        warn("PyYAML not installed — strict frontmatter checks are skipped")
+        if os.environ.get("CI", "").strip().lower() in ("true", "1"):
+            err("PyYAML not installed in the CI environment — strict frontmatter and parity checks cannot run (fail-closed)")
+        else:
+            warn("PyYAML not installed — strict frontmatter checks are skipped")
 
     marketplace = load_json(ROOT / "marketplace.json")
     if marketplace is None:
@@ -356,7 +366,9 @@ def main() -> int:
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
-        if znames and vnames and znames != vnames:
+        if yaml is None:
+            warn(f"plugins/{pack.name}: role parity skipped — PyYAML unavailable, name evidence unreliable")
+        elif znames and vnames and znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
             err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
 
