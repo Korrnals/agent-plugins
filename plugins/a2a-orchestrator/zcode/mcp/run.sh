@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # a2a-orchestrator plugin: лаунчер stdio MCP-сервера a2a-orchestrator
 # (A2A agent-to-agent роутинг между агентами: R1-R6 проверки, сага,
-# подписанные сообщения, мультиарендность). VS Code запускает его как
+# подписанные сообщения, мультиарендность). ZCode запускает его как
 # stdio MCP-сервер (mcp.json: command = ${PLUGIN_ROOT}/mcp/run.sh,
 # без аргументов).
 #
@@ -49,8 +49,8 @@ if [ -z "$PY" ]; then
     echo "a2a-orchestrator: не найден python-интерпретатор с пакетом a2a_orchestrator — плагин не вендорит сервер."
     echo "Установка официальным инсталлером (venv ~/.a2a-orchestrator/venv, без sudo):"
     echo "  curl -fsSL https://raw.githubusercontent.com/Korrnals/a2a-orchestrator/main/scripts/install.sh | bash"
-    echo "Затем перезапусти VS Code. Нестандартное окружение — env-переменная A2A_PYTHON"
-    echo "(путь к интерпретатору, видному процессу VS Code; см. README плагина)."
+    echo "Затем перезапусти сессию. Нестандартное окружение — env-переменная A2A_PYTHON"
+    echo "(путь к интерпретатору, видному процессу ZCode; см. README плагина)."
     echo "Подробности: README продукта, docs/en/getting-started.md."
   } >&2
   exit 1
