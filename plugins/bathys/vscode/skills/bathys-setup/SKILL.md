@@ -7,7 +7,7 @@ description: Install Bathys (the local deep-research MCP server behind the bathy
 
 The **bathys plugin does not vendor the server**. Its launcher
 (`mcp/run.sh`) only resolves an already-installed `bathys` binary: the
-plugin setting `BATHYS_BIN` → the official venv
+`BATHYS_BIN` environment variable → the official venv
 (`~/.local/share/bathys/venv/bin/bathys`) → `PATH`. This skill installs
 the missing piece with the official installer and verifies the result.
 
@@ -63,14 +63,16 @@ the missing piece with the official installer and verifies the result.
 
 Report: installer run (or already installed), `bathys-doctor` verdict,
 whether the plugin's MCP connection answered after the restart. If the
-binary still is not found, point at the plugin setting
-`bathysBin` (full path to the executable) as the explicit override.
+binary still is not found, point at the
+`BATHYS_BIN` environment variable (full path to the executable) as the
+explicit override.
 
 ## Anti-patterns
 
-- Pointing `bathysBin` at the venv's `python` instead of the `bathys`
+- Pointing `BATHYS_BIN` at the venv's `python` instead of the `bathys`
   console script.
 - Editing the plugin's `mcp/run.sh` to hardcode a path — use the
-  `bathysBin` setting; the launcher is updated with the plugin.
+  `BATHYS_BIN` environment variable; the launcher is updated with the
+  plugin.
 - Running `bathys uninstall --purge` to "fix" a broken install without
   warning: it deletes the venv, cache and data.
