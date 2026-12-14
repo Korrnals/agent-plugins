@@ -1,35 +1,63 @@
 # agent-plugins — единый хаб плагинов Korrnals
 
-Один маркетплейс для всех интеграций: обёртки для **zcode**, **VS Code** и будущих
-harness'ов. Структура — per-integration roots: содержимое каждого харнесса живёт
-в своей ветке раскладки, манифесты каждого харнесса лежат по пути, который
-фиксирует его контракт.
+Один маркетплейс для всех интеграций: per-channel инстансы для **zcode** и
+**VS Code** (спека v2) плюс деплой-обёртки VS Code-линии. Манифесты каждого
+канала лежат по пути, который фиксирует его контракт.
 
-> **Статус (11.12.2026).** Агенты в `plugins/` — гибридный фронтматтер (ключи zcode + массив `tools` в именовании VS Code); проверки: `python3 tools/validate.py`. Исторический статус cutover:
-> **Статус (09.12.2026).** Cutover выполнен (волна `agent-plugins-hub-prep` +
-> wave A, 08–09.12.2026): канон обёрток, канонические иконки и все ссылки
-> манифестов перенесены в этот хаб; иконки — в `assets/icons/`. Исходные репо
-> [Korrnals/zcode-plugins](https://github.com/Korrnals/zcode-plugins) и
-> [Korrnals/vscode-plugins](https://github.com/Korrnals/vscode-plugins)
-> архивируются — упоминания ниже (снимок источников) исторические.
+Проверки раскладки и манифестов: `python3 tools/validate.py`.
 
-## Каталог: плагин × интеграция × версия
+## Каталог: плагин × версия
 
-Версии — по фактическому содержимому исходных репо (main, коммиты от 08.12.2026 19:20Z — parity bump vesma 6.18.0).
+Версии — фактические, из манифестов; проверены по всем четырём носителям:
+zcode-инстанс (`.zcode-plugin/plugin.json`), vscode-инстанс (`plugin.json`),
+обёртка (`vscode/plugins/<name>/plugin.json`), оба манифеста маркетплейсов
+(корневой `marketplace.json` и `.github/plugin/marketplace.json`). Все шесть
+плагинов — в паритете.
 
-| Плагин | zcode | vscode | Примечание |
-|---|---|---|---|
-| gcw | 0.51.0 | 0.51.0 | паритет; пересобрано из тега v0.51.0 (2026-12-11) |
-| vesma | 6.18.0 | 6.18.0 (plugin.json)¹ | в манифесте vscode-маркетплейса не заявлен |
-| google-workspace | 0.1.5 | 0.1.5 | vscode-обёртка: креды через `~/.secrets/google-workspace-oauth.env` (GW_CLIENT_ID / GW_CLIENT_SECRET / GW_DISABLED_TOOLS), порты OAuth-callback 3334-3342; токен-кэш `~/.mcp-auth` общий с zcode-харнессом — один вход в браузере покрывает оба |
-| bathys | 0.14.3 | 0.14.1 (plugin.json: 0.14.3)² | index vscode отстаёт от обёртки |
-| jira-tempo-mcp | 0.8.3 | 0.8.1 (plugin.json: 0.8.3)² | аналогично |
-| a2a-orchestrator | — | 1.1.1 (plugin.json)¹ | в zcode-хабе обёртки нет |
+| Плагин | Версия | Примечание |
+|---|---|---|
+| gcw | 0.52.0 | |
+| vesma | 6.22.0 | |
+| bathys | 0.15.0 | |
+| jira-tempo-mcp | 0.9.0 | |
+| google-workspace | 0.1.5 | OAuth-креды — через Configuration плагина (sensitive); callback-порты 3334–3342; токен-кэш `~/.mcp-auth` общий для обоих каналов |
+| a2a-orchestrator | 1.2.0 | |
 
-¹ Папка обёртки существует, но плагин не заявлен в `.github/plugin/marketplace.json` —
-перенесено как есть; решение о публикации — на cutover.
-² Сгенерированный index (`.github/plugin/marketplace.json`) не перегенерирован после
-parity bump обёрток — перенесено как есть; регенерация — на cutover.
+## Раскладка (спека v2)
+
+```
+agent-plugins/
+├── README.md
+├── marketplace.json                 # манифест zcode — КОНТРАКТ: корень репо; source → ./plugins/<name>/zcode
+├── plugins/                         # per-channel инстансы (спека v2 §3)
+│   └── <name>/
+│       ├── zcode/                   # zcode-инстанс: .zcode-plugin/plugin.json, agents/, commands/, skills/, mcp/
+│       └── vscode/                  # vscode-инстанс: plugin.json, com.github.copilot/, skills/, mcp/
+├── vscode/
+│   └── plugins/                     # деплой-обёртки VS Code-линии
+│       └── <name>/                  #   plugin.json, agents/, skills/, com.github.copilot/, ...
+├── .github/
+│   └── plugin/
+│       └── marketplace.json         # манифест VS Code — читается биндингом как источник установки
+├── assets/
+│   └── icons/                       # канон иконок; карта — assets/icons/README.md
+└── tools/
+    └── validate.py                  # гейт раскладки, манифестов, паритета и нейтральности
+```
+
+- **`plugins/<name>/{zcode,vscode}`** — per-channel инстансы (спека v2):
+  каждый канал держит только свои артефакты (whitelist проверяет гейт),
+  юзер-доки — `plugins/<name>/zcode/README.md` и `plugins/<name>/vscode/README.md`.
+- **`vscode/plugins/<name>/`** — деплой-обёртки VS Code-линии; версии и
+  роли зеркалят vscode-инстансы, путь закреплён за `pluginRoot` биндинга.
+- **`.github/plugin/marketplace.json`** — маркет-биндинг VS Code: биндинг
+  читает его как источник установки (`metadata.pluginRoot` → `./vscode/plugins`).
+- **`marketplace.json`** (корень) — контракт zcode: манифест маркетплейса
+  в корне репо, `source` каждого плагина → его zcode-инстанс.
+
+Манифесты не конфликтуют: корневой `marketplace.json` (zcode) и
+`.github/plugin/marketplace.json` (VS Code) занимают разные пути; инстансы
+в `plugins/` и обёртки в `vscode/plugins/` не пересекаются.
 
 ## Установка
 
@@ -45,9 +73,6 @@ https://github.com/Korrnals/agent-plugins
 Затем Personal → Korrnals Community → плагин → Install; настройки —
 Plugin Management → плагин → advanced settings.
 
-Контракт zcode: манифест `marketplace.json` находится **в корне репо** — хаб
-удовлетворяет этому через корневой `marketplace.json` + плагины в `plugins/`.
-
 ### VS Code
 
 Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins** →
@@ -59,59 +84,35 @@ https://github.com/Korrnals/agent-plugins
 
 Затем Install у нужного плагина и новый чат.
 
-Контракт VS Code: манифест лежит по фиксированному пути
-`.github/plugin/marketplace.json`, `metadata.pluginRoot` → `./vscode/plugins`.
-
-## Раскладка хаба (финальная)
-
-```
-agent-plugins/
-├── README.md                        # этот каталог
-├── marketplace.json                 # манифест zcode — КОНТРАКТ: корень репо
-├── plugins/                         # zcode-обёртки (source "./plugins/<name>")
-│   ├── gcw/
-│   ├── vesma/
-│   ├── google-workspace/
-│   ├── bathys/
-│   └── jira-tempo-mcp/
-├── vscode/
-│   └── plugins/                     # vscode-обёртки (pluginRoot "./vscode/plugins")
-│       ├── gcw/
-│       ├── vesma/
-│       ├── google-workspace/
-│       ├── bathys/
-│       ├── jira-tempo-mcp/
-│       └── a2a-orchestrator/
-└── .github/
-    └── plugin/
-        └── marketplace.json         # манифест VS Code — путь фиксирован контрактом
-```
-
-Манифесты не конфликтуют: `marketplace.json` (корень, zcode) и
-`.github/plugin/marketplace.json` (фиксированный путь, VS Code) занимают разные
-пути; zcode-плагины в корневом `plugins/` и vscode-плагины в `vscode/plugins/`
-не пересекаются.
-
 ## Правило паритета версий
 
 Версия плагина = версия продукта (директива владельца, 08.12.2026): при релизе
-продукта обёртка поднимает версию синхронно. Прецедент: parity bump vesma 6.18.0
-(08.12.2026, коммиты «parity bump - vesma 6.18.0» в обоих исходных репо,
-версия синхронизирована с тегом v6.18.0 продукта).
+продукта все носители обёртки поднимают версию синхронно. Текущее состояние —
+таблица выше: все шесть плагинов в паритете по инстансам, обёрткам и обоим
+манифестам маркетплейсов.
 
 ## Правило иконок
 
 Канон иконок — **репо продукта**; обёртки (и хаб) синкают иконки, не редактируют
-их самостоятельно. URL'ы иконок и hero-картинок в манифестах перенесены в хаб как
-есть и перепривязываются на хаб при cutover (в prep-волне правки иконок не
-вносятся).
+их самостоятельно. Канонические иконки лежат в `assets/icons/`; карта канона —
+`assets/icons/README.md`; поля `icon` обоих манифестов указывают на эти файлы.
 
-Канонические иконки (волна 08.12.2026) лежат в `assets/icons/`; карта канона —
-`assets/icons/README.md`, URL'ы `icon` корневого манифеста указывают на них.
+## Гейт
 
-## Источники (снимок, 08.12.2026)
+```
+python3 tools/validate.py
+```
+
+Проверяет: раскладку инстансов (whitelist артефаков, spec v2 §3), манифесты и
+пути в них, паритет версий по всем носителям, паритет ролей между каналами,
+grammar purity и нейтральность манифестов. Гейт обязан оставаться зелёным.
+
+## История (снимок до cutover, 08.12.2026)
+
+Хаб собран из содержимого исходных репо (канон обёрток, иконки, ссылки
+манифестов); репо архивированы, упоминания — исторические:
 
 - `Korrnals/zcode-plugins` main `2069ea3fa9db4ec36b1a6a381099c55e4ffa829f`
-  (2026-12-08T19:20:25Z, «chore(plugins): parity bump - vesma 6.18.0 (sync from tag v6.18.0)»)
+  (2026-12-08T19:20:25Z)
 - `Korrnals/vscode-plugins` main `919c716c89177b44233b03dcf773b894bd99cc94`
-  (2026-12-08T19:20:40Z, «chore(plugins): parity bump - vesma 6.18.0»)
+  (2026-12-08T19:20:40Z)
