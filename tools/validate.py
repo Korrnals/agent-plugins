@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Hub marketplace validator.
+"""Hub marketplace validator (instance-layout edition).
 
-Fails closed on the defect classes that broke real installs (2026-12-11):
+Fails closed on the defect classes that broke real installs (2026-12-11,
+2026-12-15) per spec v2 (drafts/hub-channel-isolation-spec-2026-12-14.md):
 
   1. JSON manifests (marketplace.json, plugin.json, mcp.json) must parse.
   2. Every markdown frontmatter block under plugins/ and vscode/plugins/ must
-     parse as strict YAML — an unquoted `key: value: with: colon` description
-     makes VS Code silently drop the skill ("mapping values are not allowed").
-  3. Version parity: marketplace.json entry == vscode wrapper plugin.json ==
-     zcode pack .zcode-plugin/plugin.json.
-  4. VS Code wrappers must not carry GCW-internal agent keys
-     (model_tier / tool_profile / tier) — VS Code ignores them and the
-     specialist loses its tool profile silently.
-  5. Manifest and marketplace descriptions are harness-neutral: no "ZCode"
-     binding (the hub serves multiple harnesses; a binding in the card text
-     misleads users on every other harness).
+     parse as strict YAML.
+  3. Version parity: marketplace.json entry == zcode instance manifest ==
+     vscode instance manifest == vscode/ wrapper (when present).
+  4. VS Code agents must not carry GCW-internal agent keys
+     (model_tier / tool_profile / tier).
+  5. Manifest and marketplace descriptions are harness-neutral.
   6. Sources declared in marketplace.json must exist on disk.
+  7. Instance layout (spec v2): each plugins/<p>/ holds ONLY zcode/ and
+     vscode/ instances; zcode/ must carry .zcode-plugin/plugin.json,
+     vscode/ must carry a 1.0 plugin.json at its root.
+  8. zcode grammar purity: every zcode/agents/*.md has a tools: line with
+     zcode-native builtins and plugin-namespaced MCP tools only — no
+     Copilot names (codebase/runCommands/...), no bare mcp__<server>__.
+  9. vscode grammar purity: com.github.copilot/agents/*.agent.md only, no
+     zcode MCP names; no commands/ in the vscode instance.
+ 10. Role parity: the agent name set must match between the zcode and vscode
+     instances of the same plugin.
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -34,6 +41,22 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 GCW_INTERNAL_KEYS = {"model_tier", "tool_profile", "tier"}
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---", re.S)
+
+# Copilot-harness tool names that zcode cannot resolve (defect class 1,
+# hotfix fa308d5; regressed in 0.52.0). Forbidden in zcode instances.
+COPILOT_NAMES = {
+    "codebase", "runCommands", "editFiles", "findFiles", "usages", "fetch",
+    "problems", "openSimpleBrowser", "changes", "terminalLastCommand", "runTasks",
+    "search", "execute", "todo",
+}
+# Bare MCP references (defect class 2, hotfix 249d8a9): zcode resolves only
+# plugin-namespaced names. Forbidden prefix in zcode instances.
+BARE_MCP_RE = re.compile(r"mcp__(?!plugin_)[A-Za-z0-9_-]+__")
+ZCODE_BUILTIN_OK = {
+    "Read", "Grep", "Glob", "TodoWrite", "WebFetch", "WebSearch",
+    "Bash", "Edit", "Write", "ApplyPatch", "Agent",
+}
+TOOLS_LINE_RE = re.compile(r"^tools:\s*\[(.*)\]\s*$", re.M)
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -129,7 +152,7 @@ def check_skill_names(pack: Path) -> None:
             err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
 
 
-def check_mcp_manifest(path: Path) -> None:
+def check_mcp_manifest(path: Path, forbid_commands_dir: bool) -> None:
     if not path.exists():
         return  # mcp.json is optional
     d = load_json(path)
@@ -137,13 +160,10 @@ def check_mcp_manifest(path: Path) -> None:
         err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
     for sname, srv in (d.get("mcpServers", {}) or {}).items() if d else []:
         cmd = srv.get("command", "")
-        # VS Code loader: bare executable name or "./" plugin-relative path;
-        # ${PLUGIN_ROOT} in `command` is NOT substituted ("not a bare executable
-        # name or ./ plugin-relative path; leaving it unchanged" -> launch fails)
         if cmd.startswith("${") or cmd.startswith("/"):
             err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' must be a bare executable name or a './' plugin-relative path")
-        if (path.parent / "commands").is_dir():
-            err(f"{path.parent.relative_to(ROOT)}: root commands/ exists — with the 1.0 $schema VS Code reads commands only from com.github.copilot/commands")
+    if forbid_commands_dir and (path.parent / "commands").is_dir():
+        err(f"{path.parent.relative_to(ROOT)}: commands/ exists in the vscode instance — VS Code reads commands only from com.github.copilot/commands")
 
 
 def check_agent_keys(path: Path, section: str) -> None:
@@ -154,7 +174,79 @@ def check_agent_keys(path: Path, section: str) -> None:
     for line in m.group(1).splitlines():
         key = line.split(":", 1)[0].strip()
         if section == "vscode" and key in GCW_INTERNAL_KEYS:
-            err(f"{path.relative_to(ROOT)}: GCW-internal key '{key}' in VS Code wrapper agent")
+            err(f"{path.relative_to(ROOT)}: GCW-internal key '{key}' in VS Code agent")
+
+
+def agent_names(agents_dir: Path) -> set:
+    names = set()
+    if not agents_dir.is_dir():
+        return names
+    for md in agents_dir.glob("*.md"):
+        m = FRONTMATTER_RE.match(md.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            try:
+                import yaml as _y
+                fm = _y.safe_load(m.group(1)) or {}
+                nm = fm.get("name")
+                if nm:
+                    names.add(str(nm))
+                    continue
+            except Exception:
+                pass
+        names.add(md.stem)
+    return names
+
+
+def check_zcode_purity(pack_name: str, zdir: Path) -> None:
+    agents = zdir / "agents"
+    if not agents.is_dir():
+        return
+    for md in sorted(agents.glob("*.md")):
+        rel = str(md.relative_to(ROOT))
+        text = md.read_text(encoding="utf-8", errors="replace")
+        m = FRONTMATTER_RE.match(text)
+        if not m:
+            err(f"{rel}: no frontmatter")
+            continue
+        tm = TOOLS_LINE_RE.search(m.group(1))
+        if not tm:
+            err(f"{rel}: no tools: line — zcode resolves nothing without it (defect class 1)")
+            continue
+        tools = [t.strip() for t in tm.group(1).split(",") if t.strip()]
+        for t in tools:
+            base = t.strip(" '\"")
+            if base.lower() in COPILOT_NAMES:
+                err(f"{rel}: copilot tool name '{base}' in zcode instance (defect class 1)")
+            elif base.startswith("mcp__"):
+                if BARE_MCP_RE.match(base):
+                    err(f"{rel}: bare MCP name '{base}' (defect class 2) — must be mcp__plugin_<server>__<tool>")
+            elif base not in ZCODE_BUILTIN_OK and base != "*":
+                err(f"{rel}: unknown builtin '{base}' — silently dropped by zcode")
+
+
+def check_vscode_purity(pack_name: str, vdir: Path) -> None:
+    na = vdir / "com.github.copilot" / "agents"
+    if na.is_dir():
+        bad_names = [f for f in os.listdir(na) if f.endswith(".md") and not f.endswith(".agent.md")]
+        if bad_names:
+            err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
+        for md in na.glob("*.agent.md"):
+            text = md.read_text(encoding="utf-8", errors="replace")
+            if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
+                err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
+    if (vdir / "agents").is_dir():
+        for md in (vdir / "agents").glob("*.md"):
+            check_agent_keys(md, "vscode")
+
+
+def instance_version(instance: Path) -> str | None:
+    for rel in (".zcode-plugin/plugin.json", "plugin.json"):
+        p = instance / rel
+        if p.exists():
+            d = load_json(p)
+            if d:
+                return d.get("version")
+    return None
 
 
 def pack_version(pack_dir: Path) -> str | None:
@@ -165,6 +257,26 @@ def pack_version(pack_dir: Path) -> str | None:
             if d:
                 return d.get("version")
     return None
+
+
+CHANNEL_ARTIFACTS = {"agents", "skills", "commands", "mcp", "mcp.json", "plugin.json", "com.github.copilot", ".zcode-plugin", "vendor"}
+
+
+def check_instance_layout(pack: Path) -> None:
+    rel = str(pack.relative_to(ROOT))
+    zdir, vdir = pack / "zcode", pack / "vscode"
+    if not (zdir / ".zcode-plugin" / "plugin.json").is_file():
+        err(f"{rel}/zcode: .zcode-plugin/plugin.json missing — zcode cannot install this instance")
+    if not (vdir / "plugin.json").is_file():
+        err(f"{rel}/vscode: plugin.json missing at the instance root (Agent Plugins 1.0 requires it)")
+    leftovers = [d.name for d in pack.iterdir() if d.name not in ("zcode", "vscode")]
+    if leftovers:
+        err(f"{rel}: channel artifacts outside the instances: {sorted(leftovers)}")
+    zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
+    if zman:
+        for key, val in zman.items():
+            if isinstance(val, str) and val.startswith("./") and not (zdir / val).exists():
+                err(f"{rel}/zcode: manifest path '{key}: {val}' does not resolve inside the instance")
 
 
 def main() -> int:
@@ -184,51 +296,69 @@ def main() -> int:
         if not source.is_dir():
             err(f"marketplace.json: {name}: source '{entry.get('source')}' does not exist")
             continue
-        # marketplace description neutrality + declared version vs wrapper
+        if entry.get("source", "").split("/")[-1] != "zcode":
+            err(f"marketplace.json: {name}: source '{entry.get('source')}' must point at the zcode instance (./plugins/<p>/zcode)")
         check_neutral({k: v for k, v in entry.items() if k != "plugins"}, f"marketplace.json[{name}]")
-        # version parity: marketplace entry vs the pack at source (any manifest convention)
-        pv = pack_version(source)
-        if pv and pv != entry.get("version"):
-            err(f"{name}: marketplace.json version {entry.get('version')} != source pack version {pv}")
-        # vscode/ wrapper parity when the wrapper exists
+        zdir, vdir = source / "zcode" if source.name != "zcode" else source, None
+        if source.name == "zcode":
+            zdir = source
+            vdir = source.parent / "vscode"
+        else:  # legacy flat pack
+            zdir, vdir = source, source
+        zv, vv, wv = instance_version(zdir), instance_version(vdir) if vdir else None, None
+        for label, ver in (("zcode instance", zv), ("vscode instance", vv)):
+            if ver and ver != entry.get("version"):
+                err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
         wrap = ROOT / "vscode" / "plugins" / name
         if wrap.is_dir():
             wv = pack_version(wrap)
             if wv and wv != entry.get("version"):
                 err(f"{name}: vscode wrapper version {wv} != marketplace.json {entry.get('version')}")
 
-    # walk both sections
-    for section in ("plugins", "vscode/plugins"):
-        base = ROOT / section
-        if not base.is_dir():
-            continue
-        for pack in sorted(base.iterdir()):
+    # legacy wrappers keep their own validation
+    wrap_base = ROOT / "vscode" / "plugins"
+    if wrap_base.is_dir():
+        for pack in sorted(wrap_base.iterdir()):
             if not pack.is_dir():
                 continue
             for md in pack.rglob("*.md"):
                 check_frontmatter(md)
-            for manifest in list(pack.glob("plugin.json")) + list(pack.glob(".zcode-plugin/plugin.json")):
+            for agent in (pack / "agents").glob("*.md") if (pack / "agents").is_dir() else []:
+                check_agent_keys(agent, "vscode")
+            d = load_json(pack / "plugin.json") if (pack / "plugin.json").exists() else None
+            if d:
+                check_neutral(d, f"vscode/plugins/{pack.name}")
+
+    # instance walk
+    plugins_base = ROOT / "plugins"
+    for pack in sorted(plugins_base.iterdir()):
+        if not pack.is_dir():
+            continue
+        check_instance_layout(pack)
+        for inst_name, is_vscode in (("zcode", False), ("vscode", True)):
+            inst = pack / inst_name
+            if not inst.is_dir():
+                continue
+            for md in inst.rglob("*.md"):
+                check_frontmatter(md)
+            for manifest in list(inst.glob("plugin.json")) + list(inst.glob(".zcode-plugin/plugin.json")):
                 d = load_json(manifest)
                 if d:
-                    check_neutral(d, f"{section}/{pack.name}")
-            if section == "plugins":
-                check_root_manifest(pack / "plugin.json")
-                na = pack / "com.github.copilot" / "agents"
-                if na.is_dir():
-                    bad_names = [f for f in os.listdir(na) if f.endswith(".md") and not f.endswith(".agent.md")]
-                    if bad_names:
-                        err(f"{pack.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
-                check_skill_names(pack)
-                check_mcp_manifest(pack / "mcp.json")
-                wc = pack / "com.github.copilot" / "agents"
-                wrap_a = ROOT / "vscode/plugins" / pack.name / "agents"
-                if wrap_a.is_dir() and any(wrap_a.glob("*.md")) and not (wc.is_dir() and any(wc.glob("*.md"))):
-                    err(f"{pack.relative_to(ROOT)}: wrapper declares agents but com.github.copilot/agents is missing/empty")
-            for agent in list((pack / "agents").glob("*.md")) if (pack / "agents").is_dir() else []:
-                check_agent_keys(agent, section)
-            mcp = pack / "mcp.json"
-            if mcp.exists():
-                load_json(mcp)
+                    check_neutral(d, f"plugins/{pack.name}/{inst_name}")
+                    if inst_name == "vscode":
+                        check_root_manifest(manifest)
+            check_skill_names(inst)
+            check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=is_vscode)
+            if inst_name == "zcode":
+                check_zcode_purity(pack.name, inst)
+            else:
+                check_vscode_purity(pack.name, inst)
+        # role parity between instances
+        znames = agent_names(pack / "zcode" / "agents")
+        vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
+        if znames and vnames and znames != vnames:
+            only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
+            err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
 
     for w in warnings:
         print(f"WARN: {w}")
@@ -237,7 +367,7 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}")
         return 1
-    print("OK: marketplace manifest, manifests, frontmatter, parity, neutrality — all checks passed")
+    print("OK: instances, manifests, grammar purity, parity, neutrality — all checks passed")
     return 0
 
 

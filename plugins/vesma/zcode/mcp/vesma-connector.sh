@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# vesma-connector.sh — sync-on-connect shim of the vesma hub plugin.
+#
+# Runs at every MCP (re)connect: ensures the vesma CLI exists and is at
+# least the plugin's parity version, ensures the injector plane answers,
+# then execs the CLI stdio<->HTTP bridge. Idempotent, never downgrades,
+# never writes config files (the CLI owns configs — ratified design).
+set -euo pipefail
+
+log() { printf '[vesma-connector] %s\n' "$*" >&2; }
+die() { log "ERROR: $*"; exit 2; }
+
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
+
+# C2 loopback guard (the mcp_front discipline): the connector ships the
+# harness token to its target — a non-loopback VESMA_URL would exfiltrate
+# it. Refused BEFORE the token ever moves (same rule as vesma mcp-bridge).
+_up_host="$(python3 -c 'import os
+from urllib.parse import urlparse
+print((urlparse(os.environ.get("VESMA_URL", "")).hostname or "").lower())' 2>/dev/null || true)"
+case "$_up_host" in
+  127.0.0.1|localhost|::1) ;;
+  *) die "refusing non-loopback VESMA_URL '${VESMA_URL}' — the connector ships the harness token to its target (loopback http(s) only)" ;;
+esac
+
+manifest="$PLUGIN_ROOT/.zcode-plugin/plugin.json"
+[ -f "$manifest" ] || manifest="$PLUGIN_ROOT/plugin.json"
+PLUGIN_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$manifest" 2>/dev/null || true)"
+[ -n "$PLUGIN_VERSION" ] || PLUGIN_VERSION="0.0.0"
+
+find_cli() {
+  command -v vesma 2>/dev/null && return 0
+  for c in "$HOME/.local/bin/vesma" "$HOME/.vesma/venv/bin/vesma"; do
+    [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
+  done
+  return 1
+}
+
+CLI_BIN="$(find_cli || true)"
+if [ -z "$CLI_BIN" ]; then
+  log "vesma CLI not found — bootstrap install (pip --user, parity $PLUGIN_VERSION)"
+  python3 -m pip install --user -q "vesma==$PLUGIN_VERSION" \
+    || die "bootstrap failed — install manually: python3 -m pip install --user vesma"
+  CLI_BIN="$(find_cli)" || die "CLI not found after bootstrap"
+fi
+
+CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || CLI_VERSION=""
+[ -n "$CLI_VERSION" ] || die "cannot read CLI version ('$CLI_BIN --version')"
+
+older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]; }
+
+# Sync-on-connect: CLI older than the plugin parity → self-update (user scope,
+# best effort, NEVER a downgrade; a refusal in pipx/uv-tool venvs degrades to
+# an honest warning, per the updater's own TOOL_MANAGER contract).
+if older "$CLI_VERSION" "$PLUGIN_VERSION"; then
+  log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update (user scope, best effort)"
+  "$CLI_BIN" self-update --scope user --yes >&2 \
+    || log "self-update refused or failed — continuing on $CLI_VERSION (no downgrade)"
+  CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || true
+fi
+if older "$PLUGIN_VERSION" "$CLI_VERSION"; then
+  log "CLI $CLI_VERSION > plugin parity $PLUGIN_VERSION — a hub plugin update is available (no downgrade here)"
+fi
+
+probe() {
+  if [ -n "${VESMA_TOKEN:-}" ]; then
+    curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+      -H "Authorization: Bearer ${VESMA_TOKEN}" "$VESMA_URL" 2>/dev/null || true
+  else
+    curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$VESMA_URL" 2>/dev/null || true
+  fi
+}
+alive() { case "$1" in 200|401|403) return 0 ;; *) return 1 ;; esac; }
+
+CODE="$(probe)"
+if ! alive "$CODE"; then
+  log "injector $VESMA_URL not answering (code=${CODE:-none}) — starting vesma-mcp-injector.service"
+  systemctl --user start vesma-mcp-injector.service 2>/dev/null \
+    || { command -v distrobox-host-exec >/dev/null 2>&1 \
+         && distrobox-host-exec systemctl --user start vesma-mcp-injector.service >/dev/null 2>&1; } \
+    || log "could not start the unit from here"
+  sleep 1
+  CODE="$(probe)"
+fi
+alive "$CODE" \
+  || die "injector not reachable at $VESMA_URL (code=${CODE:-none}) — hint: systemctl --user start vesma-mcp-injector, or 'vesma service status'"
+
+# The bridge ships with the CLI release that carries the one-organism wave.
+if ! "$CLI_BIN" mcp-bridge --help >/dev/null 2>&1; then
+  die "CLI $CLI_VERSION has no 'mcp-bridge' — update the CLI to the release that ships it (vesma self-update)"
+fi
+
+log "exec bridge (CLI $CLI_VERSION → $VESMA_URL)"
+exec "$CLI_BIN" mcp-bridge
