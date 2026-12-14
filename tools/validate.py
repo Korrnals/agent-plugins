@@ -179,12 +179,13 @@ TOKEN_PLUGIN_ROOT = "${PLUGIN_ROOT}"
 
 def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, token: str | None) -> None:
     """One command/args launch value. Bare executable names (bash, node, ...)
-    resolve on PATH and pass; path-like values ('./x' or '<TOKEN>/x') must
-    resolve to an existing regular file inside ``root`` — no '..', no
+    resolve on PATH and pass; EVERY path-like value — anything containing '/'
+    or starting with '.', with or without a './' / '<TOKEN>' prefix — must
+    resolve to an existing regular file inside ``root``: no '..', no
     symlinks (checked on the raw path BEFORE resolve, since resolve() erases
     them), no absolute paths, no foreign ${...} tokens."""
     if not val:
-        return  # absence of a value is not a path defect
+        return  # absence of a value is not a path defect (empty args stay legal)
     if "${" in val:
         if token is None:
             err(f"{rel}: server '{sname}' {what} '{val}': ${{...}} tokens are not allowed in this manifest")
@@ -193,13 +194,13 @@ def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, to
             err(f"{rel}: server '{sname}' {what} '{val}': unknown ${{...}} token — allowed: {token}")
             return
         raw = Path(val.replace(token, str(root)))
-    elif val.startswith("./"):
-        raw = root / val
     elif val.startswith("/"):
         err(f"{rel}: server '{sname}' {what} '{val}': absolute launch path is forbidden")
         return
+    elif "/" in val or val.startswith("."):
+        raw = root / val  # path-like relative to the instance root, prefix or not
     else:
-        return
+        return  # bare name — PATH resolution, not a packaging path
     if ".." in raw.parts:
         err(f"{rel}: server '{sname}' {what} '{val}': path must not contain '..'")
         return
@@ -241,14 +242,27 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
         if isinstance(cmd, str):
             check_launch_value(rel, sname, "command", cmd, root, token)
         args = srv.get("args")
-        if args is None:
-            continue
-        if not isinstance(args, list):
+        if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None:
+            for i, arg in enumerate(args):
+                if isinstance(arg, str):
+                    check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
+                else:
+                    err(f"{rel}: server '{sname}': args[{i}] must be a string (got {type(arg).__name__})")
+        env = srv.get("env")
+        if env is None:
             continue
-        for i, arg in enumerate(args):
-            if isinstance(arg, str):
-                check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
+        if not isinstance(env, dict):
+            err(f"{rel}: server '{sname}': env must be an object")
+            continue
+        for key, val in env.items():
+            if not isinstance(val, str):
+                err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
+            elif val.startswith("/"):
+                err(f"{rel}: server '{sname}': env['{key}'] must not start with '/' — absolute values reach the child process env (LD_PRELOAD/PATH channel)")
+            elif "${ZCODE_PLUGIN_ROOT}" in val or "${PLUGIN_ROOT}" in val:
+                err(f"{rel}: server '{sname}': env['{key}'] must not carry a launch-root token — only ${{user_config.*}} placeholders belong in env")
 
 
 def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None) -> None:
