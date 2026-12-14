@@ -338,6 +338,21 @@ def extract_tools(fm: str) -> list[str] | None:
     return None
 
 
+def check_tools_whitelist(rel: str, tools: list[str], where: str) -> None:
+    """zcode grammar purity for one tools: list — zcode-native builtins and
+    plugin-namespaced MCP tools only ('*' included in the unknown branch:
+    spec v2 forbids wildcards, a wildcard tools line resolves nothing)."""
+    for t in tools:
+        base = t.strip(" '\"")
+        if base.lower() in COPILOT_NAMES:
+            err(f"{rel}: copilot tool name '{base}' in {where} (defect class 1)")
+        elif base.startswith("mcp__"):
+            if BARE_MCP_RE.match(base):
+                err(f"{rel}: bare MCP name '{base}' (defect class 2) — must be mcp__plugin_<server>__<tool>")
+        elif base not in ZCODE_BUILTIN_OK:
+            err(f"{rel}: unknown builtin '{base}' in {where} — silently dropped by zcode")
+
+
 def check_zcode_purity(pack_name: str, zdir: Path) -> None:
     agents = zdir / "agents"
     if not agents.is_dir():
@@ -356,15 +371,29 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
         if not tools:
             err(f"{rel}: empty tools: list — zcode resolves nothing without it (defect class 1)")
             continue
-        for t in tools:
-            base = t.strip(" '\"")
-            if base.lower() in COPILOT_NAMES:
-                err(f"{rel}: copilot tool name '{base}' in zcode instance (defect class 1)")
-            elif base.startswith("mcp__"):
-                if BARE_MCP_RE.match(base):
-                    err(f"{rel}: bare MCP name '{base}' (defect class 2) — must be mcp__plugin_<server>__<tool>")
-            elif base not in ZCODE_BUILTIN_OK:  # includes '*': spec v2 forbids wildcards — a wildcard tools line resolves nothing
-                err(f"{rel}: unknown builtin '{base}' — silently dropped by zcode")
+        check_tools_whitelist(rel, tools, "zcode instance")
+
+
+def check_zcode_commands(zdir: Path) -> None:
+    """commands/*.md in the zcode instance: when a tools: line is present it
+    must pass the same grammar whitelist as agents — Copilot-grammar names
+    there currently pass the gate. A command without tools: is legitimate
+    (commands are not tool-restricted), so absence is not an error."""
+    cdir = zdir / "commands"
+    if not cdir.is_dir():
+        return
+    for md in sorted(cdir.glob("*.md")):
+        rel = str(md.relative_to(ROOT))
+        m = FRONTMATTER_RE.match(read_text_normalized(md))
+        if not m:
+            continue  # no frontmatter — nothing to check (unclosed fences: check_frontmatter)
+        tools = extract_tools(m.group(1))
+        if tools is None:
+            continue
+        if not tools:
+            err(f"{rel}: empty tools: list in zcode commands — drop the key entirely")
+            continue
+        check_tools_whitelist(rel, tools, "zcode commands")
 
 
 def check_vscode_purity(pack_name: str, vdir: Path) -> None:
@@ -615,6 +644,7 @@ def main() -> int:
                 check_launch_paths(inst / ".zcode-plugin" / "plugin.json", inst, TOKEN_ZCODE_INSTANCE)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
                 check_zcode_purity(pack.name, inst)
+                check_zcode_commands(inst)
             else:
                 check_launch_paths(inst / "plugin.json", inst, TOKEN_PLUGIN_ROOT)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=True, token=None)
