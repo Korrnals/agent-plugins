@@ -29,6 +29,7 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
 """
+import hashlib
 import json
 import os
 import re
@@ -541,6 +542,55 @@ def check_symlinks() -> None:
 DEGRADED_LINE = "DEGRADED: PyYAML missing — YAML/frontmatter/parity checks skipped"
 
 
+def _hash_tree(base: Path) -> dict:
+    """Relative path -> sha256 for every regular file under base."""
+    out: dict = {}
+    for dirpath, _dirnames, filenames in os.walk(base, followlinks=False):
+        for fn in filenames:
+            p = Path(dirpath) / fn
+            out[str(p.relative_to(base))] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def check_mirror_parity() -> None:
+    """WARN-only mirror parity between the vscode/plugins/<p>/ wrapper and the
+    plugin's own vscode instance (cascade wave 2). Two mirrors must agree:
+
+      1. role-set — the wrapper agent-name set (agents/ or
+         com.github.copilot/agents/, stem compared case-insensitively with
+         the '.agent' suffix stripped) equals the vscode instance's;
+      2. mcp-mirror — the wrapper mcp/** tree is byte-identical
+         (sha256) to the instance's vscode/mcp/** tree.
+
+    Known desyncs (bathys, jira-tempo-mcp, google-workspace) are being
+    re-synced by the next executor; the TL flips this check to err after
+    that lands."""
+    plugins_base = ROOT / "plugins"
+    if not plugins_base.is_dir():
+        return
+    for pack in sorted(plugins_base.iterdir()):
+        if not pack.is_dir():
+            continue
+        wrap = ROOT / "vscode" / "plugins" / pack.name
+        if not wrap.is_dir():
+            continue
+        inst_names = {n.lower() for n in agent_names(pack / "vscode" / "com.github.copilot" / "agents")}
+        wrap_names = ({n.lower() for n in agent_names(wrap / "agents")}
+                      | {n.lower() for n in agent_names(wrap / "com.github.copilot" / "agents")})
+        if inst_names or wrap_names:
+            only_i, only_w = sorted(inst_names - wrap_names), sorted(wrap_names - inst_names)
+            if only_i or only_w:
+                warn(f"plugins/{pack.name}: mirror role-set mismatch — wrapper only: {only_w[:4]}; instance only: {only_i[:4]}")
+        inst_mcp, wrap_mcp = pack / "vscode" / "mcp", wrap / "mcp"
+        if not inst_mcp.is_dir() and not wrap_mcp.is_dir():
+            continue  # no mcp on either side — nothing to mirror
+        inst_files = _hash_tree(inst_mcp) if inst_mcp.is_dir() else {}
+        wrap_files = _hash_tree(wrap_mcp) if wrap_mcp.is_dir() else {}
+        bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
+        if bad:
+            warn(f"plugins/{pack.name}: mcp mirror desync vs wrapper — {len(bad)} file(s): {bad[:6]}")
+
+
 def main() -> int:
     ci = os.environ.get("CI", "").strip().lower() in ("true", "1")
     if yaml is None:
@@ -557,6 +607,7 @@ def main() -> int:
         err("marketplace.json: 'owner' missing (VS Code root-probe requires it)")
     check_github_marketplace(marketplace)
     check_symlinks()
+    check_mirror_parity()
 
     seen_names: set = set()
     for entry in marketplace.get("plugins", []):
