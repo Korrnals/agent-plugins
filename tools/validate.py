@@ -227,7 +227,7 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
             elif base.startswith("mcp__"):
                 if BARE_MCP_RE.match(base):
                     err(f"{rel}: bare MCP name '{base}' (defect class 2) — must be mcp__plugin_<server>__<tool>")
-            elif base not in ZCODE_BUILTIN_OK and base != "*":
+            elif base not in ZCODE_BUILTIN_OK:  # includes '*': spec v2 forbids wildcards — a wildcard tools line resolves nothing
                 err(f"{rel}: unknown builtin '{base}' — silently dropped by zcode")
 
 
