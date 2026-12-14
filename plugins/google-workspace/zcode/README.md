@@ -85,7 +85,7 @@ Then redefine the server in `~/.zcode/cli/config.json` (a user-scope entry overr
       "drive": {
         "type": "stdio",
         "command": "bash",
-        "args": ["~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/0.1.5/mcp/run.sh", "drive"],
+        "args": ["~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/<version>/mcp/run.sh", "drive"],
         "env": {
           "GW_CLIENT_ID": "…same client id…",
           "GW_CLIENT_SECRET": "…same secret…",
