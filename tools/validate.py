@@ -58,7 +58,6 @@ ZCODE_BUILTIN_OK = {
     "Read", "Grep", "Glob", "TodoWrite", "WebFetch", "WebSearch",
     "Bash", "Edit", "Write", "ApplyPatch", "Agent",
 }
-TOOLS_LINE_RE = re.compile(r"^tools:\s*\[(.*)\]\s*$", re.M)
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -99,8 +98,8 @@ def check_neutral(obj, label: str) -> None:
             if k == "description_i18n":
                 check_neutral(v, label)
             elif isinstance(v, str) and k in ("description", "title"):
-                if "ZCode" in v:
-                    err(f"{label}: description binds a harness ('ZCode'): {v[:80]}...")
+                if "zcode" in v.lower():
+                    err(f"{label}: description binds a harness ('zcode'): {v[:80]}...")
             else:
                 check_neutral(v, label)
     elif isinstance(obj, list):
@@ -204,6 +203,34 @@ def agent_names(agents_dir: Path) -> set:
     return names
 
 
+def extract_tools(fm: str) -> list[str] | None:
+    """Extract the tools list from frontmatter text. Handles flow style on a
+    single line, flow style spanning several lines, and YAML block
+    sequences. Returns None when no tools: key is present."""
+    lines = fm.splitlines()
+    for i, ln in enumerate(lines):
+        if not re.match(r"^tools:", ln):
+            continue
+        val = ln[len("tools:"):].strip()
+        if val.startswith("["):  # flow style, possibly across lines
+            buf, j = val, i
+            while "]" not in buf and j + 1 < len(lines):
+                j += 1
+                buf += " " + lines[j].strip()
+            body = buf[1:buf.index("]")] if "]" in buf else buf[1:]
+            return [t.strip(" '\"") for t in body.split(",") if t.strip(" '\"")]
+        if not val:  # block sequence (or an empty value)
+            items = []
+            for cont in lines[i + 1:]:
+                item = re.match(r"^\s*-\s*(.+?)\s*$", cont)
+                if not item:
+                    break
+                items.append(item.group(1).strip(" '\""))
+            return items
+        return [t.strip(" '\"") for t in val.split(",") if t.strip(" '\"")]
+    return None
+
+
 def check_zcode_purity(pack_name: str, zdir: Path) -> None:
     agents = zdir / "agents"
     if not agents.is_dir():
@@ -215,11 +242,13 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
         if not m:
             err(f"{rel}: no frontmatter")
             continue
-        tm = TOOLS_LINE_RE.search(m.group(1))
-        if not tm:
+        tools = extract_tools(m.group(1))
+        if tools is None:
             err(f"{rel}: no tools: line — zcode resolves nothing without it (defect class 1)")
             continue
-        tools = [t.strip() for t in tm.group(1).split(",") if t.strip()]
+        if not tools:
+            err(f"{rel}: empty tools: list — zcode resolves nothing without it (defect class 1)")
+            continue
         for t in tools:
             base = t.strip(" '\"")
             if base.lower() in COPILOT_NAMES:
