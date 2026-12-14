@@ -284,6 +284,43 @@ def check_instance_layout(pack: Path) -> None:
                 err(f"{rel}/zcode: manifest path '{key}: {val}' does not resolve inside the instance")
 
 
+def check_github_marketplace(root_marketplace: dict) -> None:
+    """Parity of the VS Code marketplace copy (.github/plugin/marketplace.json)
+    against the root marketplace and the vscode/plugins/* tree.
+
+    The copy has its own source scheme (metadata.pluginRoot + bare directory
+    names) — it is intentionally NOT normalized against the root schema.
+    Only three things must agree: the plugin name set equals the set of
+    directories under pluginRoot, each entry version equals the root
+    marketplace version, and pluginRoot resolves to a directory."""
+    gh = load_json(ROOT / ".github" / "plugin" / "marketplace.json")
+    if gh is None:
+        return
+    meta = gh.get("metadata") or {}
+    root_rel = meta.get("pluginRoot", "")
+    if not root_rel:
+        err(".github/plugin/marketplace.json: metadata.pluginRoot missing")
+        return
+    plugin_root = ROOT / root_rel.removeprefix("./")
+    if not plugin_root.is_dir():
+        err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
+        return
+    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])}
+    gh_names: set = set()
+    for entry in gh.get("plugins", []):
+        name = entry.get("name")
+        if not name:
+            err(".github/plugin/marketplace.json: plugin entry without 'name'")
+            continue
+        gh_names.add(name)
+        if entry.get("version") != root_versions.get(name):
+            err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
+    wrap_names = {p.name for p in plugin_root.iterdir() if p.is_dir()}
+    missing, extra = sorted(gh_names - wrap_names), sorted(wrap_names - gh_names)
+    if missing or extra:
+        err(f".github/plugin/marketplace.json: entry set != {root_rel} directories — missing: {missing[:4]}; extra: {extra[:4]}")
+
+
 def main() -> int:
     if yaml is None:
         if os.environ.get("CI", "").strip().lower() in ("true", "1"):
@@ -297,6 +334,7 @@ def main() -> int:
         return 1
     if not marketplace.get("owner"):
         err("marketplace.json: 'owner' missing (VS Code root-probe requires it)")
+    check_github_marketplace(marketplace)
 
     for entry in marketplace.get("plugins", []):
         name = entry.get("name")
