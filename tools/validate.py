@@ -241,9 +241,11 @@ def extract_tools(fm: str) -> list[str] | None:
         if not val:  # block sequence (or an empty value)
             items = []
             for cont in lines[i + 1:]:
+                if not cont.strip() or cont.lstrip().startswith("#"):
+                    continue  # blank / comment lines never end the block
                 item = re.match(r"^\s*-\s*(.+?)\s*$", cont)
                 if not item:
-                    break
+                    break  # the block ends at the first non-item line (a new key, EOF)
                 items.append(item.group(1).strip(" '\""))
             return items
         return [t.strip(" '\"") for t in val.split(",") if t.strip(" '\"")]
