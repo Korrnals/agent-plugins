@@ -45,7 +45,7 @@ Discover available templates at runtime: call `list_report_templates`. Custom te
 
 ## Tool inventory
 
-The MCP server exposes **23 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
+The MCP server exposes **21 tools**. The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
 
 | Group | Tools | Used by |
 |---|---|---|
@@ -54,9 +54,10 @@ The MCP server exposes **23 tools**. The report matrix above uses the generator 
 | Worklog reads | `list_worklogs`, `get_worklog` | Scenario 4 (manual fallback). `list_worklogs` aggregates server-side: `group_by="issue"\|"day"` + `include_totals=true` returns per-issue/per-day totals — no manual arithmetic |
 | Worklog writes | `create_worklog`, `create_worklogs`, `delete_worklog` | Scenario 5 (`create_worklog` single entry; `create_worklogs` batch; `delete_worklog` stays out of scope) |
 | Catalog audit | `report_gaps` | Friday completeness ritual (Scenarios 4–5): tracked weeks vs the report catalog in `REPORT_OUTPUT_DIR`, `covered`/`missing` per week. Optional `username`, `since` (default: start of the year; scan depth ≤26 weeks) |
-| Issue reads | `get_issue`, `list_issues_by_jql`, `list_favorite_issues` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`) |
+| Issue reads | `get_issue`, `list_issues_by_jql` | Scenario 4. `get_issue` always returns `description`; `list_issues_by_jql` appends it only with `include_description=true` (opt-in, default `false`) |
 | Issue writes | `create_issue`, `add_issue_comment`, `list_issue_templates`, `create_issue_from_template` | Scenario 6 |
 | Users / helpers | `search_users`, `list_user_tasks`, `get_current_user` | Defaults and enrichment |
+| Service | `health_check`, `week_status` | Connection diagnostic; days without entries / week total vs the norm (Scenarios 4–5) |
 
 Tool-level contracts (parameters, payloads, return shapes) live in `docs/api.md`; the task-template file format in `docs/task-templates.md`.
 
@@ -123,7 +124,7 @@ When falling back:
 1. Call `list_worklogs` for the requested date range (raw worklogs: issue key, time spent, comment, date). When the request only needs totals («сколько часов по задаче X», daily sums), pass `group_by="issue"` or `group_by="day"` with `include_totals=true` — the server aggregates; do not sum manually.
 2. Call `get_issue(issue_key)` for each unique issue to enrich metadata. `get_issue` always returns `description` (9 fields).
 3. If a JQL filter is needed, call `list_issues_by_jql(jql, max_results)`. Descriptions are opt-in there: pass `include_description=true` to append each issue's description; the default `false` keeps list responses compact.
-4. The agent MAY also use these read-only tools to enrich the report: `get_worklog` (single worklog detail), `list_favorite_issues` (user's favorite issues), `list_user_tasks` (assigned tasks for a user), `search_users` (find user accounts by query). Manual report composition stays read-only — writes (`create_worklog`, issue creation) belong to §Scenario 5–6, never to a report being composed.
+4. The agent MAY also use these read-only tools to enrich the report: `get_worklog` (single worklog detail), `list_user_tasks` (assigned tasks for a user), `search_users` (find user accounts by query). Manual report composition stays read-only — writes (`create_worklog`, issue creation) belong to §Scenario 5–6, never to a report being composed.
 5. Compose the report manually, preserving the structure of the closest built-in template.
 6. Save the file to the same `REPORT_OUTPUT_DIR` the generators use, or the user-specified path.
 7. **State explicitly in the response** that manual composition was used, and why no generator fit.
