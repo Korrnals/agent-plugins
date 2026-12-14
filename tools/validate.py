@@ -381,8 +381,10 @@ def instance_version(instance: Path, zcode: bool = True) -> str | None:
 CHANNEL_ARTIFACTS = {"agents", "skills", "commands", "mcp", "mcp.json", "plugin.json", "com.github.copilot", ".zcode-plugin", "vendor"}
 # spec v2 §3: per-instance artifact whitelists. Entries outside the whitelist
 # are cross-channel infection classes (e.g. a zcode agents/ dir inside a
-# vscode instance, or an instance manifest in the wrong channel). README*/
-# and LICENSE* are prefix-allowed on both sides.
+# vscode instance, or an instance manifest in the wrong channel). README and
+# LICENSE-side extras are allowed as EXACT names only (case-insensitive) — a
+# prefix rule would wave through e.g. README.old or LICENSE.suspect.sh.
+README_LICENSE_EXTRA = {"readme.md", "readme", "license", "license.md", "license.txt", "notice"}
 INSTANCE_FORBIDDEN = {
     "zcode": {"plugin.json", "com.github.copilot"},  # zcode manifest lives at .zcode-plugin/plugin.json
     "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
@@ -409,7 +411,7 @@ def check_instance_layout(pack: Path) -> None:
             if (inst / bad).exists():
                 err(f"{rel}/{inst_name}: '{bad}' present — forbidden artifact in the {inst_name} instance (spec v2 §3)")
         for child in sorted(inst.iterdir()):
-            if child.name in allowed or child.name.startswith(("README", "LICENSE")):
+            if child.name in allowed or child.name.lower() in README_LICENSE_EXTRA:
                 continue
             err(f"{rel}/{inst_name}: artifact '{child.name}' is outside the {inst_name} instance whitelist — likely cross-channel infection (spec v2 §3)")
     zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
