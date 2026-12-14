@@ -238,12 +238,10 @@ def check_vscode_purity(pack_name: str, vdir: Path) -> None:
         if bad_names:
             err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
         for md in na.glob("*.agent.md"):
+            check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
             text = md.read_text(encoding="utf-8", errors="replace")
             if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
-    if (vdir / "agents").is_dir():
-        for md in (vdir / "agents").glob("*.md"):
-            check_agent_keys(md, "vscode")
 
 
 def instance_version(instance: Path) -> str | None:
