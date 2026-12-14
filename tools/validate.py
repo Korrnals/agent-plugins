@@ -244,19 +244,14 @@ def check_vscode_purity(pack_name: str, vdir: Path) -> None:
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
 
 
-def instance_version(instance: Path) -> str | None:
-    for rel in (".zcode-plugin/plugin.json", "plugin.json"):
+def instance_version(instance: Path, zcode: bool = True) -> str | None:
+    """Instance manifest version. A zcode instance keeps its manifest at
+    .zcode-plugin/plugin.json, a vscode instance at plugin.json — the
+    channel's own location is probed first (the other location is a
+    forbidden artifact per spec v2 §3)."""
+    rels = (".zcode-plugin/plugin.json", "plugin.json") if zcode else ("plugin.json", ".zcode-plugin/plugin.json")
+    for rel in rels:
         p = instance / rel
-        if p.exists():
-            d = load_json(p)
-            if d:
-                return d.get("version")
-    return None
-
-
-def pack_version(pack_dir: Path) -> str | None:
-    for rel in (".zcode-plugin/plugin.json", "plugin.json"):
-        p = pack_dir / rel
         if p.exists():
             d = load_json(p)
             if d:
@@ -395,13 +390,22 @@ def main() -> int:
             err(f"marketplace.json: {name}: source '{src}' does not exist")
             continue
         zdir, vdir = source, source.parent / "vscode"
-        zv, vv, wv = instance_version(zdir), instance_version(vdir), None
-        for label, ver in (("zcode instance", zv), ("vscode instance", vv)):
-            if ver and ver != entry.get("version"):
+        for label, inst, rel in (
+            ("zcode instance", zdir, ".zcode-plugin/plugin.json"),
+            ("vscode instance", vdir, "plugin.json"),
+        ):
+            p = inst / rel
+            if not p.exists():
+                continue  # missing manifest is reported by check_instance_layout
+            d = load_json(p)
+            ver = d.get("version") if d else None
+            if not ver:
+                err(f"{name}: {label} manifest ({rel}) has no version field")
+            elif ver != entry.get("version"):
                 err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
         wrap = ROOT / "vscode" / "plugins" / name
         if wrap.is_dir():
-            wv = pack_version(wrap)
+            wv = instance_version(wrap, zcode=False)
             if wv and wv != entry.get("version"):
                 err(f"{name}: vscode wrapper version {wv} != marketplace.json {entry.get('version')}")
 
