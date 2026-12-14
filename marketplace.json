@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins",
   "displayName": "Agent Plugins",
-  "description": "Korrnals community plugins: Google Workspace MCP bridge, GCW IT-team workflow, Vesma agent memory, Bathys deep research, Jira+Tempo worklog tracking.",
+  "description": "Korrnals community plugins: Google Workspace MCP bridge, GCW IT-team workflow, Vesma agent memory, Bathys deep research, Jira+Tempo worklog tracking, A2A agent-to-agent orchestration.",
   "owner": {
     "name": "Korrnals"
   },

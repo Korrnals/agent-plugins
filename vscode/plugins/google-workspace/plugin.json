@@ -14,7 +14,7 @@
   "author": {
     "name": "Korrnals"
   },
-  "repository": "https://github.com/Korrnals/agent-plugins",
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/google-workspace",
   "license": "MIT",
   "agents": [],
   "skills": [

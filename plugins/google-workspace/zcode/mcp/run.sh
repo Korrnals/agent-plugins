@@ -29,7 +29,7 @@ case "$SERVICE" in
 esac
 
 # --- креды обязательны; только безопасные символы (иначе сломают client.json)
-# VS Code Agent Plugins 1.0 mcp.json has no per-plugin config store:
+# Agent Plugins spec 1.0 defines no per-plugin config store:
 # fall back to the documented secrets file when env is not provided.
 if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
   _GW_ENV="${GW_SECRETS_FILE:-$HOME/.secrets/google-workspace-oauth.env}"

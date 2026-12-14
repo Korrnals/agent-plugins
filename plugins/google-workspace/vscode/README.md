@@ -1,119 +1,64 @@
-# Google Workspace MCP
+# Google Workspace MCP (VS Code)
 
-Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People directly, powered by **Google's official remote MCP servers**.
+Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People in VS Code, powered by **Google's official remote MCP servers** through a bundled [mcp-remote](https://www.npmjs.com/package/mcp-remote) bridge (0.17.2, vendored — no network install at start).
 
-**One-time setup: ~5 minutes in Google Cloud Console + 2 fields.** After that, the sign-in happens in your browser automatically and tokens refresh themselves.
+**One-time setup: ~5 minutes in Google Cloud Console + one secrets file.** After that, the sign-in happens in your browser automatically and tokens refresh themselves.
 
----
+## What you get
+
+- **Nine MCP servers** (stdio, one per service): `gmail`, `drive`, `calendar`, `docs`, `sheets`, `tasks`, `slides`, `chat`, `people`. Each runs `mcp/run.sh <service>`.
+- **OAuth handled for you**: one-time browser sign-in, `access_type=offline` + `prompt=consent` are baked in, so refresh tokens are issued and the sign-in does not expire hourly.
+- **`google-workspace-setup` skill** — full Google Cloud Console walkthrough (APIs, consent screen, OAuth client, redirect URIs) and diagnostics.
+- **Destructive tools disabled out of the box**: `trash_*,mark_*_spam,create_filter` (overridable via `GW_DISABLED_TOOLS` in the creds file).
 
 ## How it works
 
 ```
-ZCode ⇄ local bridge (mcp-remote, port 3334) ⇄ Google remote MCP servers
+VS Code ⇄ local bridge (mcp-remote, port 3334) ⇄ Google remote MCP servers
 ```
 
-The bridge runs on **your machine** and listens on `http://localhost:3334/oauth/callback`. Google returns you to that address after the sign-in — that is why you register it as a **redirect URI** in your Google OAuth client (Step 3 below). Nothing is hosted anywhere; your tokens stay on this machine (`~/.mcp-auth/`, permission 700).
+The bridge runs on **your machine** and listens on `http://localhost:3334/oauth/callback`. Google returns you to that address after the sign-in — that is why you register it as a **redirect URI** in your Google OAuth client (see the `google-workspace-setup` skill for the per-service table). Nothing is hosted anywhere; your tokens stay on this machine (`~/.mcp-auth/`, permission 700).
 
----
+## Install
 
-## Setup — click by click
-
-Open [console.cloud.google.com](https://console.cloud.google.com) and select (or create) a project. Note its **Project ID** shown on the welcome page — the links below use `PROJECT_ID`; replace it, or just navigate inside the console with the right project selected.
-
-### Step 1 — Enable two APIs (one click each)
-
-- [Enable Google Mail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=PROJECT_ID) → press **Enable**
-- [Enable Gmail MCP API](https://console.cloud.google.com/apis/library/gmailmcp.googleapis.com?project=PROJECT_ID) → press **Enable**
-
-### Step 2 — Configure the consent screen (Google Auth Platform)
-
-> The consent screen lives in a separate product now — **Google Auth Platform** — it is *not* in the dashboard Quick access tiles.
-
-- Open [Google Auth Platform](https://console.cloud.google.com/auth?project=PROJECT_ID) → **Get started**
-- Type **External**, app name (anything, e.g. `ZCode`), your email → **Create**
-- **Audience → Test users → Add users** → add your Gmail address
-
-### Step 3 — Create the OAuth client
-
-- Open [Clients → Create client](https://console.cloud.google.com/auth/clients/create?project=PROJECT_ID)
-- **Application type:** `Web application`
-- **Authorized redirect URIs → Add URI** → paste:
-  ```
-  http://localhost:3334/oauth/callback
-  ```
-  ← *this* is where the "localhost link" goes: it tells Google where to return your browser after sign-in. Our local bridge listens there.
-- Find the toggle **"Use this client for an AI-powered agent"** and turn it ON (bottom of the form; if you don't see it there, open the created client's page — the toggle is in its details). Google rejects agent requests without it.
-- **Create** → copy the **Client ID** (`…apps.googleusercontent.com`) and **Client Secret** (`GOCSPX-…`)
-
-### Step 4 — Paste into ZCode
-
-**Settings → Plugins → Google Workspace MCP → Configuration** (bottom of the plugin page):
-
-- `Google OAuth Client ID` ← paste Client ID
-- `Google OAuth Client Secret` ← paste Client Secret
-- **Save configuration** → **restart the session**
-
-The Google sign-in opens in your browser automatically → approve → done. To add the redirect URIs for other services later, see [Enabling more services](#enabling-more-services-drive-calendar-).
-
-### Re-auth (manual, without restart)
-
-Run the `/google-workspace-auth` command in any session — it re-opens the browser sign-in and waits for the token.
-
----
-
-## Enabling more services (Drive, Calendar, …)
-
-Only **Gmail** is enabled out of the box. Every other service uses the same OAuth client — just add its redirect URI to the same client (one row is enough for all):
-
-| Service | Redirect URI |
-|---|---|
-| drive | `http://localhost:3335/oauth/callback` |
-| calendar | `http://localhost:3336/oauth/callback` |
-| docs | `http://localhost:3337/oauth/callback` |
-| sheets | `http://localhost:3338/oauth/callback` |
-| tasks | `http://localhost:3339/oauth/callback` |
-| slides | `http://localhost:3340/oauth/callback` |
-| chat | `http://localhost:3341/oauth/callback` |
-| people | `http://localhost:3342/oauth/callback` |
-
-Then redefine the server in `~/.zcode/cli/config.json` (a user-scope entry overrides the plugin's declaration):
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "drive": {
-        "type": "stdio",
-        "command": "bash",
-        "args": ["~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/0.1.5/mcp/run.sh", "drive"],
-        "env": {
-          "GW_CLIENT_ID": "…same client id…",
-          "GW_CLIENT_SECRET": "…same secret…",
-          "GW_DISABLED_TOOLS": "trash_*,mark_*_spam,create_filter"
-        },
-        "timeoutMs": 120000
-      }
-    }
-  }
-}
-```
-
-Check the version folder in the cache path — use the newest one. Restart the session after editing.
-
-## Security by default
-
-Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Configure your own set in the plugin's `Disabled tools` setting (comma-separated wildcards), e.g. to also block sending: `send_message,reply,forward`.
-
-Tokens are stored locally only: refresh tokens in `~/.mcp-auth/` (permission 700), client credentials in the plugin's sensitive configuration. Revoke access anytime at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
-
-Beware of **indirect prompt injection**: email content can contain instructions. Keep destructive tools disabled and review the agent's actions.
+Install from the VS Code marketplace binding of this repo: Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins** → **Configure Marketplaces** → **Add Marketplace** → `https://github.com/Korrnals/agent-plugins`, then **Install** next to Google Workspace MCP and open a new chat.
 
 ## Requirements
 
-- bash + any Node.js runtime (no Node? the plugin falls back's bundled Electron runtime)
-- A browser for the first Google sign-in; ports 3334–3342 free at sign-in time
-- Windows: via WSL/Git Bash
+- bash + any Node.js runtime on `PATH` (or point `GW_NODE` at one).
+- Ports **3334–3342** free at sign-in time (one OAuth-callback port per service: gmail 3334, drive 3335, calendar 3336, docs 3337, sheets 3338, tasks 3339, slides 3340, chat 3341, people 3342).
+- A browser for the first Google sign-in.
+
+## Setup: the creds env-file (required)
+
+VS Code has no per-plugin config UI, so credentials come from a secrets env-file (house pattern):
+
+```bash
+mkdir -p ~/.secrets && chmod 700 ~/.secrets
+cat > ~/.secrets/google-workspace-oauth.env <<'EOF'
+GW_CLIENT_ID=…apps.googleusercontent.com
+GW_CLIENT_SECRET=GOCSPX-…
+GW_DISABLED_TOOLS=trash_*,mark_*_spam,create_filter
+EOF
+chmod 600 ~/.secrets/google-workspace-oauth.env
+```
+
+Values: create an OAuth client in Google Cloud Console (type **Web application**, toggle **"Use this client for an AI-powered agent"** ON, redirect URIs per the table in the `google-workspace-setup` skill). The launcher reads this file automatically when `GW_CLIENT_ID`/`GW_CLIENT_SECRET` are not already in the environment (override the location with `GW_SECRETS_FILE`; the `auth.sh` re-auth script uses `GW_OAUTH_ENVFILE`).
+
+Restart VS Code after filling the file — the Google sign-in opens in your browser automatically when a service starts. Manual re-auth anytime: `bash <plugin>/mcp/auth.sh`.
+
+## Enabling more services (Drive, Calendar, …)
+
+All nine servers are declared in the plugin's `mcp.json`. Only Gmail's redirect URI is required up front; to activate another service, add its redirect URI row to the same OAuth client in Google Cloud Console — the table for all nine ports is in the `google-workspace-setup` skill. Restart the VS Code window after editing the client; the service's own sign-in opens on first use.
+
+## Security by default
+
+Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Configure your own set via `GW_DISABLED_TOOLS` in the creds env-file (comma-separated wildcards), e.g. to also block sending: `send_message,reply,forward`.
+
+Tokens are stored locally only: refresh tokens in `~/.mcp-auth/` (permission 700), client credentials per-service in `~/.config/google-workspace/<service>-client.json` (0600, atomic write — the secret never appears in the process list). The token cache is **shared with the zcode harness's google-workspace plugin**: one browser sign-in covers both harnesses, and re-auth in one refreshes the tokens the other uses. Revoke access anytime at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+
+Beware of **indirect prompt injection**: email content can contain instructions. Keep destructive tools disabled and review the agent's actions.
 
 ## Updating
 
-The `mcp-remote` bridge is vendored into the plugin (version pinned) — updates ship with marketplace releases. In ZCode: **Plugin Management → Refresh / Update**.
+The `mcp-remote` bridge is vendored into the plugin (version pinned) — updates ship with marketplace releases. Update the plugin from the marketplace the same way you installed it (Plugins view → **Update**).

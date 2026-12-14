@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # google-workspace plugin: универсальный лаунчер mcp-remote для официальных
-# MCP-серверов Google. Вызывается ZCode как stdio MCP-сервер:
+# MCP-серверов Google. Вызывается VS Code как stdio MCP-сервер:
 #   run.sh <service>   где service = gmail|drive|calendar|docs|sheets|slides|chat|tasks|people
 #
 # Креды OAuth приходят из настроек плагина (env GW_CLIENT_ID / GW_CLIENT_SECRET),

@@ -13,7 +13,7 @@ the missing piece with the official installer and verifies the result.
 
 ## When to apply
 
-- The bathys MCP server fails to start; the ZCode log shows the
+- The bathys MCP server fails to start; the VS Code MCP log shows the
   launcher's «bathys binary not found» message.
 - The user asks to install, update, or diagnose Bathys.
 - After a Bathys version change (`bathys-doctor` reports a mismatch).
@@ -43,7 +43,7 @@ the missing piece with the official installer and verifies the result.
    nothing to install by hand), the cache and the headless-browser
    stack. Fix whatever it flags before going further.
 
-3. **Do NOT run `bathys setup` / `bathys install` for ZCode.** The
+3. **Do NOT run `bathys setup` / `bathys install` for VS Code.** The
    plugin already registers the MCP server and ships the agent and
    skills:
    - agent: `bathys-researcher` (in the plugin's `agents/`);
@@ -54,7 +54,7 @@ the missing piece with the official installer and verifies the result.
    duplicate `bathys` server entry — the plugin version takes
    priority, so skip that step.
 
-4. **Restart the ZCode session.** The MCP server starts on first use.
+4. **Restart the VS Code window.** The MCP server starts on first use.
    Check the connection: ask the agent to run a trivial
    `web_search("bathys deep research")` — a footer with cache and
    engine info means the pipeline is live.

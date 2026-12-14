@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # bathys plugin: лаунчер stdio MCP-сервера Bathys (глубокий ресёрч).
-# VS Code запускает его как stdio MCP-сервер (mcp.json: command =
-# ${PLUGIN_ROOT}/mcp/run.sh, без аргументов).
+# Invoked by VS Code as a stdio MCP server: run.sh (no arguments).
 #
 # Плагин НЕ вендорит сервер: бинарь `bathys` (консольный скрипт из PyPI-пакета
 # `bathys`, entry point bathys.server:main) сам является stdio MCP-сервером.

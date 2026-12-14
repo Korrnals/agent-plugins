@@ -1,54 +1,44 @@
 #!/usr/bin/env bash
 # Авторизация Google для плагина google-workspace (ручной триггер OAuth).
-# Читает креды из настроек плагина (advanced settings → config.json),
-# запускает мост, дожидается токена в ~/.mcp-auth, глушит мост.
-# Токен кэшируется — запущенный ZCode-сервером мост переиспользует его сам.
+# VS Code-вариант: креды читаются из secrets env-файла (в VS Code нет UI
+# настроек плагина). Скрипт запускает мост, дожидается токена в ~/.mcp-auth,
+# глушит мост. Токен кэшируется — запущенный VS Code-сервером мост
+# переиспользует его сам.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG="$HOME/.zcode/cli/config.json"
+ENVFILE="${GW_OAUTH_ENVFILE:-$HOME/.secrets/google-workspace-oauth.env}"
 NODE=""
-for cand in "$HOME/.zcode/mcp-gmail/node/bin/node" "$(command -v node 2>/dev/null || true)"; do
+for cand in "${GW_NODE:-}" "$(command -v node 2>/dev/null || true)"; do
   [ -n "$cand" ] && [ -x "$cand" ] && { NODE="$cand"; break; }
 done
 [ -n "$NODE" ] || { echo "google-workspace: node не найден" >&2; exit 1; }
-[ -f "$CONFIG" ] || { echo "google-workspace: нет $CONFIG" >&2; exit 1; }
+[ -f "$ENVFILE" ] || {
+  echo "google-workspace: нет $ENVFILE — создай его по шаблону из README (chmod 600)" >&2
+  exit 1
+}
 
-# Креды из настроек плагина (advanced settings).
-# Биндинг: сначала новый (google-workspace@agent-plugins), потом старый
-# (google-workspace@korrnals-community) — берём первую непустую пару значений.
-read -r CID CSEC < <("$NODE" -e "
-const fs=require('fs');
-const KEYS=['google-workspace@agent-plugins','google-workspace@korrnals-community'];
-let o={};
-try{
-  const c=JSON.parse(fs.readFileSync('$CONFIG','utf8'));
-  const opts=(c.plugins&&c.plugins.options)||{};
-  for(const k of KEYS){ if(opts[k]&&opts[k].clientId){ o=opts[k]; break; } }
-}catch{}
-let secret=o.clientSecret;
-if(!secret){ try{
-  const sp=JSON.parse(fs.readFileSync(process.env.HOME+'/.zcode/cli/plugin-secrets.json','utf8'));
-  const u=sp.user||{};
-  for(const k of KEYS){ if(u[k]&&u[k].clientSecret){ secret=u[k].clientSecret; break; } }
-}catch{} }
-console.log((o.clientId||'-')+' '+(secret||'-'));
-" 2>/dev/null) || true
-if [ "${CID:-}" = "-" ] || [ -z "${CID:-}" ] || [ "$CID" = "-" ]; then
+# Креды из secrets env-файла: GW_CLIENT_ID / GW_CLIENT_SECRET / GW_DISABLED_TOOLS
+set -a
+. "$ENVFILE"
+set +a
+if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
   cat >&2 <<'EOF'
 google-workspace: креды не заполнены.
-Заполни в ZCode: Настройки → Плагины → Google Workspace MCP → advanced settings
-  clientId     — из Google Cloud Console (OAuth client, Web application)
-  clientSecret — той же пары
+Добавь в secrets env-файл (~/.secrets/google-workspace-oauth.env, chmod 600):
+  GW_CLIENT_ID     — из Google Cloud Console (OAuth client, Web application)
+  GW_CLIENT_SECRET — той же пары
+  GW_DISABLED_TOOLS=trash_*,mark_*_spam,create_filter   (опционально)
 Redirect URI клиента: http://localhost:3334/oauth/callback
 Галка «Use this client for an AI-powered agent» должна быть включена.
-После заполнения — перезапусти сессию (браузер откроется сам) или запусти этот скрипт снова.
+После заполнения — запусти этот скрипт снова или перезапусти сессию
+(браузер откроется сам при старте моста).
 EOF
   exit 1
 fi
 
 echo "google-workspace: запускаю OAuth — откроется браузер Google, заверши вход…"
-GW_CLIENT_ID="$CID" GW_CLIENT_SECRET="$CSEC" bash "$SCRIPT_DIR/run.sh" gmail &
+bash "$SCRIPT_DIR/run.sh" gmail &
 BRIDGE=$!
 sleep 4
 AUTHED=0
