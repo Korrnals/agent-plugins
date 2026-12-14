@@ -338,20 +338,22 @@ def main() -> int:
 
     for entry in marketplace.get("plugins", []):
         name = entry.get("name")
-        source = ROOT / entry.get("source", "").lstrip("./")
-        if not source.is_dir():
-            err(f"marketplace.json: {name}: source '{entry.get('source')}' does not exist")
+        if not name:
+            err("marketplace.json: plugin entry without 'name'")
             continue
-        if entry.get("source", "").split("/")[-1] != "zcode":
-            err(f"marketplace.json: {name}: source '{entry.get('source')}' must point at the zcode instance (./plugins/<p>/zcode)")
+        src = entry.get("source", "")
+        expected = f"./plugins/{name}/zcode"
+        if ".." in Path(src).parts:
+            err(f"marketplace.json: {name}: source '{src}' must not contain '..'")
+        if src != expected:
+            err(f"marketplace.json: {name}: source '{src}' must be exactly '{expected}'")
         check_neutral({k: v for k, v in entry.items() if k != "plugins"}, f"marketplace.json[{name}]")
-        zdir, vdir = source / "zcode" if source.name != "zcode" else source, None
-        if source.name == "zcode":
-            zdir = source
-            vdir = source.parent / "vscode"
-        else:  # legacy flat pack
-            zdir, vdir = source, source
-        zv, vv, wv = instance_version(zdir), instance_version(vdir) if vdir else None, None
+        source = ROOT / src.removeprefix("./")
+        if not source.is_dir():
+            err(f"marketplace.json: {name}: source '{src}' does not exist")
+            continue
+        zdir, vdir = source, source.parent / "vscode"
+        zv, vv, wv = instance_version(zdir), instance_version(vdir), None
         for label, ver in (("zcode instance", zv), ("vscode instance", vv)):
             if ver and ver != entry.get("version"):
                 err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
