@@ -22,9 +22,11 @@ lives in `JTM_AGENT.md` §Scenario 5.
 
 Tool names: this document (and `JTM_AGENT.md`) reference the MCP tools
 by their server-side names (`generate_weekly_report`, `list_worklogs`,
-…); in zcode they surface as `mcp__jira-tempo__<tool>` — e.g.
-`mcp__jira-tempo__generate_weekly_report`,
-`mcp__jira-tempo__create_worklogs`. Same tools, prefixed names.
+…); in zcode they surface as
+`mcp__plugin_jira-tempo-mcp_jira-tempo__<tool>` — e.g.
+`mcp__plugin_jira-tempo-mcp_jira-tempo__generate_weekly_report`,
+`mcp__plugin_jira-tempo-mcp_jira-tempo__create_worklogs`. Same tools,
+prefixed names.
 
 ## When to apply
 
