@@ -373,11 +373,17 @@ def main() -> int:
     check_github_marketplace(marketplace)
     check_symlinks()
 
+    seen_names: set = set()
     for entry in marketplace.get("plugins", []):
         name = entry.get("name")
         if not name:
             err("marketplace.json: plugin entry without 'name'")
             continue
+        if name in seen_names:
+            err(f"marketplace.json: duplicate entry '{name}'")
+        seen_names.add(name)
+        if not entry.get("version"):
+            err(f"marketplace.json: {name}: entry has no 'version'")
         src = entry.get("source", "")
         expected = f"./plugins/{name}/zcode"
         if ".." in Path(src).parts:
