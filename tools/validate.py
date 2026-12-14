@@ -255,14 +255,29 @@ def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None)
 
 
 def check_agent_keys(path: Path, section: str) -> None:
+    """GCW-internal keys must not leak into VS Code agents. The old line scan
+    split on ':' and missed flow-style frontmatter ({"model_tier": ...} on a
+    single line); parse the block as YAML and inspect the mapping keys. A
+    frontmatter block that parses but is not a mapping is itself an error.
+    YAML parse failures are reported by check_frontmatter, which always runs
+    first; here we stay silent on them to avoid double-reporting."""
+    if yaml is None:
+        return  # degraded mode — the DEGRADED banner covers the skipped scope
     text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
         return
-    for line in m.group(1).splitlines():
-        key = line.split(":", 1)[0].strip()
-        if section == "vscode" and key in GCW_INTERNAL_KEYS:
-            err(f"{path.relative_to(ROOT)}: GCW-internal key '{key}' in VS Code agent")
+    try:
+        fm = yaml.safe_load(m.group(1))
+    except Exception:
+        return  # already reported by check_frontmatter
+    if not isinstance(fm, dict):
+        err(f"{path.relative_to(ROOT)}: agent frontmatter is not a key mapping (got {type(fm).__name__})")
+        return
+    if section == "vscode":
+        for key in fm:
+            if key in GCW_INTERNAL_KEYS:
+                err(f"{path.relative_to(ROOT)}: GCW-internal key '{key}' in VS Code agent")
 
 
 def agent_names(agents_dir: Path) -> set:
