@@ -89,7 +89,9 @@ def check_frontmatter(path: Path) -> None:
     text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
-        if text.startswith("---\n"):
+        # an unclosed '---' is only a defect where frontmatter is mandatory
+        # (agents/*.md, SKILL.md); anywhere else it is a thematic break — skip
+        if text.startswith("---\n") and (path.name == "SKILL.md" or path.parent.name == "agents"):
             err(f"{path.relative_to(ROOT)}: frontmatter opened but never closed")
         return  # no frontmatter — nothing to parse
     if yaml is None:
