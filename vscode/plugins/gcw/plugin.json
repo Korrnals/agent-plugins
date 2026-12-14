@@ -15,7 +15,7 @@
   "author": {
     "name": "Korrnals"
   },
-  "repository": "https://github.com/Korrnals/vscode-plugins",
+  "repository": "https://github.com/Korrnals/agent-plugins",
   "license": "MIT",
   "agents": [
     "./agents"

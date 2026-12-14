@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bathys plugin: лаунчер stdio MCP-сервера Bathys (глубокий ресёрч).
-# Вызывается ZCode как stdio MCP-сервер: run.sh (без аргументов).
+# Invoked by VS Code as a stdio MCP server: run.sh (no arguments).
 #
 # Плагин НЕ вендорит сервер: бинарь `bathys` (консольный скрипт из PyPI-пакета
 # `bathys`, entry point bathys.server:main) сам является stdio MCP-сервером.

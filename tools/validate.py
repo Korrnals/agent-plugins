@@ -23,6 +23,8 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      zcode MCP names; no commands/ in the vscode instance.
  10. Role parity: the agent name set must match between the zcode and vscode
      instances of the same plugin.
+ 11. PyYAML availability: locally the strict frontmatter/parity checks degrade
+     to a warning; in a CI environment (env CI=true) the gate fails closed.
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -42,6 +44,12 @@ ROOT = Path(__file__).resolve().parent.parent
 GCW_INTERNAL_KEYS = {"model_tier", "tool_profile", "tier"}
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---", re.S)
 
+
+def read_text_normalized(path: Path) -> str:
+    """Read markdown as text with CRLF normalized to LF, so frontmatter
+    detection and line parsing do not depend on the authoring platform."""
+    return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+
 # Copilot-harness tool names that zcode cannot resolve (defect class 1,
 # hotfix fa308d5; regressed in 0.52.0). Forbidden in zcode instances.
 COPILOT_NAMES = {
@@ -56,7 +64,6 @@ ZCODE_BUILTIN_OK = {
     "Read", "Grep", "Glob", "TodoWrite", "WebFetch", "WebSearch",
     "Bash", "Edit", "Write", "ApplyPatch", "Agent",
 }
-TOOLS_LINE_RE = re.compile(r"^tools:\s*\[(.*)\]\s*$", re.M)
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -79,13 +86,14 @@ def load_json(path: Path):
 
 
 def check_frontmatter(path: Path) -> None:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
+        if text.startswith("---\n"):
+            err(f"{path.relative_to(ROOT)}: frontmatter opened but never closed")
         return  # no frontmatter — nothing to parse
     if yaml is None:
-        warn("PyYAML unavailable — skipping strict frontmatter parse")
-        return
+        return  # degraded mode — the global notice in main() already covers it
     try:
         yaml.safe_load(m.group(1))
     except Exception as exc:
@@ -98,8 +106,8 @@ def check_neutral(obj, label: str) -> None:
             if k == "description_i18n":
                 check_neutral(v, label)
             elif isinstance(v, str) and k in ("description", "title"):
-                if "ZCode" in v:
-                    err(f"{label}: description binds a harness ('ZCode'): {v[:80]}...")
+                if "zcode" in v.lower():
+                    err(f"{label}: description binds a harness ('zcode'): {v[:80]}...")
             else:
                 check_neutral(v, label)
     elif isinstance(obj, list):
@@ -138,7 +146,7 @@ def check_skill_names(pack: Path) -> None:
         sf = d / "SKILL.md"
         if not d.is_dir() or not sf.exists():
             continue
-        m = FRONTMATTER_RE.match(sf.read_text(encoding="utf-8", errors="replace"))
+        m = FRONTMATTER_RE.match(read_text_normalized(sf))
         if not m:
             continue
         try:
@@ -160,14 +168,25 @@ def check_mcp_manifest(path: Path, forbid_commands_dir: bool) -> None:
         err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema")
     for sname, srv in (d.get("mcpServers", {}) or {}).items() if d else []:
         cmd = srv.get("command", "")
-        if cmd.startswith("${") or cmd.startswith("/"):
+        if cmd.startswith("./"):
+            raw = path.parent / cmd
+            target = raw.resolve()
+            if raw.is_symlink() or target.is_symlink():
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' resolves through a symlink")
+            try:
+                target.relative_to(path.parent.resolve())
+            except ValueError:
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' escapes the instance directory")
+            if not target.exists():
+                err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' does not exist inside the instance")
+        elif cmd.startswith("${") or cmd.startswith("/"):
             err(f"{path.relative_to(ROOT)}: server '{sname}' command '{cmd}' must be a bare executable name or a './' plugin-relative path")
     if forbid_commands_dir and (path.parent / "commands").is_dir():
         err(f"{path.parent.relative_to(ROOT)}: commands/ exists in the vscode instance — VS Code reads commands only from com.github.copilot/commands")
 
 
 def check_agent_keys(path: Path, section: str) -> None:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
         return
@@ -178,23 +197,57 @@ def check_agent_keys(path: Path, section: str) -> None:
 
 
 def agent_names(agents_dir: Path) -> set:
+    """Agent names from frontmatter; falls back to the file stem when the
+    frontmatter carries no name or PyYAML is unavailable. VS Code's
+    ``<name>.agent.md`` double suffix is stripped so the stem fallback
+    compares equal across channels."""
     names = set()
     if not agents_dir.is_dir():
         return names
     for md in agents_dir.glob("*.md"):
-        m = FRONTMATTER_RE.match(md.read_text(encoding="utf-8", errors="replace"))
-        if m:
+        m = FRONTMATTER_RE.match(read_text_normalized(md))
+        if m and yaml is not None:
             try:
-                import yaml as _y
-                fm = _y.safe_load(m.group(1)) or {}
+                fm = yaml.safe_load(m.group(1)) or {}
                 nm = fm.get("name")
                 if nm:
                     names.add(str(nm))
                     continue
             except Exception:
                 pass
-        names.add(md.stem)
+        stem = md.stem
+        if stem.endswith(".agent"):
+            stem = stem[: -len(".agent")]
+        names.add(stem)
     return names
+
+
+def extract_tools(fm: str) -> list[str] | None:
+    """Extract the tools list from frontmatter text. Handles flow style on a
+    single line, flow style spanning several lines, and YAML block
+    sequences. Returns None when no tools: key is present."""
+    lines = fm.splitlines()
+    for i, ln in enumerate(lines):
+        if not re.match(r"^tools:", ln):
+            continue
+        val = ln[len("tools:"):].strip()
+        if val.startswith("["):  # flow style, possibly across lines
+            buf, j = val, i
+            while "]" not in buf and j + 1 < len(lines):
+                j += 1
+                buf += " " + lines[j].strip()
+            body = buf[1:buf.index("]")] if "]" in buf else buf[1:]
+            return [t.strip(" '\"") for t in body.split(",") if t.strip(" '\"")]
+        if not val:  # block sequence (or an empty value)
+            items = []
+            for cont in lines[i + 1:]:
+                item = re.match(r"^\s*-\s*(.+?)\s*$", cont)
+                if not item:
+                    break
+                items.append(item.group(1).strip(" '\""))
+            return items
+        return [t.strip(" '\"") for t in val.split(",") if t.strip(" '\"")]
+    return None
 
 
 def check_zcode_purity(pack_name: str, zdir: Path) -> None:
@@ -203,16 +256,18 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
         return
     for md in sorted(agents.glob("*.md")):
         rel = str(md.relative_to(ROOT))
-        text = md.read_text(encoding="utf-8", errors="replace")
+        text = read_text_normalized(md)
         m = FRONTMATTER_RE.match(text)
         if not m:
             err(f"{rel}: no frontmatter")
             continue
-        tm = TOOLS_LINE_RE.search(m.group(1))
-        if not tm:
+        tools = extract_tools(m.group(1))
+        if tools is None:
             err(f"{rel}: no tools: line — zcode resolves nothing without it (defect class 1)")
             continue
-        tools = [t.strip() for t in tm.group(1).split(",") if t.strip()]
+        if not tools:
+            err(f"{rel}: empty tools: list — zcode resolves nothing without it (defect class 1)")
+            continue
         for t in tools:
             base = t.strip(" '\"")
             if base.lower() in COPILOT_NAMES:
@@ -220,7 +275,7 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
             elif base.startswith("mcp__"):
                 if BARE_MCP_RE.match(base):
                     err(f"{rel}: bare MCP name '{base}' (defect class 2) — must be mcp__plugin_<server>__<tool>")
-            elif base not in ZCODE_BUILTIN_OK and base != "*":
+            elif base not in ZCODE_BUILTIN_OK:  # includes '*': spec v2 forbids wildcards — a wildcard tools line resolves nothing
                 err(f"{rel}: unknown builtin '{base}' — silently dropped by zcode")
 
 
@@ -231,16 +286,19 @@ def check_vscode_purity(pack_name: str, vdir: Path) -> None:
         if bad_names:
             err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
         for md in na.glob("*.agent.md"):
-            text = md.read_text(encoding="utf-8", errors="replace")
+            check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
+            text = read_text_normalized(md)
             if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
-    if (vdir / "agents").is_dir():
-        for md in (vdir / "agents").glob("*.md"):
-            check_agent_keys(md, "vscode")
 
 
-def instance_version(instance: Path) -> str | None:
-    for rel in (".zcode-plugin/plugin.json", "plugin.json"):
+def instance_version(instance: Path, zcode: bool = True) -> str | None:
+    """Instance manifest version. A zcode instance keeps its manifest at
+    .zcode-plugin/plugin.json, a vscode instance at plugin.json — the
+    channel's own location is probed first (the other location is a
+    forbidden artifact per spec v2 §3)."""
+    rels = (".zcode-plugin/plugin.json", "plugin.json") if zcode else ("plugin.json", ".zcode-plugin/plugin.json")
+    for rel in rels:
         p = instance / rel
         if p.exists():
             d = load_json(p)
@@ -249,17 +307,17 @@ def instance_version(instance: Path) -> str | None:
     return None
 
 
-def pack_version(pack_dir: Path) -> str | None:
-    for rel in (".zcode-plugin/plugin.json", "plugin.json"):
-        p = pack_dir / rel
-        if p.exists():
-            d = load_json(p)
-            if d:
-                return d.get("version")
-    return None
-
-
 CHANNEL_ARTIFACTS = {"agents", "skills", "commands", "mcp", "mcp.json", "plugin.json", "com.github.copilot", ".zcode-plugin", "vendor"}
+# spec v2 §3: per-instance artifact whitelists. Entries outside the whitelist
+# are cross-channel infection classes (e.g. a zcode agents/ dir inside a
+# vscode instance, or an instance manifest in the wrong channel). README*/
+# and LICENSE* are prefix-allowed on both sides.
+INSTANCE_FORBIDDEN = {
+    "zcode": {"plugin.json", "com.github.copilot"},  # zcode manifest lives at .zcode-plugin/plugin.json
+    "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
+}
+ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
+VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
 
 
 def check_instance_layout(pack: Path) -> None:
@@ -272,6 +330,17 @@ def check_instance_layout(pack: Path) -> None:
     leftovers = [d.name for d in pack.iterdir() if d.name not in ("zcode", "vscode")]
     if leftovers:
         err(f"{rel}: channel artifacts outside the instances: {sorted(leftovers)}")
+    for inst_name, allowed in (("zcode", ZCODE_INSTANCE_ALLOWED), ("vscode", VSCODE_INSTANCE_ALLOWED)):
+        inst = pack / inst_name
+        if not inst.is_dir():
+            continue
+        for bad in sorted(INSTANCE_FORBIDDEN[inst_name]):
+            if (inst / bad).exists():
+                err(f"{rel}/{inst_name}: '{bad}' present — forbidden artifact in the {inst_name} instance (spec v2 §3)")
+        for child in sorted(inst.iterdir()):
+            if child.name in allowed or child.name.startswith(("README", "LICENSE")):
+                continue
+            err(f"{rel}/{inst_name}: artifact '{child.name}' is outside the {inst_name} instance whitelist — likely cross-channel infection (spec v2 §3)")
     zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
     if zman:
         for key, val in zman.items():
@@ -279,9 +348,69 @@ def check_instance_layout(pack: Path) -> None:
                 err(f"{rel}/zcode: manifest path '{key}: {val}' does not resolve inside the instance")
 
 
+def check_github_marketplace(root_marketplace: dict) -> None:
+    """Parity of the VS Code marketplace copy (.github/plugin/marketplace.json)
+    against the root marketplace and the vscode/plugins/* tree.
+
+    The copy has its own source scheme (metadata.pluginRoot + bare directory
+    names) — it is intentionally NOT normalized against the root schema.
+    Only three things must agree: the plugin name set equals the set of
+    directories under pluginRoot, each entry version equals the root
+    marketplace version, and pluginRoot resolves to a directory."""
+    gh = load_json(ROOT / ".github" / "plugin" / "marketplace.json")
+    if gh is None:
+        return
+    meta = gh.get("metadata") or {}
+    root_rel = meta.get("pluginRoot", "")
+    if not root_rel:
+        err(".github/plugin/marketplace.json: metadata.pluginRoot missing")
+        return
+    plugin_root = ROOT / root_rel.removeprefix("./")
+    if not plugin_root.is_dir():
+        err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
+        return
+    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])}
+    gh_names: set = set()
+    for entry in gh.get("plugins", []):
+        name = entry.get("name")
+        if not name:
+            err(".github/plugin/marketplace.json: plugin entry without 'name'")
+            continue
+        gh_names.add(name)
+        if entry.get("version") != root_versions.get(name):
+            err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
+    wrap_names = {p.name for p in plugin_root.iterdir() if p.is_dir()}
+    missing, extra = sorted(gh_names - wrap_names), sorted(wrap_names - gh_names)
+    if missing or extra:
+        err(f".github/plugin/marketplace.json: entry set != {root_rel} directories — missing: {missing[:4]}; extra: {extra[:4]}")
+
+
+def check_symlinks() -> None:
+    """No symlinks anywhere under plugins/** or vscode/**, except paths under
+    a ``vendor`` directory: bundled npm vendor trees legitimately ship
+    node_modules/.bin symlinks (google-workspace, git mode 120000). Everything
+    else must be a real file — a symlink outside vendor is a packaging
+    escape (the published archive would dangle or leak outside paths)."""
+    for base in ("plugins", "vscode"):
+        top = ROOT / base
+        if not top.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
+            for nm in dirnames + filenames:
+                p = Path(dirpath) / nm
+                if not p.is_symlink():
+                    continue
+                if "vendor" in p.relative_to(ROOT).parts:
+                    continue
+                err(f"{p.relative_to(ROOT)}: symlink outside a vendor/ tree is forbidden")
+
+
 def main() -> int:
     if yaml is None:
-        warn("PyYAML not installed — strict frontmatter checks are skipped")
+        if os.environ.get("CI", "").strip().lower() in ("true", "1"):
+            err("PyYAML not installed in the CI environment — strict frontmatter and parity checks cannot run (fail-closed)")
+        else:
+            warn("PyYAML not installed — strict frontmatter checks are skipped")
 
     marketplace = load_json(ROOT / "marketplace.json")
     if marketplace is None:
@@ -289,29 +418,48 @@ def main() -> int:
         return 1
     if not marketplace.get("owner"):
         err("marketplace.json: 'owner' missing (VS Code root-probe requires it)")
+    check_github_marketplace(marketplace)
+    check_symlinks()
 
+    seen_names: set = set()
     for entry in marketplace.get("plugins", []):
         name = entry.get("name")
-        source = ROOT / entry.get("source", "").lstrip("./")
-        if not source.is_dir():
-            err(f"marketplace.json: {name}: source '{entry.get('source')}' does not exist")
+        if not name:
+            err("marketplace.json: plugin entry without 'name'")
             continue
-        if entry.get("source", "").split("/")[-1] != "zcode":
-            err(f"marketplace.json: {name}: source '{entry.get('source')}' must point at the zcode instance (./plugins/<p>/zcode)")
+        if name in seen_names:
+            err(f"marketplace.json: duplicate entry '{name}'")
+        seen_names.add(name)
+        if not entry.get("version"):
+            err(f"marketplace.json: {name}: entry has no 'version'")
+        src = entry.get("source", "")
+        expected = f"./plugins/{name}/zcode"
+        if ".." in Path(src).parts:
+            err(f"marketplace.json: {name}: source '{src}' must not contain '..'")
+        if src != expected:
+            err(f"marketplace.json: {name}: source '{src}' must be exactly '{expected}'")
         check_neutral({k: v for k, v in entry.items() if k != "plugins"}, f"marketplace.json[{name}]")
-        zdir, vdir = source / "zcode" if source.name != "zcode" else source, None
-        if source.name == "zcode":
-            zdir = source
-            vdir = source.parent / "vscode"
-        else:  # legacy flat pack
-            zdir, vdir = source, source
-        zv, vv, wv = instance_version(zdir), instance_version(vdir) if vdir else None, None
-        for label, ver in (("zcode instance", zv), ("vscode instance", vv)):
-            if ver and ver != entry.get("version"):
+        source = ROOT / src.removeprefix("./")
+        if not source.is_dir():
+            err(f"marketplace.json: {name}: source '{src}' does not exist")
+            continue
+        zdir, vdir = source, source.parent / "vscode"
+        for label, inst, rel in (
+            ("zcode instance", zdir, ".zcode-plugin/plugin.json"),
+            ("vscode instance", vdir, "plugin.json"),
+        ):
+            p = inst / rel
+            if not p.exists():
+                continue  # missing manifest is reported by check_instance_layout
+            d = load_json(p)
+            ver = d.get("version") if d else None
+            if not ver:
+                err(f"{name}: {label} manifest ({rel}) has no version field")
+            elif ver != entry.get("version"):
                 err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
         wrap = ROOT / "vscode" / "plugins" / name
         if wrap.is_dir():
-            wv = pack_version(wrap)
+            wv = instance_version(wrap, zcode=False)
             if wv and wv != entry.get("version"):
                 err(f"{name}: vscode wrapper version {wv} != marketplace.json {entry.get('version')}")
 
@@ -356,7 +504,13 @@ def main() -> int:
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
-        if znames and vnames and znames != vnames:
+        if yaml is None:
+            warn(f"plugins/{pack.name}: role parity skipped — PyYAML unavailable, name evidence unreliable")
+        elif not znames and not vnames:
+            pass  # plugin legitimately ships no agents on either side
+        elif not znames or not vnames:
+            err(f"plugins/{pack.name}: role parity broken — agents exist on exactly one side (zcode: {len(znames)}, vscode: {len(vnames)})")
+        elif znames and vnames and znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
             err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
 
