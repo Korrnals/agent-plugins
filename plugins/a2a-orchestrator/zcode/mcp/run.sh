@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # a2a-orchestrator plugin: лаунчер stdio MCP-сервера a2a-orchestrator
 # (A2A agent-to-agent роутинг между агентами: R1-R6 проверки, сага,
-# подписанные сообщения, мультиарендность). ZCode запускает его как
-# stdio MCP-сервер (mcp.json: command = ${PLUGIN_ROOT}/mcp/run.sh,
-# без аргументов).
+# подписанные сообщения, мультиарендность). Запускается как stdio
+# MCP-сервер. Реальный старт — .zcode-plugin/plugin.json:
+# command = bash ${ZCODE_PLUGIN_ROOT}/mcp/run.sh (без аргументов);
+# инстансовый mcp.json параллельно объявляет "./mcp/run.sh".
 #
 # Плагин НЕ вендорит сервер: сервер запускается как `python -m a2a_orchestrator`,
 # поэтому лаунчер ресолвит НЕ бинарь, а python-интерпретатор, в окружении
