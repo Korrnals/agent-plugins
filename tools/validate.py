@@ -366,6 +366,10 @@ def main() -> int:
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
         if yaml is None:
             warn(f"plugins/{pack.name}: role parity skipped — PyYAML unavailable, name evidence unreliable")
+        elif not znames and not vnames:
+            pass  # plugin legitimately ships no agents on either side
+        elif not znames or not vnames:
+            err(f"plugins/{pack.name}: role parity broken — agents exist on exactly one side (zcode: {len(znames)}, vscode: {len(vnames)})")
         elif znames and vnames and znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
             err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
