@@ -21,14 +21,14 @@
    curl -fsSL https://raw.githubusercontent.com/Korrnals/bathys/main/install.sh | bash
    ```
 
-   If Bathys is already installed, the plugin works as is; the `bathys-setup` skill (installed with this plugin) walks through installation and `bathys-doctor` diagnostics inside ZCode.
+   If Bathys is already installed, the plugin works as is; the `bathys-setup` skill (installed with this plugin) walks through installation and `bathys-doctor` diagnostics in VS Code.
 
 2. **Plugin Management → bathys → Configuration** (only if the binary is neither in the venv nor on `PATH`):
    - `bathysBin` - full path to the `bathys` executable.
 
-3. **Restart the session.** The server starts on first use; the search backend warms up on the first query.
+3. **Restart the VS Code window.** The server starts on first use; the search backend warms up on the first query.
 
-> Already wired Bathys into ZCode via `bathys setup` / `bathys install --with-agent`? You will get a duplicate `bathys` server and a duplicate agent by name. The plugin's registration takes priority; remove the manual entry (`bathys uninstall zcode`) to avoid double tool sets.
+> Already wired Bathys into VS Code via `bathys setup` / `bathys install --with-agent`? You will get a duplicate `bathys` server and a duplicate agent by name. The plugin's registration takes priority; remove the manual entry (`bathys uninstall vscode`) to avoid double tool sets.
 
 ## Security
 
@@ -38,4 +38,4 @@
 
 ## Updating
 
-Re-run the one-liner installer (it is a safe in-place update), then restart the session. Plugin releases (this wrapper) are versioned independently of the Bathys product (currently 0.14.x).
+Re-run the one-liner installer (it is a safe in-place update), then restart the VS Code window. Plugin releases (this wrapper) are versioned independently of the Bathys product (currently 0.14.x).
