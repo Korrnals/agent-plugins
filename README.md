@@ -20,7 +20,7 @@ zcode-инстанс (`.zcode-plugin/plugin.json`), vscode-инстанс (`plug
 | vesma | 6.22.0 | |
 | bathys | 0.15.0 | |
 | jira-tempo-mcp | 0.9.0 | |
-| google-workspace | 0.1.5 | OAuth-креды — через Configuration плагина (sensitive); callback-порты 3334–3342; токен-кэш `~/.mcp-auth` общий для обоих каналов |
+| google-workspace | 0.1.5 | OAuth-креды: zcode — Configuration плагина (sensitive), VS Code — env-file `~/.secrets/google-workspace-oauth.env`; callback-порты 3334–3342; токен-кэш `~/.mcp-auth` общий для обоих каналов |
 | a2a-orchestrator | 1.2.0 | |
 
 ## Раскладка (спека v2)
@@ -40,7 +40,8 @@ agent-plugins/
 │   └── plugin/
 │       └── marketplace.json         # манифест VS Code — читается биндингом как источник установки
 ├── assets/
-│   └── icons/                       # канон иконок; карта — assets/icons/README.md
+│   ├── icons/                       # канон иконок; карта — assets/icons/README.md
+│   └── heroes/                      # 5 hero-файлов; на них — heroImage корневого манифеста
 └── tools/
     └── validate.py                  # гейт раскладки, манифестов, паритета и нейтральности
 ```
@@ -95,7 +96,7 @@ https://github.com/Korrnals/agent-plugins
 
 Канон иконок — **репо продукта**; обёртки (и хаб) синкают иконки, не редактируют
 их самостоятельно. Канонические иконки лежат в `assets/icons/`; карта канона —
-`assets/icons/README.md`; поля `icon` обоих манифестов указывают на эти файлы.
+`assets/icons/README.md`; поля `icon` корневого манифеста указывают на эти файлы.
 
 ## Гейт
 
