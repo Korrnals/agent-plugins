@@ -476,12 +476,16 @@ def check_symlinks() -> None:
                 err(f"{p.relative_to(ROOT)}: symlink outside a vendor/ tree is forbidden")
 
 
+DEGRADED_LINE = "DEGRADED: PyYAML missing — YAML/frontmatter/parity checks skipped"
+
+
 def main() -> int:
+    ci = os.environ.get("CI", "").strip().lower() in ("true", "1")
     if yaml is None:
-        if os.environ.get("CI", "").strip().lower() in ("true", "1"):
+        if ci:
             err("PyYAML not installed in the CI environment — strict frontmatter and parity checks cannot run (fail-closed)")
         else:
-            warn("PyYAML not installed — strict frontmatter checks are skipped")
+            print(DEGRADED_LINE)  # banner up front: the operator must see the degraded scope
 
     marketplace = load_json(ROOT / "marketplace.json")
     if marketplace is None:
@@ -599,6 +603,10 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}")
         return 1
+    if yaml is None:
+        # never claim "all checks passed" from a degraded run
+        print(f"{DEGRADED_LINE} — run completed without strict checks")
+        return 0
     print("OK: instances, manifests, grammar purity, parity, neutrality — all checks passed")
     return 0
 
