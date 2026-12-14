@@ -44,6 +44,12 @@ ROOT = Path(__file__).resolve().parent.parent
 GCW_INTERNAL_KEYS = {"model_tier", "tool_profile", "tier"}
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---", re.S)
 
+
+def read_text_normalized(path: Path) -> str:
+    """Read markdown as text with CRLF normalized to LF, so frontmatter
+    detection and line parsing do not depend on the authoring platform."""
+    return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+
 # Copilot-harness tool names that zcode cannot resolve (defect class 1,
 # hotfix fa308d5; regressed in 0.52.0). Forbidden in zcode instances.
 COPILOT_NAMES = {
@@ -80,9 +86,11 @@ def load_json(path: Path):
 
 
 def check_frontmatter(path: Path) -> None:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
+        if text.startswith("---\n"):
+            err(f"{path.relative_to(ROOT)}: frontmatter opened but never closed")
         return  # no frontmatter — nothing to parse
     if yaml is None:
         return  # degraded mode — the global notice in main() already covers it
@@ -138,7 +146,7 @@ def check_skill_names(pack: Path) -> None:
         sf = d / "SKILL.md"
         if not d.is_dir() or not sf.exists():
             continue
-        m = FRONTMATTER_RE.match(sf.read_text(encoding="utf-8", errors="replace"))
+        m = FRONTMATTER_RE.match(read_text_normalized(sf))
         if not m:
             continue
         try:
@@ -167,7 +175,7 @@ def check_mcp_manifest(path: Path, forbid_commands_dir: bool) -> None:
 
 
 def check_agent_keys(path: Path, section: str) -> None:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = read_text_normalized(path)
     m = FRONTMATTER_RE.match(text)
     if not m:
         return
@@ -186,7 +194,7 @@ def agent_names(agents_dir: Path) -> set:
     if not agents_dir.is_dir():
         return names
     for md in agents_dir.glob("*.md"):
-        m = FRONTMATTER_RE.match(md.read_text(encoding="utf-8", errors="replace"))
+        m = FRONTMATTER_RE.match(read_text_normalized(md))
         if m and yaml is not None:
             try:
                 fm = yaml.safe_load(m.group(1)) or {}
@@ -237,7 +245,7 @@ def check_zcode_purity(pack_name: str, zdir: Path) -> None:
         return
     for md in sorted(agents.glob("*.md")):
         rel = str(md.relative_to(ROOT))
-        text = md.read_text(encoding="utf-8", errors="replace")
+        text = read_text_normalized(md)
         m = FRONTMATTER_RE.match(text)
         if not m:
             err(f"{rel}: no frontmatter")
@@ -268,7 +276,7 @@ def check_vscode_purity(pack_name: str, vdir: Path) -> None:
             err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
         for md in na.glob("*.agent.md"):
             check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
-            text = md.read_text(encoding="utf-8", errors="replace")
+            text = read_text_normalized(md)
             if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
 
