@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # jira-tempo-mcp plugin: лаунчер stdio MCP-сервера jira-tempo-mcp
-# (self-hosted Jira + Tempo Timesheets). Вызывается ZCode как stdio
+# (self-hosted Jira + Tempo Timesheets). Вызывается VS Code как stdio
 # MCP-сервер: run.sh (без аргументов).
 #
 # Плагин НЕ вендорит сервер: лаунчер ресолвит установленную версию:
