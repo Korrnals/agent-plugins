@@ -13,9 +13,11 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      (model_tier / tool_profile / tier).
   5. Manifest and marketplace descriptions are harness-neutral.
   6. Sources declared in marketplace.json must exist on disk.
-  7. Instance layout (spec v2): each plugins/<p>/ holds ONLY zcode/ and
-     vscode/ instances; zcode/ must carry .zcode-plugin/plugin.json,
-     vscode/ must carry a 1.0 plugin.json at its root.
+  7. Instance layout (per spec v2 as implemented): each plugins/<p>/ holds
+     ONLY zcode/ and vscode/ instances — the spec §2 canon/ catalog is
+     DEFERRED (docs live per-instance); zcode/ must carry
+     .zcode-plugin/plugin.json, vscode/ must carry a 1.0 plugin.json at
+     its root.
   8. zcode grammar purity: every zcode/agents/*.md has a tools: line with
      zcode-native builtins and plugin-namespaced MCP tools only — no
      Copilot names (codebase/runCommands/...), no bare mcp__<server>__.
