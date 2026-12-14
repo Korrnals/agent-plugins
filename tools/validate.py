@@ -25,6 +25,11 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      instances of the same plugin.
  11. PyYAML availability: locally the strict frontmatter/parity checks degrade
      to a warning; in a CI environment (env CI=true) the gate fails closed.
+ 12. Launch paths: mcpServers[*].command/args in every manifest flavor must
+     resolve to a real file inside its instance root (tokens ${ZCODE_PLUGIN_ROOT}
+     / ${PLUGIN_ROOT} per flavor; no tokens in instance mcp.json).
+ 13. Wrapper mirror parity (WARN-only for now): vscode/plugins/<p>/ must mirror
+     the plugin's vscode instance — agent name set and mcp/** sha256 tree.
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -425,7 +430,6 @@ def instance_version(instance: Path, zcode: bool = True) -> str | None:
     return None
 
 
-CHANNEL_ARTIFACTS = {"agents", "skills", "commands", "mcp", "mcp.json", "plugin.json", "com.github.copilot", ".zcode-plugin", "vendor"}
 # spec v2 §3: per-instance artifact whitelists. Entries outside the whitelist
 # are cross-channel infection classes (e.g. a zcode agents/ dir inside a
 # vscode instance, or an instance manifest in the wrong channel). README and
@@ -458,7 +462,8 @@ def check_instance_layout(pack: Path) -> None:
             if (inst / bad).exists():
                 err(f"{rel}/{inst_name}: '{bad}' present — forbidden artifact in the {inst_name} instance (spec v2 §3)")
         for child in sorted(inst.iterdir()):
-            if child.name in allowed or child.name.lower() in README_LICENSE_EXTRA:
+            # forbidden artifacts are reported once above — no double report
+            if child.name in allowed or child.name in INSTANCE_FORBIDDEN[inst_name] or child.name.lower() in README_LICENSE_EXTRA:
                 continue
             err(f"{rel}/{inst_name}: artifact '{child.name}' is outside the {inst_name} instance whitelist — likely cross-channel infection (spec v2 §3)")
     zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
@@ -713,7 +718,7 @@ def main() -> int:
             pass  # plugin legitimately ships no agents on either side
         elif not znames or not vnames:
             err(f"plugins/{pack.name}: role parity broken — agents exist on exactly one side (zcode: {len(znames)}, vscode: {len(vnames)})")
-        elif znames and vnames and znames != vnames:
+        elif znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
             err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
 
