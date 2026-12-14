@@ -584,7 +584,14 @@ def check_mirror_parity() -> None:
       2. mcp-mirror — the wrapper mcp/** tree byte-identical (sha256) to the
          instance's vscode/mcp/** tree. WARN-only for now: structural mcp/
          sync of wrappers is a deferred owner decision (generation model),
-         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1."""
+         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1.
+
+         Skipped with a warning when PyYAML is unavailable — the same
+         degradation as the instance role-parity check (stem fallback alone
+         is not safe evidence and must not pass silently)."""
+    if yaml is None:
+        warn("mirror parity skipped — PyYAML unavailable, name evidence unreliable")
+        return
     plugins_base = ROOT / "plugins"
     if not plugins_base.is_dir():
         return
@@ -634,6 +641,12 @@ def main() -> int:
         name = entry.get("name")
         if not name:
             err("marketplace.json: plugin entry without 'name'")
+            continue
+        if not isinstance(name, str) or not KEBAB_RE.match(name):
+            # the expected source path is composed from this name — a forged
+            # name ('../x') would turn the source check into a filesystem
+            # existence oracle outside plugins/
+            err(f"marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
             continue
         if name in seen_names:
             err(f"marketplace.json: duplicate entry '{name}'")
