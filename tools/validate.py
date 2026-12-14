@@ -28,8 +28,9 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
  12. Launch paths: mcpServers[*].command/args in every manifest flavor must
      resolve to a real file inside its instance root (tokens ${ZCODE_PLUGIN_ROOT}
      / ${PLUGIN_ROOT} per flavor; no tokens in instance mcp.json).
- 13. Wrapper mirror parity (WARN-only for now): vscode/plugins/<p>/ must mirror
-     the plugin's vscode instance — agent name set and mcp/** sha256 tree.
+ 13. Wrapper mirror parity: vscode/plugins/<p>/ must mirror the plugin's
+     vscode instance — the agent name set (error on mismatch) and the
+     mcp/** sha256 tree (WARN-only for now, deferred owner decision).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -558,18 +559,18 @@ def _hash_tree(base: Path) -> dict:
 
 
 def check_mirror_parity() -> None:
-    """WARN-only mirror parity between the vscode/plugins/<p>/ wrapper and the
-    plugin's own vscode instance (cascade wave 2). Two mirrors must agree:
+    """Mirror parity between the vscode/plugins/<p>/ wrapper and the plugin's
+    own vscode instance (cascade wave 2). Two mirrors:
 
       1. role-set — the wrapper agent-name set (agents/ or
          com.github.copilot/agents/, stem compared case-insensitively with
-         the '.agent' suffix stripped) equals the vscode instance's;
-      2. mcp-mirror — the wrapper mcp/** tree is byte-identical
-         (sha256) to the instance's vscode/mcp/** tree.
-
-    Known desyncs (bathys, jira-tempo-mcp, google-workspace) are being
-    re-synced by the next executor; the TL flips this check to err after
-    that lands."""
+         the '.agent' suffix stripped) equals the vscode instance's.
+         A mismatch is an ERROR — the published wrapper must not offer or
+         hide roles vs the installable instance (no current divergence);
+      2. mcp-mirror — the wrapper mcp/** tree byte-identical (sha256) to the
+         instance's vscode/mcp/** tree. WARN-only for now: structural mcp/
+         sync of wrappers is a deferred owner decision (generation model),
+         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1."""
     plugins_base = ROOT / "plugins"
     if not plugins_base.is_dir():
         return
@@ -585,7 +586,7 @@ def check_mirror_parity() -> None:
         if inst_names or wrap_names:
             only_i, only_w = sorted(inst_names - wrap_names), sorted(wrap_names - inst_names)
             if only_i or only_w:
-                warn(f"plugins/{pack.name}: mirror role-set mismatch — wrapper only: {only_w[:4]}; instance only: {only_i[:4]}")
+                err(f"plugins/{pack.name}: wrapper role parity broken — wrapper only: {only_w[:4]}; instance only: {only_i[:4]}")
         inst_mcp, wrap_mcp = pack / "vscode" / "mcp", wrap / "mcp"
         if not inst_mcp.is_dir() and not wrap_mcp.is_dir():
             continue  # no mcp on either side — nothing to mirror
