@@ -4,7 +4,6 @@ description: "(GCW) Design pipeline mechanics for the UI surface, run under GCW:
 argument-hint: "[design brief — e.g. 'сделай красиво для X' or 'redesign Y']"
 model_tier: flagship
 tool_profile: design-studio
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Agent, mcp__plugin_vesma_vesma__vesma_project_graph_status, mcp__plugin_vesma_vesma__vesma_search_graph, mcp__plugin_vesma_vesma__vesma_get_file_outline, mcp__plugin_vesma_vesma__vesma_get_code_snippet, mcp__plugin_vesma_vesma__vesma_check_graph_coverage, mcp__plugin_vesma_vesma__vesma_list_graph_projects, mcp__plugin_vesma_vesma__vesma_index_project, mcp__plugin_vesma_vesma__vesma_trace_path, mcp__plugin_vesma_vesma__vesma_watch_start, mcp__plugin_vesma_vesma__vesma_watch_stop, mcp__plugin_vesma_vesma__vesma_watch_status, mcp__plugin_vesma_vesma__vesma_stats]
 user-invocable: true
 tier: 1
 agents:

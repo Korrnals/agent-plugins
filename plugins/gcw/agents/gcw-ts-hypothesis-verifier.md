@@ -2,7 +2,6 @@
 name: ts-hypothesis-verifier
 description: (GCW) Verifies one assigned hypothesis with bounded scope and explicit evidence. Cheap worker.
 tool_profile: worker-executor
-tools: [Read, Grep, Glob, TodoWrite, Bash, WebFetch, WebSearch, Edit, Write, ApplyPatch, mcp__plugin_vesma_vesma__vesma_search_graph, mcp__plugin_vesma_vesma__vesma_trace_path, mcp__plugin_vesma_vesma__vesma_get_code_snippet, mcp__plugin_vesma_vesma__vesma_get_file_outline, mcp__plugin_vesma_vesma__vesma_get_graph_schema, mcp__plugin_vesma_vesma__vesma_check_graph_coverage, mcp__plugin_vesma_vesma__vesma_list_graph_projects, mcp__plugin_vesma_vesma__vesma_project_graph_status]
 model_tier: fast
 
 user-invocable: false

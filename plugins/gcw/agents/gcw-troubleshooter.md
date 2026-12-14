@@ -5,7 +5,6 @@ description: (GCW) Deep hypothesis-driven troubleshooting orchestrator. Generate
 argument-hint: "[issue description | file/test/log scope] [mode=quick | standard | deep] [fix=off | suggest | optional]"
 
 tool_profile: orchestrator
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 agents:
   - ts-hypothesis-generator
   - ts-hypothesis-verifier

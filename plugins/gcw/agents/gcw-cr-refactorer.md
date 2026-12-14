@@ -2,7 +2,6 @@
 name: cr-refactorer
 description: (GCW) Applies refactors selected by orchestrator. Serialised per-file. Not user-invocable.
 tool_profile: worker-implementer
-tools: [Read, Grep, Glob, TodoWrite, Bash, WebFetch, WebSearch, Edit, Write, ApplyPatch, Agent]
 model_tier: fast
 
 user-invocable: false

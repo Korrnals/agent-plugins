@@ -1,6 +1,6 @@
 {
   "name": "gcw",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "description": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
   "description_i18n": {
     "en": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
@@ -11,6 +11,6 @@
   },
   "license": "MIT",
   "skills": "./skills",
-  "commands": "./.zcode-plugin/commands",
+  "commands": "./commands",
   "agents": "./agents"
 }

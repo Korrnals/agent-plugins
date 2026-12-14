@@ -6,7 +6,6 @@ argument-hint: "[new agent | edit | add rule | audit | refactor ]"
 
 model_tier: flagship
 tool_profile: orchestrator
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 user-invocable: true
 tier: 1
 ---

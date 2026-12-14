@@ -5,7 +5,6 @@ description: (GCW) Senior database engineer. Designs schemas, writes and reviews
 argument-hint: "[design schema | review migration | tune query | task id]"
 model_tier: strong-coding
 tool_profile: dba
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch]
 user-invocable: true
 tier: 1
 ---

@@ -5,7 +5,6 @@ description: (GCW) Documentation-focused senior. Produces consistent, high-quali
 argument-hint: "[doc target — README | guide | ADR | ]"
 model_tier: strong-writing
 tool_profile: writer
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 user-invocable: true
 tier: 1
 ---

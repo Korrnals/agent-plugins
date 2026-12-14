@@ -3,7 +3,6 @@ name: "GCW: Tech Writer"
 description: "(GCW) Team-facing technical writer — produces API references, runbooks, ADRs, task descriptions, changelogs. Companion to GCW: Docs Writer (which owns the docs system)."
 model_tier: strong-writing
 tool_profile: writer
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 user-invocable: true
 tier: 1
 ---

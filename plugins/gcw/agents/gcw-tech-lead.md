@@ -4,7 +4,6 @@ description: (GCW) Engineering department lead. Owns engineering outcomes, deleg
 argument-hint: "[goal or 'status' or 'assign ']"
 model_tier: strong-coding
 tool_profile: orchestrator
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 user-invocable: true
 tier: 1
 agents:

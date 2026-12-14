@@ -4,7 +4,6 @@ description: (GCW) Senior analytics lead — owns "what does the data say?" acro
 argument-hint: "[question or 'design ' or 'analyze ' or 'research ']"
 model_tier: strong
 tool_profile: data-analyst
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch]
 user-invocable: true
 tier: 1
 ---

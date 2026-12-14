@@ -4,7 +4,6 @@ description: "(GCW) Queue monitor — status/process/backlog. Reports queue dept
 
 argument-hint: "[status | process | backlog]"
 tool_profile: reviewer
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch]
 model_tier: fast
 user-invocable: false
 tier: 2

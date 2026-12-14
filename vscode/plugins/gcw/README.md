@@ -6,7 +6,7 @@
 
 A full IT-team inside your coding agent: 51 specialist agents and 136 workflow skills in a single agent plugin.
 
-`v0.51.0` · MIT · [Korrnals](https://github.com/Korrnals)
+`v0.52.0` · MIT · [Korrnals](https://github.com/Korrnals)
 
 Agents: 51 · Skills: 136 · Slash skills: 9
 

@@ -2,7 +2,6 @@
 name: research-analyzer
 description: (GCW) Structured comparison and tradeoff analysis for the researcher orchestrator. Not user-invocable.
 tool_profile: worker-research
-tools: [Grep, Glob, WebFetch, WebSearch, Read, TodoWrite]
 model_tier: fast
 
 user-invocable: false

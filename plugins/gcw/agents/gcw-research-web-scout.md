@@ -2,7 +2,6 @@
 name: research-web-scout
 description: (GCW) Breadth-first web research worker. Gathers candidate sources for a subquestion and returns ranked snippets. Not directly user-invocable.
 tool_profile: worker-research
-tools: [Grep, Glob, WebFetch, WebSearch, Read, TodoWrite]
 model_tier: fast
 
 user-invocable: false

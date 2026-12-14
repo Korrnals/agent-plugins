@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "gcw",
-  "version": "0.51.0",
-  "description": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
+  "version": "0.52.0",
+  "description": "GCW — General Coding Workflow: a full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
   "author": {
     "name": "Korrnals"
   },

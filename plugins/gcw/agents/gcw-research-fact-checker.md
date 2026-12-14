@@ -2,7 +2,6 @@
 name: research-fact-checker
 description: (GCW) Cross-references a specific claim against multiple sources and returns a verdict. Not user-invocable.
 tool_profile: worker-research
-tools: [Grep, Glob, WebFetch, WebSearch, Read, TodoWrite]
 model_tier: fast
 
 user-invocable: false

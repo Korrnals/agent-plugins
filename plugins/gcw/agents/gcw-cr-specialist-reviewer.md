@@ -2,7 +2,6 @@
 name: cr-specialist-reviewer
 description: (GCW) Multi-aspect code review worker (security/architecture/quality/performance/test). Returns findings in canonical schema. Not user-invocable.
 tool_profile: worker-readonly
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, mcp__plugin_vesma_vesma__vesma_search_graph, mcp__plugin_vesma_vesma__vesma_trace_path, mcp__plugin_vesma_vesma__vesma_get_code_snippet, mcp__plugin_vesma_vesma__vesma_get_file_outline, mcp__plugin_vesma_vesma__vesma_get_graph_schema, mcp__plugin_vesma_vesma__vesma_check_graph_coverage, mcp__plugin_vesma_vesma__vesma_list_graph_projects, mcp__plugin_vesma_vesma__vesma_project_graph_status]
 model_tier: fast
 user-invocable: false
 tier: 2
