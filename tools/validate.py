@@ -428,7 +428,11 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     Only three things must agree: the plugin name set equals the set of
     directories under pluginRoot, each entry version equals the root
     marketplace version, and pluginRoot resolves to a directory."""
-    gh = load_json(ROOT / ".github" / "plugin" / "marketplace.json")
+    gh_path = ROOT / ".github" / "plugin" / "marketplace.json"
+    if not gh_path.is_file():
+        err(".github/plugin/marketplace.json: missing — the VS Code marketplace copy is load-bearing (VS Code discovers plugins through it)")
+        return
+    gh = load_json(gh_path)
     if gh is None:
         return
     meta = gh.get("metadata") or {}
@@ -441,12 +445,18 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
         return
     root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])}
+    # conservative provenance gate: the copy's own metadata.version, when the
+    # field is present, must not drift from the root marketplace's gcw entry
+    if "version" in meta and meta.get("version") != root_versions.get("gcw"):
+        err(f".github/plugin/marketplace.json: metadata.version {meta.get('version')} != root marketplace.json gcw version {root_versions.get('gcw')}")
     gh_names: set = set()
     for entry in gh.get("plugins", []):
         name = entry.get("name")
         if not name:
             err(".github/plugin/marketplace.json: plugin entry without 'name'")
             continue
+        if name in gh_names:
+            err(f".github/plugin/marketplace.json: duplicate entry '{name}'")
         gh_names.add(name)
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
