@@ -22,8 +22,8 @@ Canon map — target file in this directory ← source file in the wave director
 | agent-plugins-mono.svg | agent-plugins-r2-mono.svg |
 | a2a-orchestrator.svg | a2a-r1 (authored in-hub 2026-12-11, pending owner verdict) |
 | a2a-orchestrator-mono.svg | a2a-r1-mono (same round) |
-| sculta.svg | sculta-r1 (authored in-hub 2026-12-15, pending owner verdict; upstream ships no logo asset) |
-| sculta-mono.svg | sculta-r1-mono (same round) |
+| sculta.svg | sculta-r1 (authored in-hub 2026-12-15, accepted by owner 15.12.2026; upstream ships no logo asset) |
+| sculta-mono.svg | sculta-r1-mono (same round, accepted by owner 15.12.2026) |
 
 Notes:
 

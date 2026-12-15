@@ -11,7 +11,7 @@
 Версии — фактические, из манифестов; проверены по всем четырём носителям:
 zcode-инстанс (`.zcode-plugin/plugin.json`), vscode-инстанс (`plugin.json`),
 обёртка (`vscode/plugins/<name>/plugin.json`), оба манифеста маркетплейсов
-(корневой `marketplace.json` и `.github/plugin/marketplace.json`). Все шесть
+(корневой `marketplace.json` и `.github/plugin/marketplace.json`). Все семь
 плагинов — в паритете.
 
 | Плагин | Версия | Примечание |
@@ -22,6 +22,7 @@ zcode-инстанс (`.zcode-plugin/plugin.json`), vscode-инстанс (`plug
 | jira-tempo-mcp | 0.9.0 | |
 | google-workspace | 0.1.5 | OAuth-креды: zcode — Configuration плагина (sensitive), VS Code — env-file `~/.secrets/google-workspace-oauth.env`; callback-порты 3334–3342; токен-кэш `~/.mcp-auth` общий для обоих каналов |
 | a2a-orchestrator | 1.2.0 | |
+| sculta | 0.4.7 | тонкая обёртка над upstream npm `sculta-3d` (upstream логотипа не имеет) |
 
 ## Раскладка (спека v2)
 
@@ -91,7 +92,7 @@ https://github.com/Korrnals/agent-plugins
 
 Версия плагина = версия продукта (директива владельца, 08.12.2026): при релизе
 продукта все носители обёртки поднимают версию синхронно. Текущее состояние —
-таблица выше: все шесть плагинов в паритете по инстансам, обёрткам и обоим
+таблица выше: все семь плагинов в паритете по инстансам, обёрткам и обоим
 манифестам маркетплейсов.
 
 ## Правило иконок
