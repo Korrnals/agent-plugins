@@ -63,7 +63,7 @@ Run the `/google-workspace-auth` command in any session — it re-opens the brow
 
 ## Enabling more services (Drive, Calendar, …)
 
-Only **Gmail** is enabled out of the box. Every other service uses the same OAuth client — just add its redirect URI to the same client (one row is enough for all):
+All nine servers are declared in the plugin's `mcp.json` and start on first use — there are no per-service enabled toggles. Every service uses the same OAuth client, so the only per-service step is registering its redirect URI row in the same Google Cloud Console OAuth client (Gmail's `:3334` row from Step 3 is required up front):
 
 | Service | Redirect URI |
 |---|---|
@@ -76,29 +76,7 @@ Only **Gmail** is enabled out of the box. Every other service uses the same OAut
 | chat | `http://localhost:3341/oauth/callback` |
 | people | `http://localhost:3342/oauth/callback` |
 
-Then redefine the server in `~/.zcode/cli/config.json` (a user-scope entry overrides the plugin's declaration):
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "drive": {
-        "type": "stdio",
-        "command": "bash",
-        "args": ["~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/<version>/mcp/run.sh", "drive"],
-        "env": {
-          "GW_CLIENT_ID": "…same client id…",
-          "GW_CLIENT_SECRET": "…same secret…",
-          "GW_DISABLED_TOOLS": "trash_*,mark_*_spam,create_filter"
-        },
-        "timeoutMs": 120000
-      }
-    }
-  }
-}
-```
-
-Check the version folder in the cache path — use the newest one. Restart the session after editing.
+The credentials pasted in Step 4 (plugin Configuration) are shared by all nine services — no per-service config entries are needed. Restart the session after editing the OAuth client; the service's own Google sign-in opens on first use. The same table with per-service GA status is in the `google-workspace-setup` skill.
 
 ## Security by default
 

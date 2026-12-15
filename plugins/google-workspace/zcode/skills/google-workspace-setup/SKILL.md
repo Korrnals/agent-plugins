@@ -36,29 +36,7 @@ This plugin connects Google's official remote MCP servers (GA: Gmail, Drive, Cal
 
 ## Enabling additional services
 
-Only `gmail` is enabled by default; the other eight servers are declared with `"enabled": false`. To enable one, redefine the server in your user config `~/.zcode/cli/config.json` — an explicit user-scope entry overrides the plugin's declaration:
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "drive": {
-        "type": "stdio",
-        "command": "bash",
-        "args": ["/PATH/TO/PLUGIN/mcp/run.sh", "drive"],
-        "env": {
-          "GW_CLIENT_ID": "…same client id…",
-          "GW_CLIENT_SECRET": "…same secret…",
-          "GW_DISABLED_TOOLS": "trash_*,mark_*_spam,create_filter"
-        },
-        "timeoutMs": 120000
-      }
-    }
-  }
-}
-```
-
-Plugin path: `~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/<version>/`. Restart the session after editing.
+All nine servers are declared in the plugin's `mcp.json` and start on first use — there are no per-service enabled toggles. Every service uses the same OAuth client, so the only per-service step is registering its redirect URI row in the same OAuth client (see the table in step 5; Gmail's `:3334` row is required up front). Restart the session after editing the client; the service's own Google sign-in opens on first use.
 
 ## Disabling / enabling tools
 
