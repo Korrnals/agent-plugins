@@ -1,0 +1,32 @@
+{
+  "name": "@korrnals/vesma",
+  "version": "6.22.0",
+  "description": "Vesma agent memory: MCP connector for a self-hosted Vesma server (long-term memory, project graph, awareness) plus the full vesma-* skill set for memory operations discipline.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "mcp",
+    "memory",
+    "vesma"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/vesma/pi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Korrnals/agent-plugins.git",
+    "directory": "plugins/vesma/pi"
+  },
+  "files": [
+    "skills",
+    "mcp",
+    "mcp.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": ["./skills"]
+  }
+}
