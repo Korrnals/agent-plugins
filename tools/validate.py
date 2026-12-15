@@ -163,8 +163,12 @@ def check_root_manifest(path: Path) -> None:
     extra = set(d) - ROOT_ALLOWED
     if extra:
         err(f"{path.relative_to(ROOT)}: fields outside the 1.0 schema (additionalProperties=false): {sorted(extra)}")
-    if d.get("name") and not KEBAB_RE.fullmatch(d["name"]):
-        err(f"{path.relative_to(ROOT)}: name not kebab-case: {d['name']}")
+    name = d.get("name")
+    if name and not entry_name_valid(name):
+        # entry_name_valid's isinstance gate keeps truthy non-string names
+        # (42, {...}) on the clean-error path — fullmatch on them is a
+        # validator crash, not a diagnosis
+        err(f"{path.relative_to(ROOT)}: entry name must be kebab-case (got {name!r})")
 
 
 def check_skill_names(pack: Path) -> None:
