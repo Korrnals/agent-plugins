@@ -41,7 +41,7 @@
    | `LOG_LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` (default `INFO`) | no |
    | `JTM_BIN` | Explicit path to the `jira-tempo-mcp` binary (override) | no |
 
-   The launcher fail-fasts before server start when any of `JIRA_BASE_URL` / `JIRA_USER` / `JIRA_PAT` is missing and names the missing variables in its message. The `jira-tempo-setup` skill (installed with this plugin) walks through every step inside the chat.
+   The launcher fail-fasts before server start when any of `JIRA_BASE_URL` / `JIRA_USER` / `JIRA_PAT` is missing and names the checked variables in its message. The `jira-tempo-setup` skill (installed with this plugin) walks through every step inside the chat.
 
 4. Verify: ask the agent for `health_check` or a weekly report.
 

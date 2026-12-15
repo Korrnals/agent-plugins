@@ -44,4 +44,4 @@
 
 ## Updating
 
-`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart the session. Plugin releases (this wrapper) are versioned independently of the server product (currently 0.9.0).
+`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart the session. Plugin releases (this wrapper) are versioned in lockstep with the server product (currently 0.9.0).
