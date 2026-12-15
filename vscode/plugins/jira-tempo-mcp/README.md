@@ -61,4 +61,4 @@ VS Code's [agent plugin reference](https://code.visualstudio.com/docs/agents/ref
 
 ## Updating
 
-`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the server product (currently 0.8.1 - parity version).
+`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the server product (currently 0.9.0).

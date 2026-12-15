@@ -570,7 +570,11 @@ def check_github_marketplace(root_marketplace: dict) -> None:
                      if entry_name_valid(e.get("name"))}
     root_no_version = {e.get("name") for e in root_marketplace.get("plugins", [])
                        if entry_name_valid(e.get("name")) and not e.get("version")}
-    root_has_malformed_names = any(not entry_name_valid(e.get("name"))
+    # malformed = a PRESENT name that is not kebab-case; an absent name is
+    # its own single report upstream ('plugin entry without name') and must
+    # not widen the not-present cascade-note window below
+    root_has_malformed_names = any(e.get("name")
+                                   and not entry_name_valid(e.get("name"))
                                    for e in root_marketplace.get("plugins", []))
     # conservative provenance gate: the copy's own metadata.version, when the
     # field is present, must not drift from the root marketplace's gcw entry
@@ -603,13 +607,18 @@ def check_github_marketplace(root_marketplace: dict) -> None:
             else:
                 err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
             continue
+        if not entry.get("version"):
+            # the copy's own absent-version defect: reported BEFORE the
+            # root_no_version skip below so an absent version on BOTH sides
+            # yields two single reports (one per side, as the docstring
+            # promises) — the skip suppresses only the comparison, never
+            # the copy-side report itself
+            err(f".github/plugin/marketplace.json: {name}: entry has no 'version'")
+            continue
         if name in root_no_version:
             # the root gate already reports the missing version for this
             # entry — a comparison here would only cascade that single root
             # cause into a misleading 'version X != None' pair
-            continue
-        if not entry.get("version"):
-            err(f".github/plugin/marketplace.json: {name}: entry has no 'version'")
             continue
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
