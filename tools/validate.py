@@ -89,7 +89,10 @@ def warn(msg: str) -> None:
 
 def cap(items, n: int) -> str:
     """Report-list formatter: the first n items, then '… +N more' so a
-    truncated list never hides how much was cut."""
+    truncated list never hides how much was cut. An empty list renders as
+    '[]' so composed messages never show a bare empty slot."""
+    if not items:
+        return "[]"
     shown = ", ".join(str(x) for x in items[:n])
     extra = len(items) - n
     return f"{shown} … +{extra} more" if extra > 0 else shown
