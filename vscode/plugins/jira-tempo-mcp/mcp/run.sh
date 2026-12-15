@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # jira-tempo-mcp plugin: лаунчер stdio MCP-сервера jira-tempo-mcp
 # (self-hosted Jira + Tempo Timesheets). VS Code запускает его как
-# stdio MCP-сервер (mcp.json: command = ${PLUGIN_ROOT}/mcp/run.sh,
-# без аргументов).
+# stdio MCP-сервер (mcp.json: command = ./mcp/run.sh, без аргументов).
 #
 # Плагин НЕ вендорит сервер: лаунчер ресолвит установленную версию:
 #   1. JTM_BIN (env-переопределение) — явный путь;
@@ -13,7 +12,7 @@
 set -euo pipefail
 
 # Переменная окружения называется PLUGIN_DIR, чтобы не затирать PLUGIN_ROOT,
-# который VS Code сам передаёт серверному процессу.
+# который VS Code может передавать серверному процессу.
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # --- ресолв бинаря: JTM_BIN → pipx → curl-инсталлер → PATH
@@ -26,6 +25,10 @@ for cand in "${JTM_BIN:-}" \
     break
   fi
 done
+if [ -z "$BIN" ]; then
+  BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
+fi
+
 if [ -z "$BIN" ]; then
   {
     echo "jira-tempo-mcp: не найден бинарь jira-tempo-mcp — плагин не вендорит сервер."
