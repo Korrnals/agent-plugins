@@ -29,19 +29,28 @@
    - Jira: **Profile → Personal Access Tokens → Create token**;
    - Tempo (optional): **Tempo → Settings → API integration**.
 
-3. **Plugin Management → jira-tempo-mcp → Configuration**, fill:
-   `jiraBaseUrl`, `jiraUser`, `jiraPat` (required), `tempoToken`, `jiraTimezone`, `logLevel` (optional). **Save** → **restart the session**.
+3. **Set the environment variables** (VS Code Agent Plugins have no per-plugin config store - the server reads credentials from its process environment). Export them so the VS Code process sees them (e.g. in the shell profile that launches VS Code), then restart VS Code:
 
-   The `jira-tempo-setup` skill (installed with this plugin) walks through every step inside ZCode.
+   | Variable | Value | Required |
+   |---|---|---|
+   | `JIRA_BASE_URL` | Base URL of your Jira, e.g. `https://jira.example.com` | yes |
+   | `JIRA_USER` | Your Jira username (owner of the PAT) | yes |
+   | `JIRA_PAT` | The Jira Personal Access Token | yes |
+   | `TEMPO_API_TOKEN` | Tempo API token (empty = tempo-specific tools off) | no |
+   | `JIRA_TIMEZONE` | IANA timezone for worklog dates, e.g. `Europe/Berlin` | no |
+   | `LOG_LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` (default `INFO`) | no |
+   | `JTM_BIN` | Explicit path to the `jira-tempo-mcp` binary (override) | no |
+
+   The launcher fail-fasts before server start when any of `JIRA_BASE_URL` / `JIRA_USER` / `JIRA_PAT` is missing and names the missing variables in its message. The `jira-tempo-setup` skill (installed with this plugin) walks through every step inside the chat.
 
 4. Verify: ask the agent for `health_check` or a weekly report.
 
 ## Security
 
-- Tokens are stored as **sensitive** plugin settings; they are passed to the server process via environment, never logged into the MCP channel.
+- Tokens are **never stored in this repository** - they travel as environment variables of the VS Code process and are passed to the server process via its environment, never logged into the MCP channel. If a token was ever echoed into chat or logs, rotate it in Jira.
 - The server talks to your Jira/Tempo over HTTPS from your machine - no third-party relay.
 - The specialist agent's writes are scoped: worklog creation and issue creation only - no updates or deletes.
 
 ## Updating
 
-`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart the session. Plugin releases (this wrapper) are versioned independently of the server product (currently 0.8.x).
+`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the server product (currently 0.9.0).
