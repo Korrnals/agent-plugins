@@ -146,6 +146,14 @@ ROOT_ALLOWED = {"$schema", "name", "version", "description", "author", "homepage
 KEBAB_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
+def entry_name_valid(name) -> bool:
+    """A marketplace entry name participates in parity checks only as a
+    kebab-case string. A malformed name is reported by the entry gate alone
+    and excluded from every downstream name/version comparison, so its
+    fallout never piles a misleading second error onto the same root cause."""
+    return isinstance(name, str) and KEBAB_RE.fullmatch(name) is not None
+
+
 def check_root_manifest(path: Path) -> None:
     d = load_json(path)
     if not d:
@@ -530,7 +538,8 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     names) — it is intentionally NOT normalized against the root schema.
     Only three things must agree: the plugin name set equals the set of
     directories under pluginRoot, each entry version equals the root
-    marketplace version, and pluginRoot resolves to a directory."""
+    marketplace version, and pluginRoot resolves to a directory. A malformed
+    entry name stands outside all parity: the kebab gate reports it alone."""
     gh_path = ROOT / ".github" / "plugin" / "marketplace.json"
     if not gh_path.is_file():
         err(".github/plugin/marketplace.json: missing — the VS Code marketplace copy is load-bearing (VS Code discovers plugins through it)")
@@ -551,10 +560,13 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     if not plugin_root.is_dir():
         err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
         return
-    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])}
+    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])
+                     if entry_name_valid(e.get("name"))}
+    root_has_malformed_names = any(not entry_name_valid(e.get("name"))
+                                   for e in root_marketplace.get("plugins", []))
     # conservative provenance gate: the copy's own metadata.version, when the
     # field is present, must not drift from the root marketplace's gcw entry
-    if "version" in meta and meta.get("version") != root_versions.get("gcw"):
+    if "version" in meta and "gcw" in root_versions and meta.get("version") != root_versions.get("gcw"):
         err(f".github/plugin/marketplace.json: metadata.version {meta.get('version')} != root marketplace.json gcw version {root_versions.get('gcw')}")
     gh_names: set = set()
     for entry in gh.get("plugins", []):
@@ -562,9 +574,23 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         if not name:
             err(".github/plugin/marketplace.json: plugin entry without 'name'")
             continue
+        if not entry_name_valid(name):
+            # the malformed name is reported as the kebab defect it is and
+            # joins no parity set — no 'version != None' cascade follows it
+            err(f".github/plugin/marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
+            continue
         if name in gh_names:
             err(f".github/plugin/marketplace.json: duplicate entry '{name}'")
         gh_names.add(name)
+        if name not in root_versions:
+            # absent from the root's valid entries: either fallout of a
+            # malformed rename (the kebab error already names that root
+            # cause) or genuinely unknown to the root marketplace — the
+            # latter stays a reported defect, stated as what it is
+            if root_has_malformed_names:
+                continue
+            err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
+            continue
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
     wrap_names = {p.name for p in plugin_root.iterdir() if p.is_dir()}
@@ -690,7 +716,7 @@ def main() -> int:
         if not name:
             err("marketplace.json: plugin entry without 'name'")
             continue
-        if not isinstance(name, str) or not KEBAB_RE.fullmatch(name):
+        if not entry_name_valid(name):
             # the expected source path is composed from this name — a forged
             # name ('../x') would turn the source check into a filesystem
             # existence oracle outside plugins/
