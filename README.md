@@ -8,11 +8,12 @@
 
 ## Каталог: плагин × версия
 
-Версии — фактические, из манифестов; проверены по всем четырём носителям:
+Версии — фактические, из манифестов; проверены по всем шести носителям:
 zcode-инстанс (`.zcode-plugin/plugin.json`), vscode-инстанс (`plugin.json`),
 обёртка (`vscode/plugins/<name>/plugin.json`), оба манифеста маркетплейсов
-(корневой `marketplace.json` и `.github/plugin/marketplace.json`). Все семь
-плагинов — в паритете.
+(корневой `marketplace.json` и `.github/plugin/marketplace.json`) и — где
+канал присутствует — pi-инстанс (`pi/package.json`) и hermes-инстанс
+(`hermes/plugin.json`). Все семь плагинов — в паритете.
 
 | Плагин | Версия | Примечание |
 |---|---|---|
@@ -33,7 +34,9 @@ agent-plugins/
 ├── plugins/                         # per-channel инстансы (спека v2 §3)
 │   └── <name>/
 │       ├── zcode/                   # zcode-инстанс: .zcode-plugin/plugin.json, agents/, commands/, skills/, mcp/
-│       └── vscode/                  # vscode-инстанс: plugin.json, com.github.copilot/, skills/, mcp/
+│       ├── vscode/                  # vscode-инстанс: plugin.json, com.github.copilot/, skills/, mcp/
+│       ├── pi/                      # pi-канал (npm-форма): package.json с ключом `pi`, skills/, mcp.json-reference
+│       └── hermes/                  # hermes-канал (portable Agent Plugins 1.0): plugin.json, skills/, mcp.json
 ├── vscode/
 │   └── plugins/                     # деплой-обёртки VS Code-линии
 │       └── <name>/                  #   plugin.json, agents/, skills/, com.github.copilot/, ...
@@ -47,9 +50,13 @@ agent-plugins/
     └── validate.py                  # гейт раскладки, манифестов, паритета и нейтральности
 ```
 
-- **`plugins/<name>/{zcode,vscode}`** — per-channel инстансы (спека v2):
-  каждый канал держит только свои артефакты (whitelist проверяет гейт),
-  юзер-доки — `plugins/<name>/zcode/README.md` и `plugins/<name>/vscode/README.md`.
+- **`plugins/<name>/{zcode,vscode,pi,hermes}`** — per-channel инстансы
+  (реестр каналов закрытый: {zcode, vscode, pi, hermes}; директива владельца
+  15.12 — у каждого канала свой изолированный каталог, без общих корней,
+  симлинков и переиспользования раскладки; побайтно идентичное содержимое
+  копий допустимо, общие пути — никогда). Каждый канал держит только свои
+  артефакты (whitelist проверяет гейт), юзер-доки — `README.md` внутри
+  каждого инстанса.
 - **`vscode/plugins/<name>/`** — деплой-обёртки VS Code-линии; версии и
   роли зеркалят vscode-инстансы, путь закреплён за `pluginRoot` биндинга.
 - **`.github/plugin/marketplace.json`** — маркет-биндинг VS Code: биндинг
@@ -88,6 +95,49 @@ https://github.com/Korrnals/agent-plugins
 
 Затем Install у нужного плагина и новый чат.
 
+## Установка на Pi и Hermes
+
+Каналы присутствуют у двух плагинов (skills+MCP, без агентов): **sculta** и
+**vesma**; детали — в `README.md` внутри каждого инстанса.
+
+### Pi (npm-форма — основной путь)
+
+После публикации org `@korrnals` на npm (publish — отдельный акт, вне хаба):
+
+```
+pi install npm:@korrnals/<plugin>@<версия>     # versioned specs = pinned
+```
+
+MVP-путь из клона хаба (пока org не готова): `pi install ./plugins/<name>/pi`.
+Pi-пакет не умеет объявлять MCP-серверы — `mcp.json` в инстансе это
+**reference-артефакт** в pi-нативной форме: блок `mcpServers` мержится в
+`~/.pi/agent/mcp.json` вручную (для vesma — с пересчётом пути к
+`mcp/vesma-connector.sh` на установленный каталог пакета, см. `pi list`).
+Обновление — `pi update --extensions`; пакеты только со скиллами (без
+extensions) **не показываются** в UI «Extension Updates» — версию поднимаем в
+манифесте, обновление запускаем командой явно.
+
+### Hermes (прямая git-дистрибуция — основной путь)
+
+Subdirectory-инсталл поддержан самим Hermes («A subdirectory install
+(`owner/repo/path/to/plugin`) downloads only that folder's files»):
+
+```
+hermes plugins install Korrnals/agent-plugins/plugins/<name>/hermes
+hermes plugins enable <name>
+```
+
+Local-dir-формы у `install` нет; локально — копия каталога в
+`~/.hermes/plugins/<name>/` + `hermes plugins enable <name>` (self-cloned
+трекается через `hermes plugins adopt`; headless-проверка дерева —
+`hermes plugins validate <path>` / `hermes plugins doctor <path> --ci`).
+Корневой `mcp.json` портативного пакета грузится сам при enable (stdio;
+имена серверов сохраняются → `mcp__<server>__<tool>`). Инстанс честно несёт
+только то, что канал умеет: **без `agents/` и `commands/`** — у portable-адаптера
+Hermes их эквивалентов нет, гейт валидатора считает их ошибкой. Секреты в
+портативном `mcp.json` запрещены доками Hermes: только `${NAME}`-passthrough
+(unset — запись отсутствует), гейт валидатора — fail-closed.
+
 ## Правило паритета версий
 
 Версия плагина = версия продукта (директива владельца, 08.12.2026): при релизе
@@ -107,9 +157,13 @@ https://github.com/Korrnals/agent-plugins
 python3 tools/validate.py
 ```
 
-Проверяет: раскладку инстансов (whitelist артефаков, spec v2 §3), манифесты и
-пути в них, паритет версий по всем носителям, паритет ролей между каналами,
-grammar purity и нейтральность манифестов. Гейт обязан оставаться зелёным.
+Проверяет: раскладку инстансов (whitelist артефаков, spec v2 §3), реестр
+каналов {zcode, vscode, pi, hermes}, pi-манифесты (npm-форма @korrnals,
+keyword pi-package, files-покрытие) и pi-грамматику агентов, hermes-честность
+(agents//commands/ = ошибка) и секреты в mcp.json, изоляцию каналов (без
+симлинков и межканальных ссылок в манифестах), манифесты и пути в них,
+паритет версий по всем носителям, паритет ролей между каналами, grammar
+purity и нейтральность манифестов. Гейт обязан оставаться зелёным.
 
 ## История (снимок до cutover, 08.12.2026)
 
