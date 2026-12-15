@@ -29,7 +29,7 @@ EOF
 chmod 600 ~/.secrets/google-workspace-oauth.env
 ```
 
-Values: create an OAuth client in Google Cloud Console (type **Web application**, toggle **"Use this client for an AI-powered agent"** ON, redirect URIs per the table in the `google-workspace-setup` skill). The wrapper's `run.sh` sources this file automatically when `GW_CLIENT_ID`/`GW_CLIENT_SECRET` are not already in the environment (override the location with `GW_OAUTH_ENVFILE`).
+Values: create an OAuth client in Google Cloud Console (type **Web application**, toggle **"Use this client for an AI-powered agent"** ON, redirect URIs per the table in the `google-workspace-setup` skill). The wrapper's `run.sh` sources this file automatically when `GW_CLIENT_ID`/`GW_CLIENT_SECRET` are not already in the environment (override the location with `GW_SECRETS_FILE`; the `auth.sh` re-auth script uses `GW_OAUTH_ENVFILE`).
 
 Restart VS Code after filling the file - the Google sign-in opens in your browser automatically when a service starts. Manual re-auth anytime: `bash <plugin>/mcp/auth.sh`.
 
