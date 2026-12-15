@@ -55,6 +55,8 @@ agent-plugins/
   читает его как источник установки (`metadata.pluginRoot` → `./vscode/plugins`).
 - **`marketplace.json`** (корень) — контракт zcode: манифест маркетплейса
   в корне репо, `source` каждого плагина → его zcode-инстанс.
+- Каталог `canon/` из спеки v2 **отложен**; документация живёт per-instance —
+  в инстансах и обёртках.
 
 Манифесты не конфликтуют: корневой `marketplace.json` (zcode) и
 `.github/plugin/marketplace.json` (VS Code) занимают разные пути; инстансы
