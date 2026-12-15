@@ -44,4 +44,4 @@ VS Code's [agent plugin reference](https://code.visualstudio.com/docs/agents/ref
 
 ## Updating
 
-Re-run the one-liner installer (it is a safe in-place update), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the Bathys product (currently 0.14.1 - parity version).
+Re-run the one-liner installer (it is a safe in-place update), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the Bathys product; check the installed versions with `bathys-doctor`.
