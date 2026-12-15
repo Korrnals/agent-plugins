@@ -48,7 +48,7 @@ All nine servers are declared in the plugin's `mcp.json`. Only `gmail` is requir
 
 ## Disabling / enabling tools
 
-The `GW_DISABLED_TOOLS` env-file entry takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Changes apply on the next window restart.
+The `GW_DISABLED_TOOLS` env-file entry takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Leaving `GW_DISABLED_TOOLS` unset keeps the default mask (`trash_*,mark_*_spam,create_filter`); setting it to an explicitly empty value disables the mask entirely. A custom value replaces the default mask entirely; to also block sending, list the extra masks together with the preset: `trash_*,mark_*_spam,create_filter,send_message,reply,forward`. Changes apply on the next window restart.
 
 - **Deleting mail:** `trash_*` (restore via `untrash_*` stays available)
 - **Spam:** `mark_*_spam`
