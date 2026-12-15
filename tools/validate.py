@@ -589,11 +589,14 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         if name not in root_versions:
             # absent from the root's valid entries: either fallout of a
             # malformed rename (the kebab error already names that root
-            # cause) or genuinely unknown to the root marketplace — the
-            # latter stays a reported defect, stated as what it is
+            # cause) or genuinely unknown to the root marketplace — either
+            # way it is reported; inside the malformed-names window the
+            # message carries the cascade note so silence cannot hide a
+            # renamed plugin behind a known root cause
             if root_has_malformed_names:
-                continue
-            err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
+                err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json (root has malformed names — entry may be a renamed plugin; verify manually)")
+            else:
+                err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
             continue
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
