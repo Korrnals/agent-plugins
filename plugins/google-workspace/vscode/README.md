@@ -53,7 +53,7 @@ All nine servers are declared in the plugin's `mcp.json`. Only Gmail's redirect 
 
 ## Security by default
 
-Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Leaving `GW_DISABLED_TOOLS` unset keeps this default mask; setting it to an explicitly empty value disables the mask entirely. Configure your own set via `GW_DISABLED_TOOLS` in the creds env-file (comma-separated wildcards), e.g. to also block sending: `send_message,reply,forward`.
+Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Leaving `GW_DISABLED_TOOLS` unset keeps this default mask; setting it to an explicitly empty value disables the mask entirely. A custom `GW_DISABLED_TOOLS` value in the creds env-file (comma-separated wildcards) replaces the default mask entirely; to also block sending, list the extra masks together with the preset: `trash_*,mark_*_spam,create_filter,send_message,reply,forward`.
 
 Tokens are stored locally only: refresh tokens in `~/.mcp-auth/` (permission 700), client credentials per-service in `~/.config/google-workspace/<service>-client.json` (0600, atomic write — the secret never appears in the process list). The token cache is **shared with the zcode harness's google-workspace plugin**: one browser sign-in covers both harnesses, and re-auth in one refreshes the tokens the other uses. Revoke access anytime at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
