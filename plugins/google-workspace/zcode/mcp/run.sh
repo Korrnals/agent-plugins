@@ -41,7 +41,7 @@ if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
 fi
 
 [ -n "${GW_CLIENT_ID:-}" ] && [ -n "${GW_CLIENT_SECRET:-}" ] || {
-  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни в ZCode: Настройки → Плагины → Google Workspace MCP → advanced settings (или secrets env-file ~/.secrets/google-workspace-oauth.env, override: GW_SECRETS_FILE)" >&2
+  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни в ZCode: Настройки → Плагины → Google Workspace MCP → Configuration (или secrets env-file ~/.secrets/google-workspace-oauth.env, override: GW_SECRETS_FILE)" >&2
   exit 1
 }
 case "${GW_CLIENT_ID}${GW_CLIENT_SECRET}" in
