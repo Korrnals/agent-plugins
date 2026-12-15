@@ -45,7 +45,7 @@ Discover available templates at runtime: call `list_report_templates`. Custom te
 
 ## Tool inventory
 
-The reports agent's MCP surface is **21 tools** — the server itself exposes more (`delete_worklog` is deliberately out of scope: excluded from the zcode agent's grant and prohibited by policy on every surface, see §Hard rules). The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
+The reports agent's MCP surface is **21 tools** — the server itself exposes more (`delete_worklog` is deliberately out of scope: excluded from the agent's tool grant where the host provides one, and prohibited by policy on every surface, see §Hard rules). The report matrix above uses the generator tools; the rest support the scenarios below and the manual fallback.
 
 | Group | Tools | Used by |
 |---|---|---|
