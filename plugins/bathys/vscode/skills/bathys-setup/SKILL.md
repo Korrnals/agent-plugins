@@ -7,14 +7,14 @@ description: Install Bathys (the local deep-research MCP server behind the bathy
 
 The **bathys plugin does not vendor the server**. Its launcher
 (`mcp/run.sh`) only resolves an already-installed `bathys` binary: the
-`BATHYS_BIN` environment variable → the official venv
+env override `BATHYS_BIN` → the official venv
 (`~/.local/share/bathys/venv/bin/bathys`) → `PATH`. This skill installs
 the missing piece with the official installer and verifies the result.
 
 ## When to apply
 
-- The bathys MCP server fails to start; the VS Code MCP log shows the
-  launcher's «bathys binary not found» message.
+- The bathys MCP server fails to start; the VS Code log (MCP output
+  channel) shows the launcher's «bathys binary not found» message.
 - The user asks to install, update, or diagnose Bathys.
 - After a Bathys version change (`bathys-doctor` reports a mismatch).
 
@@ -43,7 +43,7 @@ the missing piece with the official installer and verifies the result.
    nothing to install by hand), the cache and the headless-browser
    stack. Fix whatever it flags before going further.
 
-3. **Do NOT run `bathys setup` / `bathys install` for VS Code.** The
+3. **Do NOT run `bathys setup` / `bathys install` for the editor.** The
    plugin already registers the MCP server and ships the agent and
    skills:
    - agent: `bathys-researcher` (in the plugin's `agents/`);
@@ -54,25 +54,25 @@ the missing piece with the official installer and verifies the result.
    duplicate `bathys` server entry — the plugin version takes
    priority, so skip that step.
 
-4. **Restart the VS Code window.** The MCP server starts on first use.
-   Check the connection: ask the agent to run a trivial
-   `web_search("bathys deep research")` — a footer with cache and
-   engine info means the pipeline is live.
+4. **Restart VS Code** (the MCP server starts on first use, and VS
+   Code reads plugin MCP configs at startup). Check the connection:
+   ask the agent to run a trivial `web_search("bathys deep research")`
+   — a footer with cache and engine info means the pipeline is live.
 
 ## Output
 
 Report: installer run (or already installed), `bathys-doctor` verdict,
 whether the plugin's MCP connection answered after the restart. If the
-binary still is not found, point at the
-`BATHYS_BIN` environment variable (full path to the executable) as the
-explicit override.
+binary still is not found, set the `BATHYS_BIN` environment variable
+(full path to the executable, visible to the VS Code process — e.g.
+exported in the shell profile that launches VS Code) as the explicit
+override.
 
 ## Anti-patterns
 
 - Pointing `BATHYS_BIN` at the venv's `python` instead of the `bathys`
   console script.
 - Editing the plugin's `mcp/run.sh` to hardcode a path — use the
-  `BATHYS_BIN` environment variable; the launcher is updated with the
-  plugin.
+  `BATHYS_BIN` env var; the launcher is updated with the plugin.
 - Running `bathys uninstall --purge` to "fix" a broken install without
   warning: it deletes the venv, cache and data.

@@ -22,11 +22,9 @@ lives in `JTM_AGENT.md` §Scenario 5.
 
 Tool names: this document (and `JTM_AGENT.md`) reference the MCP tools
 by their server-side names (`generate_weekly_report`, `list_worklogs`,
-…); in zcode they surface as
-`mcp__plugin_jira-tempo-mcp_jira-tempo__<tool>` — e.g.
-`mcp__plugin_jira-tempo-mcp_jira-tempo__generate_weekly_report`,
-`mcp__plugin_jira-tempo-mcp_jira-tempo__create_worklogs`. Same tools,
-prefixed names.
+…); in VS Code Copilot Chat they surface under the `jira-tempo` server
+namespace — e.g. `jira-tempo/generate_weekly_report`,
+`jira-tempo/create_worklogs`. Same tools, prefixed names.
 
 ## When to apply
 

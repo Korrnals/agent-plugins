@@ -32,7 +32,8 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      / ${PLUGIN_ROOT} per flavor; no tokens in instance mcp.json).
  13. Wrapper mirror parity: vscode/plugins/<p>/ must mirror the plugin's
      vscode instance — the agent name set (error on mismatch) and the
-     mcp/** sha256 tree (WARN-only for now, deferred owner decision).
+     mcp/** + skills/** sha256 trees (WARN-only: the deliberate pre-D2
+     mirror registry; structural wrapper sync is a deferred owner decision).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -88,7 +89,10 @@ def warn(msg: str) -> None:
 
 def cap(items, n: int) -> str:
     """Report-list formatter: the first n items, then '… +N more' so a
-    truncated list never hides how much was cut."""
+    truncated list never hides how much was cut. An empty list renders as
+    '[]' so composed messages never show a bare empty slot."""
+    if not items:
+        return "[]"
     shown = ", ".join(str(x) for x in items[:n])
     extra = len(items) - n
     return f"{shown} … +{extra} more" if extra > 0 else shown
@@ -137,7 +141,17 @@ def check_neutral(obj, label: str) -> None:
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 ROOT_ALLOWED = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
-KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# always via .fullmatch(): '$' also matches before a trailing newline, so the
+# anchored 'gcw\n' would slip past a search/match-with-^...$ form
+KEBAB_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def entry_name_valid(name) -> bool:
+    """A marketplace entry name participates in parity checks only as a
+    kebab-case string. A malformed name is reported by the entry gate alone
+    and excluded from every downstream name/version comparison, so its
+    fallout never piles a misleading second error onto the same root cause."""
+    return isinstance(name, str) and KEBAB_RE.fullmatch(name) is not None
 
 
 def check_root_manifest(path: Path) -> None:
@@ -149,7 +163,7 @@ def check_root_manifest(path: Path) -> None:
     extra = set(d) - ROOT_ALLOWED
     if extra:
         err(f"{path.relative_to(ROOT)}: fields outside the 1.0 schema (additionalProperties=false): {sorted(extra)}")
-    if d.get("name") and not KEBAB_RE.match(d["name"]):
+    if d.get("name") and not KEBAB_RE.fullmatch(d["name"]):
         err(f"{path.relative_to(ROOT)}: name not kebab-case: {d['name']}")
 
 
@@ -175,7 +189,7 @@ def check_skill_names(pack: Path) -> None:
         name = fm.get("name")
         if name != d.name:
             err(f"{sf.relative_to(ROOT)}: SKILL.md name '{name}' != directory '{d.name}' (VS Code silently skips the skill)")
-        elif not KEBAB_RE.match(str(name)):
+        elif not KEBAB_RE.fullmatch(str(name)):
             err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
 
 
@@ -185,6 +199,11 @@ def check_skill_names(pack: Path) -> None:
 # their own instance root. Instance mcp.json files allow no tokens at all.
 TOKEN_ZCODE_INSTANCE = "${ZCODE_PLUGIN_ROOT}"
 TOKEN_PLUGIN_ROOT = "${PLUGIN_ROOT}"
+# env is a config-interpolation channel only (spec v2): a value passes when
+# the WHOLE value is one ${user_config.*} placeholder — anything else
+# (launch-root tokens, embedded or partial interpolations, literals with
+# path semantics) is rejected by the allowlist in check_launch_paths.
+ENV_USER_CONFIG_RE = re.compile(r"\$\{user_config\.[A-Za-z0-9_]+\}")
 
 
 def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, token: str | None) -> None:
@@ -280,8 +299,12 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
                 err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
             elif val.startswith("/"):
                 err(f"{rel}: server '{sname}': env['{key}'] must not start with '/' — absolute values reach the child process env (LD_PRELOAD/PATH channel)")
-            elif "${ZCODE_PLUGIN_ROOT}" in val or "${PLUGIN_ROOT}" in val:
-                err(f"{rel}: server '{sname}': env['{key}'] must not carry a launch-root token — only ${{user_config.*}} placeholders belong in env")
+            elif val.startswith("~/"):
+                err(f"{rel}: server '{sname}': env['{key}'] must not start with '~/' — home-relative values reach the child process env")
+            elif ".." in val:
+                err(f"{rel}: server '{sname}': env['{key}'] must not contain '..' — traversal in env values is forbidden")
+            elif ENV_USER_CONFIG_RE.fullmatch(val) is None:
+                err(f"{rel}: server '{sname}': env['{key}'] '{val}': only full ${{user_config.*}} placeholders belong in env (the whole value must be one placeholder)")
 
 
 def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None) -> None:
@@ -515,7 +538,8 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     names) — it is intentionally NOT normalized against the root schema.
     Only three things must agree: the plugin name set equals the set of
     directories under pluginRoot, each entry version equals the root
-    marketplace version, and pluginRoot resolves to a directory."""
+    marketplace version, and pluginRoot resolves to a directory. A malformed
+    entry name stands outside all parity: the kebab gate reports it alone."""
     gh_path = ROOT / ".github" / "plugin" / "marketplace.json"
     if not gh_path.is_file():
         err(".github/plugin/marketplace.json: missing — the VS Code marketplace copy is load-bearing (VS Code discovers plugins through it)")
@@ -536,10 +560,13 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     if not plugin_root.is_dir():
         err(f".github/plugin/marketplace.json: metadata.pluginRoot '{root_rel}' does not resolve to a directory")
         return
-    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])}
+    root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])
+                     if entry_name_valid(e.get("name"))}
+    root_has_malformed_names = any(not entry_name_valid(e.get("name"))
+                                   for e in root_marketplace.get("plugins", []))
     # conservative provenance gate: the copy's own metadata.version, when the
     # field is present, must not drift from the root marketplace's gcw entry
-    if "version" in meta and meta.get("version") != root_versions.get("gcw"):
+    if "version" in meta and "gcw" in root_versions and meta.get("version") != root_versions.get("gcw"):
         err(f".github/plugin/marketplace.json: metadata.version {meta.get('version')} != root marketplace.json gcw version {root_versions.get('gcw')}")
     gh_names: set = set()
     for entry in gh.get("plugins", []):
@@ -547,9 +574,23 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         if not name:
             err(".github/plugin/marketplace.json: plugin entry without 'name'")
             continue
+        if not entry_name_valid(name):
+            # the malformed name is reported as the kebab defect it is and
+            # joins no parity set — no 'version != None' cascade follows it
+            err(f".github/plugin/marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
+            continue
         if name in gh_names:
             err(f".github/plugin/marketplace.json: duplicate entry '{name}'")
         gh_names.add(name)
+        if name not in root_versions:
+            # absent from the root's valid entries: either fallout of a
+            # malformed rename (the kebab error already names that root
+            # cause) or genuinely unknown to the root marketplace — the
+            # latter stays a reported defect, stated as what it is
+            if root_has_malformed_names:
+                continue
+            err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
+            continue
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
     wrap_names = {p.name for p in plugin_root.iterdir() if p.is_dir()}
@@ -591,9 +632,22 @@ def _hash_tree(base: Path) -> dict:
     return out
 
 
+def _warn_tree_desync(pack_name: str, what: str, inst: Path, wrap: Path) -> None:
+    """WARN when the wrapper tree is not byte-identical (sha256) to the
+    instance tree. A directory missing on either side counts as a full
+    desync — absence is not parity."""
+    if not inst.is_dir() and not wrap.is_dir():
+        return  # nothing to mirror on either side
+    inst_files = _hash_tree(inst) if inst.is_dir() else {}
+    wrap_files = _hash_tree(wrap) if wrap.is_dir() else {}
+    bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
+    if bad:
+        warn(f"plugins/{pack_name}: {what} mirror desync vs wrapper — {len(bad)} file(s): {cap(bad, 6)}")
+
+
 def check_mirror_parity() -> None:
     """Mirror parity between the vscode/plugins/<p>/ wrapper and the plugin's
-    own vscode instance (cascade wave 2). Two mirrors:
+    own vscode instance (cascade wave 2). Three mirrors:
 
       1. role-set — the wrapper agent-name set (agents/ or
          com.github.copilot/agents/, stem compared case-insensitively with
@@ -601,9 +655,16 @@ def check_mirror_parity() -> None:
          A mismatch is an ERROR — the published wrapper must not offer or
          hide roles vs the installable instance (no current divergence);
       2. mcp-mirror — the wrapper mcp/** tree byte-identical (sha256) to the
-         instance's vscode/mcp/** tree. WARN-only for now: structural mcp/
-         sync of wrappers is a deferred owner decision (generation model),
-         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1.
+         instance's vscode/mcp/** tree. WARN-only: the desync list is the
+         deliberate pre-D2 mirror registry — the visible work queue the
+         content executor drains when it syncs wrappers; structural sync is
+         a deferred owner decision (generation model);
+      3. skills-mirror — the same sha256 comparison for the skills/** trees
+         (deploy surface vs installable instance), WARN-only on the same
+         pre-D2 registry terms as the mcp mirror.
+
+         Desync counts are never hardcoded in this docstring — they rot
+         (cascade wave 4 finding); read the live list from the WARN output.
 
          Skipped with a warning when PyYAML is unavailable — the same
          degradation as the instance role-parity check (stem fallback alone
@@ -627,14 +688,8 @@ def check_mirror_parity() -> None:
             only_i, only_w = sorted(inst_names - wrap_names), sorted(wrap_names - inst_names)
             if only_i or only_w:
                 err(f"plugins/{pack.name}: wrapper role parity broken — wrapper only: {cap(only_w, 4)}; instance only: {cap(only_i, 4)}")
-        inst_mcp, wrap_mcp = pack / "vscode" / "mcp", wrap / "mcp"
-        if not inst_mcp.is_dir() and not wrap_mcp.is_dir():
-            continue  # no mcp on either side — nothing to mirror
-        inst_files = _hash_tree(inst_mcp) if inst_mcp.is_dir() else {}
-        wrap_files = _hash_tree(wrap_mcp) if wrap_mcp.is_dir() else {}
-        bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
-        if bad:
-            warn(f"plugins/{pack.name}: mcp mirror desync vs wrapper — {len(bad)} file(s): {cap(bad, 6)}")
+        _warn_tree_desync(pack.name, "mcp", pack / "vscode" / "mcp", wrap / "mcp")
+        _warn_tree_desync(pack.name, "skills", pack / "vscode" / "skills", wrap / "skills")
 
 
 def main() -> int:
@@ -661,7 +716,7 @@ def main() -> int:
         if not name:
             err("marketplace.json: plugin entry without 'name'")
             continue
-        if not isinstance(name, str) or not KEBAB_RE.match(name):
+        if not entry_name_valid(name):
             # the expected source path is composed from this name — a forged
             # name ('../x') would turn the source check into a filesystem
             # existence oracle outside plugins/

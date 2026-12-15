@@ -3,8 +3,11 @@
 # MCP-серверов Google. Вызывается VS Code как stdio MCP-сервер:
 #   run.sh <service>   где service = gmail|drive|calendar|docs|sheets|slides|chat|tasks|people
 #
-# Креды OAuth приходят из настроек плагина (env GW_CLIENT_ID / GW_CLIENT_SECRET),
-# выключенные тулзы — GW_DISABLED_TOOLS (маски через запятую).
+# Креды OAuth — env GW_CLIENT_ID / GW_CLIENT_SECRET; если они не заданы,
+# берутся из secrets env-file (GW_SECRETS_FILE, по умолчанию
+# ~/.secrets/google-workspace-oauth.env). Деструктивные тулзы выключены
+# по умолчанию — GW_DISABLED_TOOLS (маски через запятую; unset — дефолт-маска,
+# явно пустое значение — маска отключена).
 set -euo pipefail
 
 SERVICE="${1:-}"
@@ -100,8 +103,11 @@ ARGS=(
 )
 
 # --- выключенные тулзы: маски через запятую, wildcard *
+# Дефолт (переменная unset): маска деструктивных тулзов
+# trash_*,mark_*_spam,create_filter. ЯВНО пустое значение (GW_DISABLED_TOOLS=)
+# — осознанный отказ от маски: все тулзы доступны.
 # ${DISABLED[@]+...} — совместимость с bash 3.2/macOS: пустой массив под set -u
-IFS=',' read -ra DISABLED <<< "${GW_DISABLED_TOOLS:-}"
+IFS=',' read -ra DISABLED <<< "${GW_DISABLED_TOOLS-trash_*,mark_*_spam,create_filter}"
 for pat in ${DISABLED[@]+"${DISABLED[@]}"}; do
   pat="$(printf '%s' "$pat" | tr -d ' \t\r')"
   [ -n "$pat" ] && ARGS+=( "--ignore-tool" "$pat" )
