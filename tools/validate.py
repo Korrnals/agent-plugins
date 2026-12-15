@@ -72,6 +72,19 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
  18. Cross-channel isolation of manifests: no instance manifest may carry
      ${ZCODE_PLUGIN_ROOT} outside the zcode channel or a path reference
      into a sibling channel's tree (../zcode/..., plugins/<x>/<channel>/).
+ 19. qwen channel (native qwen-extension, phase 2 2026-12-15): the instance
+     must carry qwen-extension.json at its root; the manifest keeps the
+     documented field set (name+version required, name == plugin name,
+     unknown keys fail) and every declared skills/commands/agents/workflows
+     directory must exist with content (dead-declaration honesty — qwen
+     loads resource dirs from the manifest declarations). mcpServers
+     entries follow the settings.json schema: launch paths resolve inside
+     the instance root (${extensionPath} is the documented install-path
+     token), env values are whole-value $NAME passthroughs, literal
+     credentials fail. agents/*.md grammar: v0.29+ snake_case builtins and
+     mcp__<server>[__<tool>] only — anything else fails (unknown-name
+     runtime behavior is undocumented); agents without name or description
+     fail too (skip semantics undocumented — strict by design).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -427,15 +440,16 @@ def agent_names(agents_dir: Path) -> set:
     return names
 
 
-def extract_tools(fm: str) -> list[str] | None:
-    """Extract the tools list from frontmatter text. Handles flow style on a
-    single line, flow style spanning several lines, and YAML block
-    sequences. Returns None when no tools: key is present."""
+def extract_tools(fm: str, key: str = "tools") -> list[str] | None:
+    """Extract a frontmatter list (default key ``tools:``; qwen agents also
+    carry ``disallowedTools:`` with the same grammar). Handles flow style on
+    a single line, flow style spanning several lines, and YAML block
+    sequences. Returns None when the key is not present."""
     lines = fm.splitlines()
     for i, ln in enumerate(lines):
-        if not re.match(r"^tools:", ln):
+        if not re.match(rf"^{re.escape(key)}:", ln):
             continue
-        val = ln[len("tools:"):].strip()
+        val = ln[len(key) + 1:].strip()
         if val.startswith("["):  # flow style, possibly across lines
             buf, j = val, i
             while "]" not in buf and j + 1 < len(lines):
@@ -564,15 +578,18 @@ def check_portable_mcp_manifest(path: Path, root: Path) -> None:
     check_channel_launch_paths(path, root)
 
 
-def check_channel_launch_paths(manifest: Path, root: Path) -> None:
-    """Launch-path gate for the pi/hermes manifests: command/args follow the
-    same rules as the 1.0 flavors (bare names resolve on PATH, path-like
+def check_channel_launch_paths(manifest: Path, root: Path, token: str | None = None,
+                               env_re: re.Pattern = ENV_PASSTHROUGH_RE,
+                               env_desc: str = "whole-value ${{NAME}} passthrough (portable/pi form)") -> None:
+    """Launch-path gate for the pi/hermes/qwen manifests: command/args follow
+    the same rules as the 1.0 flavors (bare names resolve on PATH, path-like
     values must resolve to existing files inside the instance root, no
-    ${{...}} tokens — pi/hermes carry no hub launch-root token), and env
-    values must be whole-value ${{NAME}} passthrough entries or empty — the
-    sanctioned secret-free portable/pi forms. Deliberately not a reuse of
-    check_launch_paths: that gate enforces the zcode/vscode
-    ${{user_config.*}} env contract, which is not the portable one."""
+    unknown ${{...}} tokens — ``token`` names the channel's own documented
+    launch-root token, if any), and env values must be whole-value
+    passthrough entries (``env_re``, per-channel sanctioned form) or empty.
+    Deliberately not a reuse of check_launch_paths: that gate enforces the
+    zcode/vscode ${{user_config.*}} env contract, which is not the
+    portable/qwen one."""
     if not manifest.exists():
         return
     d = load_json(manifest)
@@ -597,14 +614,14 @@ def check_channel_launch_paths(manifest: Path, root: Path) -> None:
             if not cmd.strip():
                 err(f"{rel}: server '{sname}': command is empty or whitespace-only — the server cannot launch")
             else:
-                check_launch_value(rel, sname, "command", cmd, root, None)
+                check_launch_value(rel, sname, "command", cmd, root, token)
         args = srv.get("args")
         if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
         elif args is not None:
             for i, arg in enumerate(args):
                 if isinstance(arg, str):
-                    check_launch_value(rel, sname, f"args[{i}]", arg, root, None)
+                    check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
                 else:
                     err(f"{rel}: server '{sname}': args[{i}] must be a string (got {type(arg).__name__})")
         env = srv.get("env")
@@ -618,15 +635,19 @@ def check_channel_launch_paths(manifest: Path, root: Path) -> None:
                 err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
             elif not val:
                 continue  # an empty entry behaves as absent — legal
-            elif ENV_PASSTHROUGH_RE.fullmatch(val) is None:
-                err(f"{rel}: server '{sname}': env['{key}'] must be a whole-value ${{NAME}} passthrough (portable/pi form) or empty — literals are config, not packaging")
+            elif env_re.fullmatch(val) is None:
+                err(f"{rel}: server '{sname}': env['{key}'] must be a {env_desc} or empty — literals are config, not packaging")
 
 
-def check_mcp_json_secrets(path: Path) -> None:
-    """Secrets gate over pi/hermes mcp.json (Hermes docs forbid credentials in
-    portable MCP env; CR-055-class for the hub). Two defect classes: a literal
-    (non-passthrough) value under a secret-shaped env KEY, and a
-    credential-shaped literal under ANY key in env/command/args."""
+def check_mcp_json_secrets(path: Path, allow_bang: bool = True,
+                           extra_passthrough_re: re.Pattern | None = None) -> None:
+    """Secrets gate over pi/hermes/qwen mcpServers env blocks (Hermes docs
+    forbid credentials in portable MCP env; CR-055-class for the hub). Two
+    defect classes: a literal (non-passthrough) value under a secret-shaped
+    env KEY, and a credential-shaped literal under ANY key in
+    env/command/args. ``allow_bang`` admits pi's !command secret-resolution
+    refs (not a qwen form); ``extra_passthrough_re`` admits the channel's own
+    passthrough spelling (qwen expands whole-value $NAME)."""
     if not path.exists():
         return
     d = load_json(path)
@@ -644,8 +665,10 @@ def check_mcp_json_secrets(path: Path) -> None:
             for key, val in env.items():
                 if not isinstance(val, str) or not val:
                     continue
-                if ENV_PASSTHROUGH_RE.fullmatch(val) or val.startswith("!"):
+                if ENV_PASSTHROUGH_RE.fullmatch(val) or (allow_bang and val.startswith("!")):
                     continue  # sanctioned passthrough / secret-resolution forms
+                if extra_passthrough_re is not None and extra_passthrough_re.fullmatch(val):
+                    continue  # channel's own passthrough spelling — no literal either way
                 if SECRET_NAME_RE.search(str(key)):
                     err(f"{rel}: server '{sname}': env '{key}' carries a literal value — credentials are forbidden in mcp.json (use a whole-value ${{NAME}} passthrough)")
                     continue
@@ -668,7 +691,7 @@ def check_mcp_json_secrets(path: Path) -> None:
                         break
 
 
-CROSS_CHANNEL_PATH_RE = re.compile(r"(?:\.\./|plugins/[A-Za-z0-9-]+/)(?:zcode|vscode|pi|hermes)/")
+CROSS_CHANNEL_PATH_RE = re.compile(r"(?:\.\./|plugins/[A-Za-z0-9-]+/)(?:zcode|vscode|pi|hermes|qwen)/")
 
 
 def check_cross_channel_references(manifest: Path, pack_name: str, channel: str) -> None:
@@ -792,6 +815,125 @@ def check_pi_agents_grammar(pidir: Path) -> None:
             err(f"{rel}: tool '{base}' outside the pi grammar ({', '.join(sorted(PI_BUILTIN_OK))}, mcp:<server>[/<tool>])")
 
 
+# --- qwen channel (phase 2, 2026-12-15; research artifact
+# drafts/hub-qwen-code-research-2026-12-15.md — native qwen-extension form) ---
+
+# The settings.json mcpServers schema expands whole-value $NAME env entries
+# (docs example: "API_KEY": "$MY_API_TOKEN"); ${NAME} is admitted as the same
+# passthrough class (no literal credential either way). pi's !command refs are
+# NOT a qwen form. ${extensionPath} is the documented install-path token.
+QWEN_ENV_PASSTHROUGH_RE = re.compile(r"\$[A-Za-z_][A-Za-z0-9_]*")
+TOKEN_QWEN_INSTANCE = "${extensionPath}"
+# Documented qwen-extension.json field set (getting-started-extensions +
+# introduction, 2026-11). A key outside the set is a typo class ('skill') or
+# an undocumented field — both fail the shape gate (do not invent fields).
+QWEN_MANIFEST_KEYS = {
+    "name", "version", "mcpServers", "channels", "contextFileName",
+    "commands", "skills", "agents", "workflows", "settings",
+}
+# v0.29+ builtin tool grammar, enumerated per developers/tools page (the docs
+# ship no single list page): file-system/shell/task/multi-file/todo/web/
+# memory/plan/monitor, agent continuation (list_agents/send_message),
+# code-mode (exec/tool_call/tool_search) and ask_user_question. Runtime
+# behavior on unknown names is undocumented (v0.29 'reject 0.28 tool names'
+# proves validation exists) — the gate is strict: allowlist + MCP forms only.
+QWEN_BUILTIN_OK = {
+    "list_directory", "read_file", "read_many_files", "notebook_edit",
+    "write_file", "glob", "grep_search", "run_shell_command", "todo_write",
+    "agent", "web_fetch", "web_search", "memory", "exit_plan_mode", "monitor",
+    "list_agents", "send_message", "exec", "tool_call", "tool_search",
+    "ask_user_question",
+}
+QWEN_MCP_TOOL_RE = re.compile(r"mcp__[A-Za-z0-9_-]+(?:__[A-Za-z0-9_.-]+)?")
+QWEN_RESOURCE_KEYS = ("skills", "commands", "agents", "workflows")
+
+
+def check_qwen_manifest(inst: Path, pack: Path) -> None:
+    """qwen-extension.json shape + honesty gate. name+version required (the
+    extension name namespaces its skills — <extension>:<skill> — so it must
+    equal the plugin name); keys outside the documented set fail; a declared
+    skills/commands/agents/workflows directory must exist and carry content
+    (dead-declaration class: qwen loads resource dirs from the manifest
+    declarations, so a declaration without a directory loads nothing). A
+    directory WITHOUT the declaration stays legal — the keys are optional
+    and default to the standard names."""
+    mpath = inst / "qwen-extension.json"
+    if not mpath.is_file():
+        return  # missing manifest reported by check_instance_layout
+    d = load_json(mpath)
+    if not d:
+        return
+    rel = str(mpath.relative_to(ROOT))
+    extra = set(d) - QWEN_MANIFEST_KEYS
+    if extra:
+        err(f"{rel}: fields outside the documented qwen-extension.json set {sorted(QWEN_MANIFEST_KEYS)}: {sorted(extra)}")
+    name = d.get("name")
+    if name is None:
+        err(f"{rel}: missing 'name' — the extension name namespaces its skills and /help tags")
+    elif name != pack.name:
+        err(f"{rel}: extension name {name!r} != plugin '{pack.name}' (skills load namespaced as <extension>:<name>)")
+    if not d.get("version"):
+        err(f"{rel}: missing 'version' (the update axis for npm-sourced installs)")
+    for key in QWEN_RESOURCE_KEYS:
+        if key not in d:
+            continue
+        val = d[key]
+        if not isinstance(val, str) or not val.strip() or "/" in val or val.strip() in (".", ".."):
+            err(f"{rel}: '{key}' must be a plain subdirectory name (got {val!r})")
+            continue
+        rdir = inst / val.strip()
+        if not rdir.is_dir():
+            err(f"{rel}: '{key}: {val}' declared but the directory does not exist — dead declaration (omit the key or ship the content)")
+            continue
+        if key == "skills":
+            populated = any(p.is_dir() and (p / "SKILL.md").is_file() for p in rdir.iterdir())
+        else:
+            populated = any(rdir.glob("**/*.md"))
+        if not populated:
+            err(f"{rel}: '{key}: {val}' declared but the directory carries no content — dead declaration")
+    settings = d.get("settings")
+    if settings is not None and (
+        not isinstance(settings, list) or not all(isinstance(e, dict) and e for e in settings)
+    ):
+        err(f"{rel}: 'settings' must be a list of non-empty objects (documented entry: name/description/envVar/sensitive)")
+
+
+def check_qwen_agents_grammar(qdir: Path) -> None:
+    """qwen agents grammar gate — for the wave that adds qwen agents (none
+    exist today; the zcode→qwen agent-grammar conversion is a follow-up).
+    agent files are markdown + YAML frontmatter with name/description; the
+    silent-skip semantics are UNDOCUMENTED, so both fields are required
+    (strict by design). tools:/disallowedTools: lists follow the v0.29+
+    grammar: snake_case builtins (QWEN_BUILTIN_OK) and MCP references
+    mcp__<server>[__<tool>] — anything else fails. An absent tools: line is
+    legal (documented default: the agent inherits the parent's MCP tools)."""
+    agents = qdir / "agents"
+    if not agents.is_dir():
+        return
+    for md in sorted(agents.rglob("*.md")):
+        rel = str(md.relative_to(ROOT))
+        m = FRONTMATTER_RE.match(read_text_normalized(md))
+        if not m:
+            err(f"{rel}: no frontmatter — qwen agent files require name/description (skip semantics undocumented, strict gate)")
+            continue
+        if yaml is not None:
+            try:
+                fm = yaml.safe_load(m.group(1))
+            except Exception:
+                fm = None  # parse failure already reported by check_frontmatter
+            if isinstance(fm, dict):
+                missing = [k for k in ("name", "description") if not fm.get(k)]
+                if missing:
+                    err(f"{rel}: frontmatter missing {missing} — qwen agent files require both (skip semantics undocumented)")
+        for key in ("tools", "disallowedTools"):
+            tools = extract_tools(m.group(1), key=key)
+            for t in tools or []:
+                base = t.strip(" '\"")
+                if base in QWEN_BUILTIN_OK or QWEN_MCP_TOOL_RE.fullmatch(base):
+                    continue
+                err(f"{rel}: {key} entry '{base}' outside the qwen tool grammar (v0.29+ snake_case builtin or mcp__<server>[__<tool>])")
+
+
 # P3 vscode tools-grammar lint (defect class 14): (plugin, category) ->
 # {agent file relpath -> offending tokens}. Flushed as one WARN per
 # (plugin, category) — the mirror-parity summary style. Module-level state
@@ -903,7 +1045,7 @@ def instance_version(instance: Path, zcode: bool = True) -> str | None:
 # EXACT names only (case-insensitive) — a prefix rule would wave through e.g.
 # README.old or LICENSE.suspect.sh.
 README_LICENSE_EXTRA = {"readme.md", "readme", "license", "license.md", "license.txt", "notice"}
-KNOWN_CHANNELS = ("zcode", "vscode", "pi", "hermes")
+KNOWN_CHANNELS = ("zcode", "vscode", "pi", "hermes", "qwen")
 ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
 VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
 # pi: npm-publishable package (owner revision 15.12) — agents/prompts/extensions
@@ -912,11 +1054,19 @@ VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "p
 # changelog surface. hermes: portable Agent Plugins v1.0 subset only.
 PI_INSTANCE_ALLOWED = {"package.json", "skills", "agents", "prompts", "extensions", "themes", "mcp.json", "mcp", "CHANGELOG.md"}
 HERMES_INSTANCE_ALLOWED = {"plugin.json", "skills", "mcp.json", "mcp"}
+# qwen: native qwen-extension — the manifest declares the resource dirs
+# (skills/commands/agents/workflows, custom names honored by the whitelist
+# union in check_instance_layout); mcp/ carries the vesma connector script.
+# agents/commands/workflows are loaded natively by qwen, so they stay legal —
+# the honesty class here is the manifest's dead declaration (gate 19), not a
+# directory ban.
+QWEN_INSTANCE_ALLOWED = {"qwen-extension.json", "skills", "agents", "commands", "workflows", "mcp"}
 CHANNEL_ALLOWED = {
     "zcode": ZCODE_INSTANCE_ALLOWED,
     "vscode": VSCODE_INSTANCE_ALLOWED,
     "pi": PI_INSTANCE_ALLOWED,
     "hermes": HERMES_INSTANCE_ALLOWED,
+    "qwen": QWEN_INSTANCE_ALLOWED,
 }
 # Forbidden artifacts per channel; the report names WHY each set is forbidden.
 # hermes agents//commands/ is the honesty gate: the portable adapter has no
@@ -926,12 +1076,14 @@ CHANNEL_FORBIDDEN = {
     "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
     "pi": set(),
     "hermes": {"agents", "commands"},
+    "qwen": set(),
 }
 CHANNEL_FORBIDDEN_WHY = {
     "zcode": "forbidden artifact (spec v2 §3: the zcode manifest lives at .zcode-plugin/plugin.json)",
     "vscode": "forbidden artifact (spec v2 §3: the vscode manifest lives at plugin.json)",
     "pi": "forbidden artifact",
     "hermes": "no channel equivalent — the portable Agent Plugins adapter does not load it, the content would silently never work (honesty gate)",
+    "qwen": "forbidden artifact",
 }
 
 # pi agent grammar (phase-1 findings, pi docs cli.md + pi-subagents docs/agents.md;
@@ -962,11 +1114,24 @@ def check_instance_layout(pack: Path) -> None:
         err(f"{rel}/pi: package.json missing — pi cannot install this package (the `pi` manifest lives there)")
     if (pack / "hermes").is_dir() and not (pack / "hermes" / "plugin.json").is_file():
         err(f"{rel}/hermes: plugin.json missing at the instance root (portable Agent Plugins 1.0 requires it)")
+    if (pack / "qwen").is_dir() and not (pack / "qwen" / "qwen-extension.json").is_file():
+        err(f"{rel}/qwen: qwen-extension.json missing at the instance root (native qwen extensions discover it there)")
     for inst_name in KNOWN_CHANNELS:
         inst = pack / inst_name
         if not inst.is_dir():
             continue
         allowed = CHANNEL_ALLOWED[inst_name]
+        if inst_name == "qwen":
+            # the docs let the manifest point resources at CUSTOM subdirectory
+            # names — declared names join the whitelist for the child scan
+            # below (parse leniently here; the manifest gate reports shape
+            # defects so they are not double-reported)
+            try:
+                qd = json.loads((inst / "qwen-extension.json").read_text(encoding="utf-8"))
+                allowed = allowed | {qd[k].strip() for k in QWEN_RESOURCE_KEYS
+                                     if isinstance(qd.get(k), str) and qd.get(k).strip()}
+            except Exception:
+                pass
         for bad in sorted(CHANNEL_FORBIDDEN[inst_name]):
             if (inst / bad).exists():
                 err(f"{rel}/{inst_name}: '{bad}' present — {CHANNEL_FORBIDDEN_WHY[inst_name]}")
@@ -1257,6 +1422,7 @@ def main() -> int:
         for channel, manifest_rel, label in (
             ("pi", "pi/package.json", "pi instance package.json"),
             ("hermes", "hermes/plugin.json", "hermes instance plugin.json"),
+            ("qwen", "qwen/qwen-extension.json", "qwen instance qwen-extension.json"),
         ):
             manifest = source.parent / channel / manifest_rel.rsplit("/", 1)[-1]
             if not manifest.is_file():
@@ -1306,7 +1472,7 @@ def main() -> int:
                 continue
             for md in inst.rglob("*.md"):
                 check_frontmatter(md)
-            for manifest in list(inst.glob("plugin.json")) + list(inst.glob(".zcode-plugin/plugin.json")):
+            for manifest in list(inst.glob("plugin.json")) + list(inst.glob(".zcode-plugin/plugin.json")) + list(inst.glob("qwen-extension.json")):
                 d = load_json(manifest)
                 if d:
                     check_neutral(d, f"plugins/{pack.name}/{inst_name}")
@@ -1340,6 +1506,17 @@ def main() -> int:
                 check_mcp_json_secrets(hermes_mcp)
                 check_cross_channel_references(inst / "plugin.json", pack.name, inst_name)
                 check_cross_channel_references(hermes_mcp, pack.name, inst_name)
+            elif inst_name == "qwen":
+                qman = inst / "qwen-extension.json"
+                check_qwen_manifest(inst, pack)
+                check_channel_launch_paths(
+                    qman, inst, token=TOKEN_QWEN_INSTANCE,
+                    env_re=QWEN_ENV_PASSTHROUGH_RE,
+                    env_desc="whole-value $NAME passthrough (qwen settings form)",
+                )
+                check_mcp_json_secrets(qman, allow_bang=False, extra_passthrough_re=QWEN_ENV_PASSTHROUGH_RE)
+                check_qwen_agents_grammar(inst)
+                check_cross_channel_references(qman, pack.name, inst_name)
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
