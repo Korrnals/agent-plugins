@@ -1,0 +1,21 @@
+{
+  "name": "sculta",
+  "description": "Headless 3D modeling in VS Code Copilot: the Sculta engine (pure-Rust, an independent alternative to headless Blender) as a stdio MCP server launched on demand via npx - no install step, no vendored code. Four tools (eval, inspect, tx, export) cover model evaluation, part inspection with lint checks, transactional edits and batched export. Requires Node.js >= 18 on this machine. Third-party upstream (GPL-3.0-or-later); this wrapper carries no upstream code.",
+  "version": "0.4.7",
+  "keywords": [
+    "sculta",
+    "3d",
+    "modeling",
+    "mcp",
+    "cad",
+    "brep"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/sculta",
+  "license": "MIT",
+  "skills": [
+    "./skills"
+  ]
+}

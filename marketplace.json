@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins",
   "displayName": "Agent Plugins",
-  "description": "Korrnals community plugins: Google Workspace MCP bridge, GCW IT-team workflow, Vesma agent memory, Bathys deep research, Jira+Tempo worklog tracking, A2A agent-to-agent orchestration.",
+  "description": "Korrnals community plugins: Google Workspace MCP bridge, GCW IT-team workflow, Vesma agent memory, Bathys deep research, Jira+Tempo worklog tracking, A2A agent-to-agent orchestration, Sculta headless 3D modeling.",
   "owner": {
     "name": "Korrnals"
   },
@@ -129,6 +129,26 @@
         "Show chain status and saga state for the current orchestration"
       ],
       "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/a2a-orchestrator.svg"
+    },
+    {
+      "name": "sculta",
+      "source": "./plugins/sculta/zcode",
+      "version": "0.4.7",
+      "description": "Headless 3D modeling for your agent: the Sculta engine (pure-Rust, an independent alternative to headless Blender) as a stdio MCP server launched on demand via npx - no install step, no vendored code. Four tools (eval, inspect, tx, export) cover model evaluation, part inspection with lint checks, transactional edits and batched export. Requires Node.js >= 18 on this machine. Third-party upstream (GPL-3.0-or-later); this wrapper carries no upstream code. Docs: see the plugin homepage.",
+      "displayName": "Sculta 3D Modeling",
+      "author": {
+        "name": "Korrnals",
+        "url": "https://github.com/Korrnals"
+      },
+      "category": "developer-tools",
+      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/zcode",
+      "examplePrompts": [
+        "Model a 20 mm flanged shaft with the sculta tools and export it as STEP",
+        "Inspect this model for lint issues, then fix them inside one transaction",
+        "Evaluate a chamfer on the current solid and report the resulting mass properties",
+        "Batch-export the model to STL and GLB in a single call"
+      ],
+      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/sculta.svg"
     }
   ]
 }

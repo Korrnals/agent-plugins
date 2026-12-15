@@ -1,0 +1,29 @@
+{
+  "name": "sculta",
+  "version": "0.4.7",
+  "description": "Headless 3D modeling for your agent: the Sculta engine (pure-Rust, an independent alternative to headless Blender) as a stdio MCP server launched on demand via npx - no install step, no vendored code. Four tools (eval, inspect, tx, export) cover model evaluation, part inspection with lint checks, transactional edits and batched export. Requires Node.js >= 18 on this machine. Third-party upstream (GPL-3.0-or-later); this wrapper carries no upstream code. Docs: see the plugin homepage.",
+  "description_i18n": {
+    "en": "Headless 3D modeling for your agent: the Sculta engine (pure-Rust, an independent alternative to headless Blender) as a stdio MCP server launched on demand via npx - no install step, no vendored code. Four tools (eval, inspect, tx, export) cover model evaluation, part inspection with lint checks, transactional edits and batched export. Requires Node.js >= 18 on this machine. Third-party upstream (GPL-3.0-or-later); this wrapper carries no upstream code. Docs: see the plugin homepage.",
+    "ru-RU": "Безголовое 3D-моделирование для агента: движок Sculta (чистый Rust, независимая альтернатива headless Blender) как stdio MCP-сервер, запускаемый на лету через npx — без шага установки и вендоренного кода. Четыре тулзы (eval, inspect, tx, export) покрывают вычисление моделей, осмотр деталей с lint-проверками, транзакционные правки и пакетный экспорт. Требуется Node.js >= 18 на этой машине. Сторонний upstream (GPL-3.0-or-later); обёртка не содержит кода upstream. Документация: см. домашнюю страницу плагина."
+  },
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/zcode",
+  "repository": "https://github.com/wrong-nebula/sculta",
+  "skills": "./skills",
+  "mcpServers": {
+    "sculta": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "-p",
+        "sculta-3d",
+        "sculta-mcp"
+      ],
+      "timeoutMs": 120000
+    }
+  }
+}

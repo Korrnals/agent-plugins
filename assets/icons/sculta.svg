@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Sculta — headless 3D modeling: gold-topped isometric cube over a dashed turntable ring">
+  <!-- sculta-r1 (round 1, authored in-hub 2026-12-15, original work, pending owner verdict).
+       Upstream (wrong-nebula/sculta, GPL-3.0-or-later) ships no logo asset — this icon is
+       authored in-hub and copies nothing from upstream.
+       Composition — HEADLESS MODELING TILE:
+       (1) tile DNA from the canon set (2026-12-08 icon wave): navy tile 4,4,120,120 rx28,
+           vignette overlay, gold outline @0.18 w1.5, glow system, gold #d8b96a core,
+           cyan #5fd0c5/#bdf3ec, cool #cdd6f2 structure lines;
+       (2) dashed turntable ellipse under the solid — the 3D stage;
+       (3) isometric cube: gold gradient top face, two cyan side faces (near/far shading),
+           cool structure edges with pale vertex dots — the modeled B-rep solid.
+  -->
+  <defs>
+    <linearGradient id="sculta-bg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#27334f"/>
+      <stop offset="0.55" stop-color="#1a2338"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <radialGradient id="sculta-vignette1" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.38"/>
+    </radialGradient>
+    <linearGradient id="sculta-gold1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6dca0"/>
+      <stop offset="1" stop-color="#d8b96a"/>
+    </linearGradient>
+    <radialGradient id="sculta-glow-gold1" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#d8b96a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#d8b96a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sculta-glow-cyan1" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5fd0c5" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#5fd0c5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sculta-bg1)"/>
+
+  <!-- turntable ring under the solid -->
+  <ellipse cx="64" cy="79" rx="43" ry="13" fill="none" stroke="#cdd6f2" stroke-opacity="0.25" stroke-width="1.2" stroke-dasharray="3 5"/>
+  <ellipse cx="64" cy="79" rx="43" ry="13" fill="url(#sculta-glow-cyan1)" opacity="0.35"/>
+
+  <!-- cube glow -->
+  <circle cx="64" cy="58" r="30" fill="url(#sculta-glow-gold1)"/>
+
+  <!-- side faces (drawn under the edges; near face brighter than far face) -->
+  <polygon points="38,47 64,60 64,90 38,77" fill="#5fd0c5" fill-opacity="0.32"/>
+  <polygon points="64,60 90,47 90,77 64,90" fill="#5fd0c5" fill-opacity="0.16"/>
+
+  <!-- top face -->
+  <polygon points="64,34 90,47 64,60 38,47" fill="url(#sculta-gold1)"/>
+
+  <!-- structure edges -->
+  <g fill="none" stroke="#cdd6f2" stroke-opacity="0.7" stroke-width="1.5" stroke-linejoin="round">
+    <polygon points="64,34 90,47 64,60 38,47"/>
+    <path d="M38 47 V77 L64 90 V60"/>
+    <path d="M90 47 V77 L64 90"/>
+  </g>
+  <g fill="none" stroke="#d8b96a" stroke-opacity="0.8" stroke-width="1.5" stroke-linejoin="round">
+    <polygon points="64,34 90,47 64,60 38,47"/>
+  </g>
+
+  <!-- vertex dots -->
+  <g fill="#bdf3ec">
+    <circle cx="64" cy="34" r="2.2"/>
+    <circle cx="90" cy="47" r="2.2"/>
+    <circle cx="38" cy="47" r="2.2"/>
+    <circle cx="64" cy="60" r="2.2"/>
+  </g>
+  <g fill="#d8b96a">
+    <circle cx="64" cy="90" r="2.2"/>
+    <circle cx="38" cy="77" r="2.2"/>
+    <circle cx="90" cy="77" r="2.2"/>
+  </g>
+
+  <!-- vignette + outline -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#sculta-vignette1)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#d8b96a" stroke-opacity="0.18" stroke-width="1.5"/>
+</svg>
