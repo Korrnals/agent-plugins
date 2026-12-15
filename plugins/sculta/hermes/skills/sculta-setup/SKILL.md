@@ -31,26 +31,77 @@ runtime and a version older than the upstream `engines` floor.
    If either is missing or too old, install or upgrade Node.js LTS
    (system package manager or <https://nodejs.org>), then re-check.
 
-2. **Optional smoke test outside the agent session** — resolve the
-   package and confirm the server binary exists:
+2. **Health check** — a deterministic two-line stdio probe. Pipe one
+   `initialize` request and one `tools/list` request to the server:
 
    ```bash
-   npx -y -p sculta-3d sculta-mcp < /dev/null
+   printf '%s\n' \
+     '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"sculta-probe","version":"0.0.0"}}}' \
+     '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+     | npx -y -p sculta-3d sculta-mcp
    ```
 
-   A stdio MCP server started without input exits or idles waiting for
-   MCP messages on stdin; either way, a clean startup (no
-   `command not found`, no engine-version error) confirms the launch
-   contract works. Any `EBADENGINE` warning means step 1 is not done.
+   PASS = the second response's `result.tools` array lists exactly
+   `eval`, `inspect`, `tx`, `export`. The FIRST `npx` run downloads the
+   package — give the probe a generous timeout (two minutes is safe);
+   later runs reuse the npm cache and finish in seconds.
 
 3. **Restart the session** so the MCP client reconnects. The server
    starts on first use; the very first call may take longer while npm
    downloads the package.
 
-4. **Health check**: ask the agent to use the `inspect` tool on a
-   trivial part or `eval` on a constant expression. A structured result
-   over the MCP channel means the server is alive. The full tool set is
-   four tools: `eval`, `inspect`, `tx`, `export`.
+## Tool semantics at a glance
+
+- `eval` — build and verify in ONE call: batched modeling operations
+  plus a fused `out[]` array, so a PNG render and a GLB export land in
+  the same call (`view: iso|quad` picks the camera view).
+- `inspect` — compiled CAD facts and lint for the current scene:
+  mounts, bores and bosses with axis and radius, wall thickness.
+- `tx` — take checkpoints BEFORE exploratory edits only. Strict `eval`
+  already auto-rolls back on failure, so `tx` guards exploration, not
+  normal runs.
+- `export` — batched `paths[]` plus `view` for renders.
+
+## Language notes and gotchas
+
+- **Scene rule.** Without `scene: true` (CLI: `--scene`) only the
+  last-modified part is exported or rendered. Multi-part work must
+  always pass `scene: true`.
+- **Strict mode.** `strict: true` auto-rolls back the ENTIRE scene on
+  any non-manifold (approximate-boolean) result — including parts the
+  operation did not touch. To inspect a borderline result, run with
+  `strict: false` and check the `boolean_approximate` field in the
+  eval/lint JSON (`asset.extras.boolean_approximate` in a GLB).
+- **Units.** Numbers are in model units, default metres; switch with
+  `units("mm")`. `.glb` output is always scaled to metres (glTF is
+  metres); `.stl`/`.obj` keep model units.
+
+## Language reference (in-band)
+
+No documentation is vendored — pull the reference in-band when needed:
+`npx -y -p sculta-3d sculta spec` prints the concise language reference
+(~485 tokens); `npx -y -p sculta-3d sculta spec --gbnf` prints the
+formal GBNF grammar for constrained decoding.
+
+## Native binary alternative (Path B)
+
+Heavy workflows should prefer the native `sculta-mcp` binary over the
+npx/WASM path: it loads models from the local filesystem and renders in
+milliseconds (~4 ms). Fetch a release archive from upstream (Linux /
+macOS / windows-x64; archives are SHA-256-verified since v0.4.7), unpack
+it, and point the MCP client at the absolute binary path with an empty
+args array — same four tools:
+
+```json
+{ "command": "/absolute/path/to/sculta-mcp", "args": [] }
+```
+
+## Windows notes
+
+Windows MCP clients often need the npx launch written as `cmd /c npx`
+(args unchanged: `-y -p sculta-3d sculta-mcp`); the clean fallback is
+the SHA-256-verified native windows-x64 archive (v0.4.7+) from the
+section above.
 
 ## Links
 
@@ -60,6 +111,10 @@ runtime and a version older than the upstream `engines` floor.
 
 ## Notes
 
+- The upstream package is ESM-only on Node.js >= 18 — use `import`,
+  never CommonJS `require`.
+- List-of-mesh syntax and the native release archives require
+  `sculta-3d` >= 0.4.7.
 - The wrapper is versioned in lockstep with the npm package (wrapper
   0.4.7 == `sculta-3d` 0.4.7); server-side updates arrive through npm.
 - Licensing: upstream is GPL-3.0-or-later and is fetched separately by
