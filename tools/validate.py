@@ -32,7 +32,8 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      / ${PLUGIN_ROOT} per flavor; no tokens in instance mcp.json).
  13. Wrapper mirror parity: vscode/plugins/<p>/ must mirror the plugin's
      vscode instance — the agent name set (error on mismatch) and the
-     mcp/** sha256 tree (WARN-only for now, deferred owner decision).
+     mcp/** + skills/** sha256 trees (WARN-only: the deliberate pre-D2
+     mirror registry; structural wrapper sync is a deferred owner decision).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -602,9 +603,22 @@ def _hash_tree(base: Path) -> dict:
     return out
 
 
+def _warn_tree_desync(pack_name: str, what: str, inst: Path, wrap: Path) -> None:
+    """WARN when the wrapper tree is not byte-identical (sha256) to the
+    instance tree. A directory missing on either side counts as a full
+    desync — absence is not parity."""
+    if not inst.is_dir() and not wrap.is_dir():
+        return  # nothing to mirror on either side
+    inst_files = _hash_tree(inst) if inst.is_dir() else {}
+    wrap_files = _hash_tree(wrap) if wrap.is_dir() else {}
+    bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
+    if bad:
+        warn(f"plugins/{pack_name}: {what} mirror desync vs wrapper — {len(bad)} file(s): {cap(bad, 6)}")
+
+
 def check_mirror_parity() -> None:
     """Mirror parity between the vscode/plugins/<p>/ wrapper and the plugin's
-    own vscode instance (cascade wave 2). Two mirrors:
+    own vscode instance (cascade wave 2). Three mirrors:
 
       1. role-set — the wrapper agent-name set (agents/ or
          com.github.copilot/agents/, stem compared case-insensitively with
@@ -612,9 +626,16 @@ def check_mirror_parity() -> None:
          A mismatch is an ERROR — the published wrapper must not offer or
          hide roles vs the installable instance (no current divergence);
       2. mcp-mirror — the wrapper mcp/** tree byte-identical (sha256) to the
-         instance's vscode/mcp/** tree. WARN-only for now: structural mcp/
-         sync of wrappers is a deferred owner decision (generation model),
-         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1.
+         instance's vscode/mcp/** tree. WARN-only: the desync list is the
+         deliberate pre-D2 mirror registry — the visible work queue the
+         content executor drains when it syncs wrappers; structural sync is
+         a deferred owner decision (generation model);
+      3. skills-mirror — the same sha256 comparison for the skills/** trees
+         (deploy surface vs installable instance), WARN-only on the same
+         pre-D2 registry terms as the mcp mirror.
+
+         Desync counts are never hardcoded in this docstring — they rot
+         (cascade wave 4 finding); read the live list from the WARN output.
 
          Skipped with a warning when PyYAML is unavailable — the same
          degradation as the instance role-parity check (stem fallback alone
@@ -638,14 +659,8 @@ def check_mirror_parity() -> None:
             only_i, only_w = sorted(inst_names - wrap_names), sorted(wrap_names - inst_names)
             if only_i or only_w:
                 err(f"plugins/{pack.name}: wrapper role parity broken — wrapper only: {cap(only_w, 4)}; instance only: {cap(only_i, 4)}")
-        inst_mcp, wrap_mcp = pack / "vscode" / "mcp", wrap / "mcp"
-        if not inst_mcp.is_dir() and not wrap_mcp.is_dir():
-            continue  # no mcp on either side — nothing to mirror
-        inst_files = _hash_tree(inst_mcp) if inst_mcp.is_dir() else {}
-        wrap_files = _hash_tree(wrap_mcp) if wrap_mcp.is_dir() else {}
-        bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
-        if bad:
-            warn(f"plugins/{pack.name}: mcp mirror desync vs wrapper — {len(bad)} file(s): {cap(bad, 6)}")
+        _warn_tree_desync(pack.name, "mcp", pack / "vscode" / "mcp", wrap / "mcp")
+        _warn_tree_desync(pack.name, "skills", pack / "vscode" / "skills", wrap / "skills")
 
 
 def main() -> int:
