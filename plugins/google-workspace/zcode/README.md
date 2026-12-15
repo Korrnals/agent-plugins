@@ -80,7 +80,7 @@ The credentials pasted in Step 4 (plugin Configuration) are shared by all nine s
 
 ## Security by default
 
-Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Configure your own set in the plugin's `Disabled tools` setting (comma-separated wildcards). The field replaces the preset entirely; the preset is: `trash_*,mark_*_spam,create_filter` — to also block sending, list the extra masks together with the preset: `trash_*,mark_*_spam,create_filter,send_message,reply,forward`. Clearing the `Disabled tools` field removes the mask entirely — unset or empty means nothing is blocked, the out-of-the-box defaults included: the defaults are the field's preset value and apply only while the field is untouched.
+Destructive tools are **disabled out of the box**: `trash_*` (delete mail), `mark_*_spam`, `create_filter` (inbox auto-rules). A disabled tool is invisible to the agent and its calls are blocked. Configure your own set in the plugin's `Disabled tools` setting (comma-separated wildcards). The field replaces the preset entirely; the preset is: `trash_*,mark_*_spam,create_filter` — to also block sending, list the extra masks together with the preset: `trash_*,mark_*_spam,create_filter,send_message,reply,forward`. Untouched, the field keeps the preset; explicitly empty disables the mask entirely — nothing is blocked, the out-of-the-box defaults included.
 
 Tokens are stored locally only: refresh tokens in `~/.mcp-auth/` (permission 700), client credentials in the plugin's sensitive configuration. Revoke access anytime at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
