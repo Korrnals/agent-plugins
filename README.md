@@ -2,7 +2,7 @@
 
 Один маркетплейс для всех интеграций Korrnals: семь плагинов, каждый — в
 каналах тех харнесов, которые он поддерживает (**zcode**, **VS Code
-Copilot**, **Pi**, **Hermes**). Манифест каждого канала лежит по пути,
+Copilot**, **Pi**, **Hermes**, **Qwen Code**). Манифест каждого канала лежит по пути,
 который фиксирует его контракт; раскладку, манифесты и паритет версий
 проверяет гейт `tools/validate.py`.
 
@@ -14,12 +14,12 @@ Copilot**, **Pi**, **Hermes**). Манифест каждого канала л�
 | Плагин | Что это | Каналы | Лицензия | Апстрим | Latest |
 |---|---|---|---|---|---|
 | **gcw** | Полноценная ИТ-команда из агентов и навыков | zcode · vscode | MIT | [vesmaro/GCW](https://github.com/vesmaro/GCW) | [![](https://img.shields.io/github/v/tag/vesmaro/GCW)](https://github.com/vesmaro/GCW/releases) ¹ |
-| **vesma** | MCP-коннектор к self-hosted серверу памяти и знаний для ИИ-агентов + навыки `vesma-*` | zcode · vscode · pi · hermes | Apache-2.0 | [vesmaro/vesma](https://github.com/vesmaro/vesma) | [![](https://img.shields.io/npm/v/@vesmaro/vesma)](https://www.npmjs.com/package/@vesmaro/vesma) |
+| **vesma** | MCP-коннектор к self-hosted серверу памяти и знаний для ИИ-агентов + навыки `vesma-*` | zcode · vscode · pi · hermes · qwen | Apache-2.0 | [vesmaro/vesma](https://github.com/vesmaro/vesma) | [![](https://img.shields.io/npm/v/@vesmaro/vesma)](https://www.npmjs.com/package/@vesmaro/vesma) |
 | **bathys** | Локальный сервис глубокого исследования: search → extraction → distillation → cache, MCP stdio | zcode · vscode | MIT | [Korrnals/bathys](https://github.com/Korrnals/bathys) | [![](https://img.shields.io/github/v/tag/Korrnals/bathys)](https://github.com/Korrnals/bathys/releases) |
 | **jira-tempo-mcp** | MCP для self-hosted Jira + Tempo: журналы работ, отчёты | zcode · vscode | MIT | [Korrnals/jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) | [![](https://img.shields.io/npm/v/jira-tempo-mcp)](https://www.npmjs.com/package/jira-tempo-mcp) ² |
 | **google-workspace** | Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks и People через официальные удалённые MCP-серверы Google | zcode · vscode | — | [гайд Google по MCP-серверам](https://developers.google.com/workspace/guides/configure-mcp-servers) ³ | — ³ |
 | **a2a-orchestrator** | A2A-маршрутизация задач между агентами | zcode · vscode | MIT | [Korrnals/a2a-orchestrator](https://github.com/Korrnals/a2a-orchestrator) | [![](https://img.shields.io/github/v/tag/Korrnals/a2a-orchestrator)](https://github.com/Korrnals/a2a-orchestrator/releases) |
-| **sculta** | Тонкая обёртка над upstream-движком Sculta — чистый Rust 3D-движок моделирования для ИИ-агентов: B-rep, CLI + MCP-сервер | zcode · vscode · pi · hermes | GPL-3.0 ⁴ | [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) | [![](https://img.shields.io/npm/v/sculta-3d)](https://www.npmjs.com/package/sculta-3d) |
+| **sculta** | Тонкая обёртка над upstream-движком Sculta — чистый Rust 3D-движок моделирования для ИИ-агентов: B-rep, CLI + MCP-сервер | zcode · vscode · pi · hermes · qwen | GPL-3.0 ⁴ | [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) | [![](https://img.shields.io/npm/v/sculta-3d)](https://www.npmjs.com/package/sculta-3d) |
 
 ¹ `vesmaro/GCW` — публичное зеркало канона; может отставать от релизного
 поезда.
@@ -83,6 +83,28 @@ hermes plugins enable <name>
 Корневой `mcp.json` портативного пакета грузится сам при enable; секреты —
 только `${NAME}`-passthrough. Детали — README инстанса.
 
+### Qwen Code
+
+Канал есть у **sculta** и **vesma** — нативный формат расширений Qwen Code
+(`qwen-extension.json` объявляет stdio MCP-сервер и каталог `skills/`;
+ключи `commands`/`agents` не декларируются — этого контента у плагинов нет).
+Требуется Node.js **>= 22** для самого Qwen Code; грамматика тулзов
+действует с v0.29 (имена поколения 0.28 отвергаются рантаймом). Из клона
+хаба — локальная установка каталога расширения:
+
+```
+qwen extensions install ./plugins/<name>/qwen
+```
+
+Обновление: `qwen extensions update <имя>` (или `--all`). Селектор
+маркетплейса (`qwen extensions install <marketplace-github-url>:<плагин>`) —
+единственный документированный путь per-plugin установки из монорепо —
+требует hub-side `marketplace.json`; это follow-up после верификации схемы
+(доки постулируют совместимость с Claude Code Marketplace, но точные поля
+не расписаны). Простой git-URL хаба не сработает: git-установка всегда
+берёт корень репо, а в корне хаба манифеста расширения нет. Детали —
+README инстанса.
+
 ## Раскладка
 
 ```
@@ -94,7 +116,8 @@ agent-plugins/
 │       ├── zcode/                    # .zcode-plugin/plugin.json + артефакты канала (agents/, commands/, skills/, mcp/)
 │       ├── vscode/                   # plugin.json 1.0 + com.github.copilot/, skills/, mcp/
 │       ├── pi/                       # package.json с ключом `pi`, skills/, mcp.json-reference — только у sculta и vesma
-│       └── hermes/                   # plugin.json 1.0, skills/, mcp.json — только у sculta и vesma
+│       ├── hermes/                   # plugin.json 1.0, skills/, mcp.json — только у sculta и vesma
+│       └── qwen/                     # qwen-extension.json, skills/ (+ mcp/ у vesma) — только у sculta и vesma
 ├── vscode/
 │   └── plugins/<name>/               # деплой-обёртки VS Code-линии (зеркалят vscode-инстансы)
 ├── .github/
@@ -108,7 +131,7 @@ agent-plugins/
 ```
 
 - `plugins/<name>/` держит только зарегистрированные каналы — реестр
-  закрытый: `{zcode, vscode, pi, hermes}`. Набор артефактов внутри канала
+  закрытый: `{zcode, vscode, pi, hermes, qwen}`. Набор артефактов внутри канала
   зависит от плагина (whitelist гейта); юзер-доки — `README.md` внутри
   каждого инстанса.
 - `vscode/plugins/<name>/` — обёртки для биндинга
@@ -141,9 +164,11 @@ python3 tools/validate.py
 ```
 
 Проверяет: JSON-манифесты и frontmatter, раскладку инстансов (whitelist
-артефаков, закрытый реестр каналов), pi-форму пакетов (`@korrnals`, ключ
+артефактов, закрытый реестр каналов), pi-форму пакетов (`@korrnals`, ключ
 `pi`, files-покрытие), hermes-честность (без `agents/`/`commands/`, секреты
-в `mcp.json` запрещены), изоляцию каналов, launch-пути MCP, паритет версий
+в `mcp.json` запрещены), qwen-форму расширений (манифест `qwen-extension.json`:
+имя+версия, без мёртвых деклараций ресурсов, секреты в env запрещены,
+грамматика агентов v0.29+), изоляцию каналов, launch-пути MCP, паритет версий
 и ролей по всем носителям, grammar purity и нейтральность манифестов.
 Отдельные проверки работают в режиме WARN (rc не поднимают), но гейт обязан
 оставаться зелёным: `rc=0`.
