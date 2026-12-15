@@ -53,4 +53,4 @@
 
 ## Updating
 
-`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the server product (currently 0.9.0).
+`pipx upgrade jira-tempo-mcp` (or re-run the one-liner installer), then restart VS Code. This plugin wrapper is hand-maintained and versioned in lockstep with the server product; the hub copy may lag a fresh server release until the next sync.
