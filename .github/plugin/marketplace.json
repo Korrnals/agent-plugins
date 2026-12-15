@@ -1,7 +1,7 @@
 {
   "name": "agent-plugins",
   "metadata": {
-    "description": "GCW plugin marketplace — General Coding Workflow for VS Code Copilot",
+    "description": "Korrnals agent plugins marketplace — six community plugins for VS Code",
     "version": "0.52.0",
     "pluginRoot": "./vscode/plugins"
   },
