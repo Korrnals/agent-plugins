@@ -543,7 +543,9 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     Only three things must agree: the plugin name set equals the set of
     directories under pluginRoot, each entry version equals the root
     marketplace version, and pluginRoot resolves to a directory. A malformed
-    entry name stands outside all parity: the kebab gate reports it alone."""
+    entry name — or an absent version, on either side — stands outside
+    version parity: the single report names the root cause and no version
+    comparison cascades it."""
     gh_path = ROOT / ".github" / "plugin" / "marketplace.json"
     if not gh_path.is_file():
         err(".github/plugin/marketplace.json: missing — the VS Code marketplace copy is load-bearing (VS Code discovers plugins through it)")
@@ -566,11 +568,14 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         return
     root_versions = {e.get("name"): e.get("version") for e in root_marketplace.get("plugins", [])
                      if entry_name_valid(e.get("name"))}
+    root_no_version = {e.get("name") for e in root_marketplace.get("plugins", [])
+                       if entry_name_valid(e.get("name")) and not e.get("version")}
     root_has_malformed_names = any(not entry_name_valid(e.get("name"))
                                    for e in root_marketplace.get("plugins", []))
     # conservative provenance gate: the copy's own metadata.version, when the
     # field is present, must not drift from the root marketplace's gcw entry
-    if "version" in meta and "gcw" in root_versions and meta.get("version") != root_versions.get("gcw"):
+    # (absent root version is reported by the root gate itself — no cascade)
+    if "version" in meta and root_versions.get("gcw") and meta.get("version") != root_versions.get("gcw"):
         err(f".github/plugin/marketplace.json: metadata.version {meta.get('version')} != root marketplace.json gcw version {root_versions.get('gcw')}")
     gh_names: set = set()
     for entry in gh.get("plugins", []):
@@ -597,6 +602,14 @@ def check_github_marketplace(root_marketplace: dict) -> None:
                 err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json (root has malformed names — entry may be a renamed plugin; verify manually)")
             else:
                 err(f".github/plugin/marketplace.json: {name}: entry not present in root marketplace.json")
+            continue
+        if name in root_no_version:
+            # the root gate already reports the missing version for this
+            # entry — a comparison here would only cascade that single root
+            # cause into a misleading 'version X != None' pair
+            continue
+        if not entry.get("version"):
+            err(f".github/plugin/marketplace.json: {name}: entry has no 'version'")
             continue
         if entry.get("version") != root_versions.get(name):
             err(f".github/plugin/marketplace.json: {name}: version {entry.get('version')} != root marketplace.json {root_versions.get(name)}")
@@ -732,8 +745,13 @@ def main() -> int:
         if name in seen_names:
             err(f"marketplace.json: duplicate entry '{name}'")
         seen_names.add(name)
-        if not entry.get("version"):
+        entry_version = entry.get("version")
+        if not entry_version:
+            # the single report for the absent version — instance and wrapper
+            # comparisons below stay out of version parity for this entry so
+            # the root cause does not cascade into 'version None != X' pairs
             err(f"marketplace.json: {name}: entry has no 'version'")
+        has_version = bool(entry_version)
         src = entry.get("source", "")
         expected = f"./plugins/{name}/zcode"
         check_neutral(entry, f"marketplace.json[{name}]")
@@ -764,12 +782,12 @@ def main() -> int:
             ver = d.get("version") if d else None
             if not ver:
                 err(f"{name}: {label} manifest ({rel}) has no version field")
-            elif ver != entry.get("version"):
+            elif has_version and ver != entry_version:
                 err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
         wrap = ROOT / "vscode" / "plugins" / name
         if wrap.is_dir():
             wv = instance_version(wrap, zcode=False)
-            if wv and wv != entry.get("version"):
+            if has_version and wv and wv != entry_version:
                 err(f"{name}: vscode wrapper version {wv} != marketplace.json {entry.get('version')}")
 
     # legacy wrappers keep their own validation
