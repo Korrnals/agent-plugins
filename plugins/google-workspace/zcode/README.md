@@ -63,7 +63,7 @@ Run the `/google-workspace-auth` command in any session — it re-opens the brow
 
 ## Enabling more services (Drive, Calendar, …)
 
-All nine servers are declared in the plugin's `mcp.json` and start on first use — there are no per-service enabled toggles. Every service uses the same OAuth client, so the only per-service step is registering its redirect URI row in the same Google Cloud Console OAuth client (Gmail's `:3334` row from Step 3 is required up front):
+Gmail starts out of the box; the other eight servers ship disabled (`enabled: false` on their entries in the plugin manifest). Enabling a service means flipping its `enabled` flag to `true` in the plugin's manifest (advanced; survives until the next plugin update re-copies it) — a friendlier per-service toggle in Configuration is a known ask. Every service uses the same OAuth client, so besides the flag the only per-service step is registering its redirect URI row in the same Google Cloud Console OAuth client (Gmail's `:3334` row from Step 3 is required up front):
 
 | Service | Redirect URI |
 |---|---|
@@ -76,7 +76,7 @@ All nine servers are declared in the plugin's `mcp.json` and start on first use 
 | chat | `http://localhost:3341/oauth/callback` |
 | people | `http://localhost:3342/oauth/callback` |
 
-The credentials pasted in Step 4 (plugin Configuration) are shared by all nine services — no per-service config entries are needed. Restart the session after editing the OAuth client; the service's own Google sign-in opens on first use. The same table with per-service GA status is in the `google-workspace-setup` skill.
+The credentials pasted in Step 4 (plugin Configuration) are shared by all nine services — no per-service config entries are needed. After enabling a service (flag flip) and restarting the session, its own Google sign-in opens on first use. The same table with per-service GA status is in the `google-workspace-setup` skill.
 
 ## Security by default
 
