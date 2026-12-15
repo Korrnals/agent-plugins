@@ -7,7 +7,7 @@ Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks and People in VS Code 
 - **Nine MCP servers** (stdio, one per service): `gmail`, `drive`, `calendar`, `docs`, `sheets`, `tasks`, `slides`, `chat`, `people`. Each runs `mcp/run.sh <service>` via a thin `run-<service>.sh` stub.
 - **OAuth handled for you**: one-time browser sign-in, `access_type=offline` + `prompt=consent` are baked in, so refresh tokens are issued and the sign-in does not expire hourly.
 - **`google-workspace-setup` skill** - full Google Cloud Console walkthrough (APIs, consent screen, OAuth client, redirect URIs) and diagnostics.
-- **Destructive tools disabled out of the box**: `trash_*,mark_*_spam,create_filter` (overridable via `GW_DISABLED_TOOLS` in the creds file).
+- **Destructive tools disabled out of the box**: `trash_*,mark_*_spam,create_filter`. Leave `GW_DISABLED_TOOLS` unset to keep this default mask; set it to an explicitly empty value to disable the mask entirely (any other set of comma-separated wildcards in the creds file overrides the default).
 
 ## Requirements
 
