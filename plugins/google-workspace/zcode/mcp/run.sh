@@ -100,8 +100,12 @@ ARGS=(
 )
 
 # --- выключенные тулзы: маски через запятую, wildcard *
+# Primary default живёт в plugin.json (userConfig.disabledTools.default);
+# шелл-дефолт ниже — страховка при запуске вне манифеста (defense-in-depth).
+# Переменная unset: маска деструктивных тулзов trash_*,mark_*_spam,create_filter.
+# ЯВНО пустое значение (GW_DISABLED_TOOLS=) — осознанный отказ от маски: все тулзы доступны.
 # ${DISABLED[@]+...} — совместимость с bash 3.2/macOS: пустой массив под set -u
-IFS=',' read -ra DISABLED <<< "${GW_DISABLED_TOOLS:-}"
+IFS=',' read -ra DISABLED <<< "${GW_DISABLED_TOOLS-trash_*,mark_*_spam,create_filter}"
 for pat in ${DISABLED[@]+"${DISABLED[@]}"}; do
   pat="$(printf '%s' "$pat" | tr -d ' \t\r')"
   [ -n "$pat" ] && ARGS+=( "--ignore-tool" "$pat" )
