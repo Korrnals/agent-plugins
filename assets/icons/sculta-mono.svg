@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Sculta mono — isometric solid outline over a dashed turntable ring">
+  <!-- sculta-r1-mono (round 1, authored in-hub 2026-12-15, original work, pending owner verdict).
+       Derived from sculta-r1.svg, mass reduced to line art: isometric cube silhouette
+       (hexagon outline + inner Y edges, top edges heavier 0.9 -> sides 0.55) and the
+       dashed turntable ellipse (0.35). Inherits surrounding text colour via currentColor.
+  -->
+  <g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="12" cy="14.6" rx="8.2" ry="2.6" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="1.6 2.4"/>
+    <path d="M12 5.4 18.3 8.7 12 12 5.7 8.7 Z" stroke-opacity="0.9" stroke-width="1.4"/>
+    <path d="M5.7 8.7 V14.6 L12 17.9 V12" stroke-opacity="0.55" stroke-width="1.2"/>
+    <path d="M18.3 8.7 V14.6 L12 17.9" stroke-opacity="0.55" stroke-width="1.2"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sculta",
+  "version": "0.4.7",
+  "description": "Headless 3D modeling for your agent: the Sculta engine (pure-Rust, an independent alternative to headless Blender) as a stdio MCP server launched on demand via npx - no install step, no vendored code. Four tools (eval, inspect, tx, export) cover model evaluation, part inspection with lint checks, transactional edits and batched export. Requires Node.js >= 18 on this machine. Third-party upstream (GPL-3.0-or-later); this wrapper carries no upstream code. Docs: see the plugin homepage.",
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta"
+}
