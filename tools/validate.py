@@ -137,7 +137,9 @@ def check_neutral(obj, label: str) -> None:
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 ROOT_ALLOWED = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
-KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# always via .fullmatch(): '$' also matches before a trailing newline, so the
+# anchored 'gcw\n' would slip past a search/match-with-^...$ form
+KEBAB_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
 def check_root_manifest(path: Path) -> None:
@@ -149,7 +151,7 @@ def check_root_manifest(path: Path) -> None:
     extra = set(d) - ROOT_ALLOWED
     if extra:
         err(f"{path.relative_to(ROOT)}: fields outside the 1.0 schema (additionalProperties=false): {sorted(extra)}")
-    if d.get("name") and not KEBAB_RE.match(d["name"]):
+    if d.get("name") and not KEBAB_RE.fullmatch(d["name"]):
         err(f"{path.relative_to(ROOT)}: name not kebab-case: {d['name']}")
 
 
@@ -175,7 +177,7 @@ def check_skill_names(pack: Path) -> None:
         name = fm.get("name")
         if name != d.name:
             err(f"{sf.relative_to(ROOT)}: SKILL.md name '{name}' != directory '{d.name}' (VS Code silently skips the skill)")
-        elif not KEBAB_RE.match(str(name)):
+        elif not KEBAB_RE.fullmatch(str(name)):
             err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
 
 
@@ -670,7 +672,7 @@ def main() -> int:
         if not name:
             err("marketplace.json: plugin entry without 'name'")
             continue
-        if not isinstance(name, str) or not KEBAB_RE.match(name):
+        if not isinstance(name, str) or not KEBAB_RE.fullmatch(name):
             # the expected source path is composed from this name — a forged
             # name ('../x') would turn the source check into a filesystem
             # existence oracle outside plugins/
