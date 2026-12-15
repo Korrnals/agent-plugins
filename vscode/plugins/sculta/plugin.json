@@ -14,7 +14,7 @@
     "name": "Korrnals"
   },
   "repository": "https://github.com/Korrnals/agent-plugins/tree/main/vscode/plugins/sculta",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "skills": [
     "./skills"
   ]

@@ -6,7 +6,7 @@
 
 - Upstream project: [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) — Rust headless 3D modeling engine, licensed **GPL-3.0-or-later**.
 - npm package: [`sculta-3d`](https://www.npmjs.com/package/sculta-3d).
-- This hub plugin is a **thin wrapper**: it contains no upstream code and no upstream documentation text. The MCP server is fetched from npm by `npx` at launch and stays under its own license. The wrapper itself is licensed **Apache-2.0** (see `LICENSE`).
+- This hub plugin is a **thin wrapper**: it contains no upstream code and no upstream documentation text. The MCP server is fetched from npm by `npx` at launch and stays under its own license. The wrapper itself is licensed **MIT** (see `LICENSE`).
 
 ## What you get
 

@@ -63,4 +63,4 @@ runtime and a version older than the upstream `engines` floor.
 - The wrapper is versioned in lockstep with the npm package (wrapper
   0.4.7 == `sculta-3d` 0.4.7); server-side updates arrive through npm.
 - Licensing: upstream is GPL-3.0-or-later and is fetched separately by
-  `npx`; this wrapper carries no upstream code and is Apache-2.0.
+  `npx`; this wrapper carries no upstream code and is MIT.

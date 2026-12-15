@@ -9,7 +9,7 @@
   "author": {
     "name": "Korrnals"
   },
-  "license": "Apache-2.0",
+  "license": "MIT",
   "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/zcode",
   "repository": "https://github.com/wrong-nebula/sculta",
   "skills": "./skills",

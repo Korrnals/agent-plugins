@@ -6,6 +6,6 @@
   "author": {
     "name": "Korrnals"
   },
-  "license": "Apache-2.0",
+  "license": "MIT",
   "repository": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta"
 }
