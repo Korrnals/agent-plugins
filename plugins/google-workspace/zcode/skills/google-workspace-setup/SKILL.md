@@ -40,7 +40,7 @@ Gmail starts out of the box; the other eight servers ship disabled (`enabled: fa
 
 ## Disabling / enabling tools
 
-The plugin's `disabledTools` setting takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Changes apply on the next session start.
+The plugin's `disabledTools` setting takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Changes apply on the next session start. The field replaces the preset entirely; the preset — `trash_*,mark_*_spam,create_filter` — applies only while the field is untouched. Explicitly emptying the field disables the mask: nothing is blocked, the out-of-the-box defaults included.
 
 - **Deleting mail:** `trash_*` (restore via `untrash_*` stays available)
 - **Spam:** `mark_*_spam`
