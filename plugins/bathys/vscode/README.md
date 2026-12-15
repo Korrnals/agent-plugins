@@ -38,4 +38,4 @@
 
 ## Updating
 
-Re-run the one-liner installer (it is a safe in-place update), then restart the VS Code window. Plugin releases (this wrapper) are versioned independently of the Bathys product (currently 0.14.x).
+Re-run the one-liner installer (it is a safe in-place update), then restart the VS Code window. Plugin releases (this wrapper) are versioned independently of the Bathys product; check the installed versions with `bathys-doctor`.
