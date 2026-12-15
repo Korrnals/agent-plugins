@@ -185,6 +185,11 @@ def check_skill_names(pack: Path) -> None:
 # their own instance root. Instance mcp.json files allow no tokens at all.
 TOKEN_ZCODE_INSTANCE = "${ZCODE_PLUGIN_ROOT}"
 TOKEN_PLUGIN_ROOT = "${PLUGIN_ROOT}"
+# env is a config-interpolation channel only (spec v2): a value passes when
+# the WHOLE value is one ${user_config.*} placeholder — anything else
+# (launch-root tokens, embedded or partial interpolations, literals with
+# path semantics) is rejected by the allowlist in check_launch_paths.
+ENV_USER_CONFIG_RE = re.compile(r"\$\{user_config\.[A-Za-z0-9_]+\}")
 
 
 def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, token: str | None) -> None:
@@ -280,8 +285,12 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
                 err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
             elif val.startswith("/"):
                 err(f"{rel}: server '{sname}': env['{key}'] must not start with '/' — absolute values reach the child process env (LD_PRELOAD/PATH channel)")
-            elif "${ZCODE_PLUGIN_ROOT}" in val or "${PLUGIN_ROOT}" in val:
-                err(f"{rel}: server '{sname}': env['{key}'] must not carry a launch-root token — only ${{user_config.*}} placeholders belong in env")
+            elif val.startswith("~/"):
+                err(f"{rel}: server '{sname}': env['{key}'] must not start with '~/' — home-relative values reach the child process env")
+            elif ".." in val:
+                err(f"{rel}: server '{sname}': env['{key}'] must not contain '..' — traversal in env values is forbidden")
+            elif ENV_USER_CONFIG_RE.fullmatch(val) is None:
+                err(f"{rel}: server '{sname}': env['{key}'] '{val}': only full ${{user_config.*}} placeholders belong in env (the whole value must be one placeholder)")
 
 
 def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None) -> None:
