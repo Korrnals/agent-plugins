@@ -192,9 +192,9 @@ def check_skill_names(pack: Path) -> None:
             continue
         name = fm.get("name")
         if name != d.name:
-            err(f"{sf.relative_to(ROOT)}: SKILL.md name '{name}' != directory '{d.name}' (VS Code silently skips the skill)")
+            err(f"{sf.relative_to(ROOT)}: SKILL.md name {name!r} != directory '{d.name}' (VS Code silently skips the skill)")
         elif not KEBAB_RE.fullmatch(str(name)):
-            err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name}")
+            err(f"{sf.relative_to(ROOT)}: skill name not kebab-case: {name!r}")
 
 
 # Launch-path tokens per manifest flavor (spec v2; cascade wave 2 gate B):
@@ -581,7 +581,7 @@ def check_github_marketplace(root_marketplace: dict) -> None:
         if not entry_name_valid(name):
             # the malformed name is reported as the kebab defect it is and
             # joins no parity set — no 'version != None' cascade follows it
-            err(f".github/plugin/marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
+            err(f".github/plugin/marketplace.json: {name!r}: entry name must be kebab-case ({KEBAB_RE.pattern})")
             continue
         if name in gh_names:
             err(f".github/plugin/marketplace.json: duplicate entry '{name}'")
@@ -724,7 +724,7 @@ def main() -> int:
             # the expected source path is composed from this name — a forged
             # name ('../x') would turn the source check into a filesystem
             # existence oracle outside plugins/
-            err(f"marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
+            err(f"marketplace.json: {name!r}: entry name must be kebab-case ({KEBAB_RE.pattern})")
             continue
         if name in seen_names:
             err(f"marketplace.json: duplicate entry '{name}'")
