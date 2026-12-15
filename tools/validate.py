@@ -683,6 +683,12 @@ def check_mirror_parity() -> None:
          (deploy surface vs installable instance), WARN-only on the same
          pre-D2 registry terms as the mcp mirror.
 
+         Outside every gate: the skills correspondence between the plugin's
+         own zcode and vscode instances (plugins/<p>/zcode/skills vs
+         plugins/<p>/vscode/skills) — a deliberate pre-D2 risk, kept in
+         sync manually; it is not sha-gated and does not appear in WARN
+         output (unlike the wrapper mirrors above).
+
          Desync counts are never hardcoded in this docstring — they rot
          (cascade wave 4 finding); read the live list from the WARN output.
 
