@@ -36,7 +36,7 @@ This plugin connects Google's official remote MCP servers (GA: Gmail, Drive, Cal
 
 ## Enabling additional services
 
-Gmail starts out of the box; the other eight servers ship disabled (`enabled: false` in the plugin manifest). Enabling a service means flipping its `enabled` flag to `true` in the plugin's manifest (advanced; survives until the next plugin update re-copies it) — a friendlier per-service toggle in Configuration is a known ask. Every service uses the same OAuth client, so besides the flag the only per-service step is registering its redirect URI row in the same OAuth client (see the table in step 5; Gmail's `:3334` row is required up front). After enabling a service, restart the session — its own Google sign-in opens on first use.
+Gmail starts out of the box; the other eight servers ship disabled (`enabled: false` in the plugin's `.zcode-plugin/plugin.json`). Enabling a service means flipping its `enabled` flag to `true` in the plugin's `.zcode-plugin/plugin.json` (advanced; survives until the next plugin update re-copies it) — a friendlier per-service toggle in Configuration is a known ask. Every service uses the same OAuth client, so besides the flag the only per-service step is registering its redirect URI row in the same OAuth client (see the table in step 5; Gmail's `:3334` row is required up front). After enabling a service, restart the session — its own Google sign-in opens on first use.
 
 ## Disabling / enabling tools
 

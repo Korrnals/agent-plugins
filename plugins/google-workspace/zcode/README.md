@@ -63,7 +63,7 @@ Run the `/google-workspace-auth` command in any session — it re-opens the brow
 
 ## Enabling more services (Drive, Calendar, …)
 
-Gmail starts out of the box; the other eight servers ship disabled (`enabled: false` on their entries in the plugin manifest). Enabling a service means flipping its `enabled` flag to `true` in the plugin's manifest (advanced; survives until the next plugin update re-copies it) — a friendlier per-service toggle in Configuration is a known ask. Every service uses the same OAuth client, so besides the flag the only per-service step is registering its redirect URI row in the same Google Cloud Console OAuth client (Gmail's `:3334` row from Step 3 is required up front):
+Gmail starts out of the box; the other eight servers ship disabled (`enabled: false` on their entries in the plugin's `.zcode-plugin/plugin.json`). Enabling a service means flipping its `enabled` flag to `true` in the plugin's `.zcode-plugin/plugin.json` (advanced; survives until the next plugin update re-copies it) — a friendlier per-service toggle in Configuration is a known ask. Every service uses the same OAuth client, so besides the flag the only per-service step is registering its redirect URI row in the same Google Cloud Console OAuth client (Gmail's `:3334` row from Step 3 is required up front):
 
 | Service | Redirect URI |
 |---|---|
