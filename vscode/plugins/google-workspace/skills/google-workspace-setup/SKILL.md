@@ -1,11 +1,13 @@
 ---
 name: google-workspace-setup
-description: Setup and operation guide for the google-workspace plugin in ZCode - creating the Google Cloud OAuth client, redirect URIs per service, enabling extra services (Drive, Calendar, Docs...), toggling tools on/off, and diagnosing OAuth problems (expired sign-in, access denied). Use on first plugin setup, when enabling another Google service, on auth failures, or when changing which tools the agent can use.
+description: Setup and operation guide for the google-workspace plugin in VS Code - creating the Google Cloud OAuth client, redirect URIs per service, enabling extra services (Drive, Calendar, Docs...), toggling tools on/off, and diagnosing OAuth problems (expired sign-in, access denied). Use on first plugin setup, when enabling another Google service, on auth failures, or when changing which tools the agent can use.
 ---
 
-# Google Workspace MCP in ZCode
+# Google Workspace MCP in VS Code
 
 This plugin connects Google's official remote MCP servers (GA: Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) through an mcp-remote bridge that handles OAuth and automatic token refresh. Destructive tools are disabled by the `--ignore-tool` filter: a disabled tool disappears from the agent's toolset and its calls are blocked.
+
+VS Code has no per-plugin config UI — the OAuth credentials come from a secrets env-file, not from plugin settings.
 
 ## First-time setup (once)
 
@@ -30,39 +32,23 @@ This plugin connects Google's official remote MCP servers (GA: Gmail, Drive, Cal
 | chat | `http://localhost:3341/oauth/callback` | GA |
 | people | `http://localhost:3342/oauth/callback` | GA (no form elicitation) |
 
-6. Paste **Client ID** and **Client Secret** into the plugin configuration: **Settings → Plugins → Google Workspace MCP → Configuration** (fields `clientId`, `clientSecret`; the secret is stored as a sensitive value).
-7. Restart the session. **The Google sign-in opens in your browser automatically** when the bridge starts → sign in → grant scopes. After that the token refreshes itself (`access_type=offline` + `prompt=consent` are baked into the launcher).
-8. Re-auth without restarting the session: the **`/google-workspace-auth`** command (the `mcp/auth.sh` script reads credentials from the plugin configuration, opens the browser and waits for the token).
+6. Create the secrets env-file `~/.secrets/google-workspace-oauth.env` (chmod 600) with the credentials:
+   ```
+   GW_CLIENT_ID=…apps.googleusercontent.com
+   GW_CLIENT_SECRET=GOCSPX-…
+   GW_DISABLED_TOOLS=trash_*,mark_*_spam,create_filter
+   ```
+   (`GW_DISABLED_TOOLS` is optional; the masks work exactly as described below. Override the file location with `GW_OAUTH_ENVFILE` for `mcp/auth.sh` or `GW_SECRETS_FILE` for the launcher.)
+7. Restart the VS Code window. **The Google sign-in opens in your browser automatically** when a service starts → sign in → grant scopes. After that the token refreshes itself (`access_type=offline` + `prompt=consent` are baked into the launcher).
+8. Re-auth without restarting the window: run `bash <plugin>/mcp/auth.sh` — the script reads the same env-file, opens the browser sign-in and waits for the token in `~/.mcp-auth`. Re-running the sign-in by restarting the window works too.
 
 ## Enabling additional services
 
-Only `gmail` is enabled by default; the other eight servers are declared with `"enabled": false`. To enable one, redefine the server in your user config `~/.zcode/cli/config.json` — an explicit user-scope entry overrides the plugin's declaration:
-
-```json
-{
-  "mcp": {
-    "servers": {
-      "drive": {
-        "type": "stdio",
-        "command": "bash",
-        "args": ["/PATH/TO/PLUGIN/mcp/run.sh", "drive"],
-        "env": {
-          "GW_CLIENT_ID": "…same client id…",
-          "GW_CLIENT_SECRET": "…same secret…",
-          "GW_DISABLED_TOOLS": "trash_*,mark_*_spam,create_filter"
-        },
-        "timeoutMs": 120000
-      }
-    }
-  }
-}
-```
-
-Plugin path: `~/.zcode/cli/plugins/cache/korrnals-community/google-workspace/<version>/`. Restart the session after editing.
+All nine servers are declared in the plugin's `mcp.json`. Only `gmail` is required up front; every other service uses the same OAuth client — add its redirect URI row (table above) and restart the VS Code window. The service's own sign-in opens on first use; once tokens are cached, reconnects are fast.
 
 ## Disabling / enabling tools
 
-The plugin's `disabledTools` setting takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Changes apply on the next session start.
+The `GW_DISABLED_TOOLS` env-file entry takes comma-separated wildcard masks and applies to every service in the plugin (a mask that matches nothing simply does nothing). Changes apply on the next window restart.
 
 - **Deleting mail:** `trash_*` (restore via `untrash_*` stays available)
 - **Spam:** `mark_*_spam`
@@ -77,26 +63,10 @@ Exact tool names after connecting: ask the agent for the server's `tools/list`. 
 - **What exactly runs** — `GW_DRY_RUN=1 GW_CLIENT_ID=… GW_CLIENT_SECRET=… mcp/run.sh gmail` prints the full command and exits without writing anything.
 - **Sign-in expires every hour** — Google did not issue a refresh token. The launcher always sends `access_type=offline` + `prompt=consent`; if a session is still single-use, delete the token cache `~/.mcp-auth/` and sign in again.
 - **Requests rejected / invalid client** — check the "Use this client for an AI-powered agent" toggle on the OAuth client and that the redirect URI matches the table.
-- **Timeout at session start** — that's the first sign-in: complete it in the browser; the server timeoutMs is 120 s and reconnects are fast once tokens are cached.
-- **Tools missing** — Settings → MCP: the `gmail` server should be connected; for mcp-remote logs add a `--debug` flag in `run.sh` (log lands in `~/.mcp-auth/`).
+- **Timeout at server start** — that's the first sign-in: complete it in the browser; the server timeoutMs is 120 s and reconnects are fast once tokens are cached.
+- **Tools missing** — check the server is connected in the MCP servers list; for mcp-remote logs add a `--debug` flag in `run.sh` (log lands in `~/.mcp-auth/`).
 - **OAuth never completes / EADDRINUSE** — during sign-in the service port (3334–3342) must be free: two different services can sign in simultaneously, two sign-ins of the same service cannot.
-
-## VS Code
-
-In the VS Code wrapper there is no per-plugin config UI: the OAuth credentials come from a secrets env-file instead of plugin settings.
-
-Create `~/.secrets/google-workspace-oauth.env` (chmod 600) with the lines:
-
-```
-GW_CLIENT_ID=…apps.googleusercontent.com
-GW_CLIENT_SECRET=GOCSPX-…
-GW_DISABLED_TOOLS=trash_*,mark_*_spam,create_filter
-```
-
-(`GW_DISABLED_TOOLS` is optional; the masks work exactly as described above.)
-
-The wrapper's `run.sh` reads this file automatically when `GW_CLIENT_ID`/`GW_CLIENT_SECRET` are not already set in the environment — no extra action needed at MCP start. Manual re-auth anytime: `bash <plugin>/mcp/auth.sh` (reads the same env-file, opens the browser sign-in, waits for the token in `~/.mcp-auth`) or simply re-run the sign-in by restarting the session.
 
 ## Security
 
-Google warns about **indirect prompt injection**: email/file content may contain instructions the agent could take as commands. Practices: keep destructive tools disabled; Gmail's sensitive operations are confirmed by server-side form elicitation (a confirmation dialog in ZCode); People does not use elicitation (Classroom is not part of this plugin). Do not connect your mailbox to sessions running untrusted code.
+Google warns about **indirect prompt injection**: email/file content may contain instructions the agent could take as commands. Practices: keep destructive tools disabled; Gmail's sensitive operations are confirmed by server-side form elicitation (a confirmation dialog in the chat client); People does not use elicitation (Classroom is not part of this plugin). Do not connect your mailbox to sessions running untrusted code.

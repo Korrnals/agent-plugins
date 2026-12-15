@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # google-workspace plugin: универсальный лаунчер mcp-remote для официальных
-# MCP-серверов Google. Вызывается ZCode как stdio MCP-сервер:
+# MCP-серверов Google. Вызывается VS Code как stdio MCP-сервер:
 #   run.sh <service>   где service = gmail|drive|calendar|docs|sheets|slides|chat|tasks|people
 #
 # Креды OAuth приходят из настроек плагина (env GW_CLIENT_ID / GW_CLIENT_SECRET),
@@ -38,7 +38,7 @@ if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
 fi
 
 [ -n "${GW_CLIENT_ID:-}" ] && [ -n "${GW_CLIENT_SECRET:-}" ] || {
-  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни настройки плагина (Plugin Management → advanced settings)" >&2
+  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни secrets env-file ~/.secrets/google-workspace-oauth.env (override: GW_SECRETS_FILE)" >&2
   exit 1
 }
 case "${GW_CLIENT_ID}${GW_CLIENT_SECRET}" in
