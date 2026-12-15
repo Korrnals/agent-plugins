@@ -14,10 +14,11 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
   5. Manifest and marketplace descriptions are harness-neutral.
   6. Sources declared in marketplace.json must exist on disk.
   7. Instance layout (per spec v2 as implemented): each plugins/<p>/ holds
-     ONLY zcode/ and vscode/ instances — the spec §2 canon/ catalog is
-     DEFERRED (docs live per-instance); zcode/ must carry
-     .zcode-plugin/plugin.json, vscode/ must carry a 1.0 plugin.json at
-     its root.
+     ONLY registered channel instances — the registry is {zcode, vscode,
+     pi, hermes} (gate 15; the spec §2 canon/ catalog is DEFERRED, docs
+     live per-instance); zcode/ must carry .zcode-plugin/plugin.json,
+     vscode/ must carry a 1.0 plugin.json at its root, pi/ a package.json
+     with the `pi` key, hermes/ a 1.0 plugin.json at its root.
   8. zcode grammar purity: every zcode/agents/*.md has a tools: line with
      zcode-native builtins and plugin-namespaced MCP tools only — no
      Copilot names (codebase/runCommands/...), no bare mcp__<server>__.
@@ -43,6 +44,34 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      defect classes — VS Code silently ignores unknown names, so this gate
      is the missing signal; main still carries vintage content until the
      GCW converter line resyncs, hence WARN (rc stays 0).
+ 15. Channel registry (isolation directive, owner 15.12): plugins/<p>/ may
+     hold ONLY the known channels {zcode, vscode, pi, hermes} — any other
+     directory is an error. Every channel keeps its own isolated directory
+     tree: real file copies, byte-identical content allowed, shared paths
+     never; the symlink ban (check_symlinks) already spans plugins/**.
+ 16. pi package gate: plugins/<p>/pi/package.json — name @korrnals/<p>
+     (npm-publishable form, owner revision 15.12), keywords carry
+     'pi-package', `files` covers exactly the instance contents, the `pi`
+     key holds only documented resource keys (pi declares no MCP —
+     mcp.json stays a reference artifact), and the pi.subagents.agents /
+     pi-subagents.agents declaration agrees with the shipped agents/ tree
+     (declared without a tree, or a tree without the declaration, both
+     fail). pi agents grammar (for the wave that adds pi agents — none
+     exist today): lowercase builtins read/grep/find/ls/bash/edit/write
+     and mcp:<server>[/<tool>] only, anything else fails; frontmatter
+     without name or description fails too (pi-subagents silently skips
+     such files).
+ 17. hermes honesty gate: agents/ or commands/ inside a hermes instance is
+     an error — the portable Agent Plugins adapter has no channel
+     equivalent for either, so shipping them would silently never load.
+     hermes+pi mcp.json secrets gate: credentials in portable MCP env are
+     forbidden by the Hermes docs (CR-055-class) — secret-shaped keys with
+     literal values and credential-shaped literals under any key fail
+     closed; whole-value ${NAME} passthrough and pi's !command refs are
+     the sanctioned forms.
+ 18. Cross-channel isolation of manifests: no instance manifest may carry
+     ${ZCODE_PLUGIN_ROOT} outside the zcode channel or a path reference
+     into a sibling channel's tree (../zcode/..., plugins/<x>/<channel>/).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -486,6 +515,283 @@ def check_zcode_commands(zdir: Path) -> None:
         check_tools_whitelist(rel, tools, "zcode commands")
 
 
+# --- pi and hermes channels (phase 1 verified 2026-12-15, owner directive 15.12) ---
+
+ENV_PASSTHROUGH_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
+PI_MCP_SCHEMA = "https://pi.dev/schemas/mcp.schema.json"
+# Secret-shaped env KEY names (CR-055-class; Hermes portable MCP docs: "Values
+# declared in portable MCP env are visible package data, not a secret storage
+# mechanism. Do not place credentials in mcp.json."). Only literal (non-
+# passthrough) values under such keys fail — ${NAME} passthrough and pi's
+# !command secret-resolution refs are the sanctioned forms.
+SECRET_NAME_RE = re.compile(
+    r"(?i)(?:^|[_-])(?:token|secret|password|passwd|passphrase|api[_-]?key|private[_-]?key|credential)(?:$|[_-])"
+)
+CREDENTIAL_LITERAL_RES = (
+    re.compile(r"sk-[A-Za-z0-9_-]{10,}"),                        # OpenAI-style keys
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),                   # GitHub tokens
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),                 # GitHub fine-grained PATs
+    re.compile(r"AKIA[0-9A-Z]{16}"),                             # AWS access key ids
+    re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}"),                 # Slack tokens
+    re.compile(r"[?&](?:token|api[_-]?key|apikey|access[_-]?token)="),  # credentialed query strings
+    re.compile(r"://[^/\s@:]+:[^/\s@]+@"),                       # user:password@host URLs
+)
+
+
+def check_pi_reference_mcp(path: Path, root: Path) -> None:
+    """pi reference mcp.json: pi-native schema + launch/env contract. This file
+    is never loaded by pi from the package — a pi package cannot declare MCP
+    servers, so the artifact is merged into the user's ~/.pi/agent/mcp.json by
+    hand (README carries the instruction)."""
+    if not path.exists():
+        return
+    d = load_json(path)
+    if d and d.get("$schema") != PI_MCP_SCHEMA:
+        err(f"{path.relative_to(ROOT)}: $schema should be the pi MCP schema (pi-native reference form)")
+    check_channel_launch_paths(path, root)
+
+
+def check_portable_mcp_manifest(path: Path, root: Path) -> None:
+    """Hermes portable mcp.json: Agent Plugins 1.0 mcp schema + the portable
+    launch/env contract — NOT the zcode/vscode ${user_config.*} env contract
+    (portable packages pass user variables through as whole-value ${NAME}
+    entries). The root mcp.json loads when the package is enabled."""
+    if not path.exists():
+        return
+    d = load_json(path)
+    if d and d.get("$schema") != MCP_SCHEMA:
+        err(f"{path.relative_to(ROOT)}: $schema should be the Agent Plugins 1.0 mcp schema (portable package form)")
+    check_channel_launch_paths(path, root)
+
+
+def check_channel_launch_paths(manifest: Path, root: Path) -> None:
+    """Launch-path gate for the pi/hermes manifests: command/args follow the
+    same rules as the 1.0 flavors (bare names resolve on PATH, path-like
+    values must resolve to existing files inside the instance root, no
+    ${{...}} tokens — pi/hermes carry no hub launch-root token), and env
+    values must be whole-value ${{NAME}} passthrough entries or empty — the
+    sanctioned secret-free portable/pi forms. Deliberately not a reuse of
+    check_launch_paths: that gate enforces the zcode/vscode
+    ${{user_config.*}} env contract, which is not the portable one."""
+    if not manifest.exists():
+        return
+    d = load_json(manifest)
+    if not d:
+        return
+    rel = str(manifest.relative_to(ROOT))
+    servers = d.get("mcpServers")
+    if servers is None:
+        return
+    if not isinstance(servers, dict):
+        err(f"{rel}: mcpServers must be an object")
+        return
+    for sname, srv in servers.items():
+        if not isinstance(srv, dict):
+            err(f"{rel}: server '{sname}' must be an object")
+            continue
+        cmd = srv.get("command")
+        if cmd is not None and not isinstance(cmd, str):
+            err(f"{rel}: server '{sname}': command must be a string (got {type(cmd).__name__})")
+            cmd = None
+        if isinstance(cmd, str):
+            if not cmd.strip():
+                err(f"{rel}: server '{sname}': command is empty or whitespace-only — the server cannot launch")
+            else:
+                check_launch_value(rel, sname, "command", cmd, root, None)
+        args = srv.get("args")
+        if args is not None and not isinstance(args, list):
+            err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None:
+            for i, arg in enumerate(args):
+                if isinstance(arg, str):
+                    check_launch_value(rel, sname, f"args[{i}]", arg, root, None)
+                else:
+                    err(f"{rel}: server '{sname}': args[{i}] must be a string (got {type(arg).__name__})")
+        env = srv.get("env")
+        if env is None:
+            continue
+        if not isinstance(env, dict):
+            err(f"{rel}: server '{sname}': env must be an object")
+            continue
+        for key, val in env.items():
+            if not isinstance(val, str):
+                err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
+            elif not val:
+                continue  # an empty entry behaves as absent — legal
+            elif ENV_PASSTHROUGH_RE.fullmatch(val) is None:
+                err(f"{rel}: server '{sname}': env['{key}'] must be a whole-value ${{NAME}} passthrough (portable/pi form) or empty — literals are config, not packaging")
+
+
+def check_mcp_json_secrets(path: Path) -> None:
+    """Secrets gate over pi/hermes mcp.json (Hermes docs forbid credentials in
+    portable MCP env; CR-055-class for the hub). Two defect classes: a literal
+    (non-passthrough) value under a secret-shaped env KEY, and a
+    credential-shaped literal under ANY key in env/command/args."""
+    if not path.exists():
+        return
+    d = load_json(path)
+    if not d:
+        return
+    servers = d.get("mcpServers")
+    if not isinstance(servers, dict):
+        return  # shape defects belong to the launch-path gates
+    rel = str(path.relative_to(ROOT))
+    for sname, srv in servers.items():
+        if not isinstance(srv, dict):
+            continue
+        env = srv.get("env")
+        if isinstance(env, dict):
+            for key, val in env.items():
+                if not isinstance(val, str) or not val:
+                    continue
+                if ENV_PASSTHROUGH_RE.fullmatch(val) or val.startswith("!"):
+                    continue  # sanctioned passthrough / secret-resolution forms
+                if SECRET_NAME_RE.search(str(key)):
+                    err(f"{rel}: server '{sname}': env '{key}' carries a literal value — credentials are forbidden in mcp.json (use a whole-value ${{NAME}} passthrough)")
+                    continue
+                for cre in CREDENTIAL_LITERAL_RES:
+                    if cre.search(val):
+                        err(f"{rel}: server '{sname}': env '{key}' matches a credential literal pattern — secrets are forbidden in mcp.json")
+                        break
+        for field in ("command", "args"):
+            vals = srv.get(field)
+            if isinstance(vals, str):
+                vals = [vals]
+            if not isinstance(vals, list):
+                continue
+            for v in vals:
+                if not isinstance(v, str):
+                    continue
+                for cre in CREDENTIAL_LITERAL_RES:
+                    if cre.search(v):
+                        err(f"{rel}: server '{sname}': {field} value matches a credential literal pattern — secrets are forbidden in mcp.json")
+                        break
+
+
+CROSS_CHANNEL_PATH_RE = re.compile(r"(?:\.\./|plugins/[A-Za-z0-9-]+/)(?:zcode|vscode|pi|hermes)/")
+
+
+def check_cross_channel_references(manifest: Path, pack_name: str, channel: str) -> None:
+    """Isolation directive (owner, 15.12): a manifest of one channel must not
+    reach into another channel's tree — no sibling-channel path references
+    and, outside the zcode channel, no ${{ZCODE_PLUGIN_ROOT}} launch token.
+    Raw-text scan so a reference nested in any field is caught; references
+    into the manifest's OWN channel tree (a homepage URL, say) pass."""
+    if not manifest.exists():
+        return
+    text = manifest.read_text(encoding="utf-8", errors="replace")
+    rel = str(manifest.relative_to(ROOT))
+    own_prefix = f"plugins/{pack_name}/{channel}/"
+    for m in CROSS_CHANNEL_PATH_RE.finditer(text):
+        if m.group(0).startswith(own_prefix):
+            continue
+        err(f"{rel}: cross-channel path reference '{m.group(0)}' — channels are isolated trees (no shared paths)")
+    if channel != "zcode" and TOKEN_ZCODE_INSTANCE in text:
+        err(f"{rel}: ${{ZCODE_PLUGIN_ROOT}} token outside the zcode channel — channels are isolated trees")
+
+
+def check_pi_package(pack: Path) -> None:
+    """pi-package manifest gate (npm-publishable form, owner revision 15.12):
+    name must be @korrnals/<plugin>, keywords must carry 'pi-package', `files`
+    must cover exactly the instance contents (npm-implicit entries excluded;
+    an entry pointing at nothing is dead packaging), and the `pi` key may hold
+    only documented resource keys. The agent-dir consistency rule runs both
+    ways: pi.subagents.agents (or pi-subagents.agents) declared without a
+    shipped agents/ tree, and an agents/ tree without the declaration, both
+    fail — the extension silently ignores undeclared agent dirs and a dangling
+    declaration is dead config (do NOT create subagents for agent-less
+    plugins)."""
+    pj = pack / "pi" / "package.json"
+    if not pj.is_file():
+        return  # missing manifest reported by check_instance_layout
+    d = load_json(pj)
+    if not d:
+        return
+    rel = str(pj.relative_to(ROOT))
+    name = d.get("name")
+    if name != f"@korrnals/{pack.name}":
+        err(f"{rel}: name must be '@korrnals/{pack.name}' (npm-publishable form, owner revision 15.12; got {name!r})")
+    keywords = d.get("keywords")
+    if not isinstance(keywords, list) or "pi-package" not in keywords:
+        err(f"{rel}: keywords must include 'pi-package' (Pi package gallery eligibility)")
+    if not d.get("version"):
+        err(f"{rel}: missing 'version' (the package update axis)")
+    pi = d.get("pi")
+    if not isinstance(pi, dict):
+        err(f"{rel}: missing 'pi' manifest object (resource declarations live there)")
+        pi = {}
+    bad_keys = set(pi) - PI_RESOURCE_KEYS
+    if bad_keys:
+        err(f"{rel}: keys outside the pi manifest resource set {sorted(PI_RESOURCE_KEYS)}: {sorted(bad_keys)} (pi declares no MCP — mcp.json stays a reference artifact)")
+    files = d.get("files")
+    if not isinstance(files, list) or not files:
+        err(f"{rel}: 'files' must be a non-empty array covering the instance contents (npm-publishable form)")
+    else:
+        implicit = {"package.json"} | README_LICENSE_EXTRA
+        covered: set = set()
+        for e in files:
+            if not isinstance(e, str) or not e.strip():
+                err(f"{rel}: files entry must be a non-empty string (got {e!r})")
+                continue
+            clean = e.removeprefix("./").rstrip("/")
+            if not clean or ".." in Path(clean).parts or Path(clean).is_absolute():
+                err(f"{rel}: files entry '{e}' must be a relative path without '..'")
+                continue
+            covered.add(clean.split("/")[0])
+            if not (pack / "pi" / clean).exists():
+                err(f"{rel}: files entry '{e}' does not exist inside the pi instance (dead packaging entry)")
+        on_disk = {c.name for c in (pack / "pi").iterdir() if c.name not in implicit}
+        uncovered = sorted(on_disk - covered)
+        if uncovered:
+            err(f"{rel}: 'files' does not cover pi-instance artifacts: {uncovered} (files must cover exactly the instance contents)")
+    declared = (isinstance(pi.get("subagents"), dict) and "agents" in pi["subagents"]) or (
+        isinstance(d.get("pi-subagents"), dict) and "agents" in d["pi-subagents"]
+    )
+    has_agents = (pack / "pi" / "agents").is_dir()
+    if declared and not has_agents:
+        err(f"{rel}: pi.subagents.agents declared but no pi agents/ tree shipped — dead declaration (do NOT create subagents for agent-less plugins)")
+    if has_agents and not declared:
+        err(f"{rel}: pi agents/ tree shipped without a pi.subagents.agents (or pi-subagents.agents) declaration — pi-subagents would silently never load them")
+
+
+def check_pi_agents_grammar(pidir: Path) -> None:
+    """pi agent grammar gate — for the wave that adds pi agents (none exist
+    today). pi-subagents `tools` is a strict allowlist: lowercase builtins
+    read/grep/find/ls/bash/edit/write (phase-1 finding, pi docs) and MCP forms
+    mcp:<server>[/<tool>] only — anything else fails (Pi fails the child
+    before its first turn on unknown names, so the defect is loud at runtime;
+    the gate makes it loud at packaging time). Frontmatter without name or
+    description is the silent-skip defect class: pi-subagents skips such
+    files without any warning. An omitted tools: line is legal for pi — the
+    child receives Pi's builtin tools."""
+    agents = pidir / "agents"
+    if not agents.is_dir():
+        return
+    for md in sorted(agents.rglob("*.md")):
+        rel = str(md.relative_to(ROOT))
+        m = FRONTMATTER_RE.match(read_text_normalized(md))
+        if not m:
+            err(f"{rel}: no frontmatter — pi-subagents requires name/description there")
+            continue
+        if yaml is not None:
+            try:
+                fm = yaml.safe_load(m.group(1))
+            except Exception:
+                fm = None  # parse failure already reported by check_frontmatter
+            if isinstance(fm, dict):
+                missing = [k for k in ("name", "description") if not fm.get(k)]
+                if missing:
+                    err(f"{rel}: frontmatter missing {missing} — pi-subagents silently skips the file")
+        tools = extract_tools(m.group(1))
+        if tools is None:
+            continue
+        for t in tools:
+            base = t.strip(" '\"")
+            if base in PI_BUILTIN_OK or PI_MCP_TOOL_RE.fullmatch(base):
+                continue
+            err(f"{rel}: tool '{base}' outside the pi grammar ({', '.join(sorted(PI_BUILTIN_OK))}, mcp:<server>[/<tool>])")
+
+
 # P3 vscode tools-grammar lint (defect class 14): (plugin, category) ->
 # {agent file relpath -> offending tokens}. Flushed as one WARN per
 # (plugin, category) — the mirror-parity summary style. Module-level state
@@ -590,40 +896,83 @@ def instance_version(instance: Path, zcode: bool = True) -> str | None:
     return None
 
 
-# spec v2 §3: per-instance artifact whitelists. Entries outside the whitelist
-# are cross-channel infection classes (e.g. a zcode agents/ dir inside a
-# vscode instance, or an instance manifest in the wrong channel). README and
-# LICENSE-side extras are allowed as EXACT names only (case-insensitive) — a
-# prefix rule would wave through e.g. README.old or LICENSE.suspect.sh.
+# spec v2 §3 + channel registry (owner isolation directive, 15.12): per-channel
+# artifact whitelists. Entries outside the whitelist are cross-channel infection
+# classes (e.g. a zcode agents/ dir inside a vscode instance, or an instance
+# manifest in the wrong channel). README and LICENSE-side extras are allowed as
+# EXACT names only (case-insensitive) — a prefix rule would wave through e.g.
+# README.old or LICENSE.suspect.sh.
 README_LICENSE_EXTRA = {"readme.md", "readme", "license", "license.md", "license.txt", "notice"}
-INSTANCE_FORBIDDEN = {
-    "zcode": {"plugin.json", "com.github.copilot"},  # zcode manifest lives at .zcode-plugin/plugin.json
-    "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
-}
+KNOWN_CHANNELS = ("zcode", "vscode", "pi", "hermes")
 ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
 VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
+# pi: npm-publishable package (owner revision 15.12) — agents/prompts/extensions
+# are already whitelisted so the agent-conversion wave needs no whitelist change;
+# the pi grammar gate polices them instead. CHANGELOG.md feeds Pi's optional
+# changelog surface. hermes: portable Agent Plugins v1.0 subset only.
+PI_INSTANCE_ALLOWED = {"package.json", "skills", "agents", "prompts", "extensions", "themes", "mcp.json", "mcp", "CHANGELOG.md"}
+HERMES_INSTANCE_ALLOWED = {"plugin.json", "skills", "mcp.json", "mcp"}
+CHANNEL_ALLOWED = {
+    "zcode": ZCODE_INSTANCE_ALLOWED,
+    "vscode": VSCODE_INSTANCE_ALLOWED,
+    "pi": PI_INSTANCE_ALLOWED,
+    "hermes": HERMES_INSTANCE_ALLOWED,
+}
+# Forbidden artifacts per channel; the report names WHY each set is forbidden.
+# hermes agents//commands/ is the honesty gate: the portable adapter has no
+# channel equivalent, so such content would silently never load.
+CHANNEL_FORBIDDEN = {
+    "zcode": {"plugin.json", "com.github.copilot"},  # zcode manifest lives at .zcode-plugin/plugin.json
+    "vscode": {".zcode-plugin"},  # vscode manifest lives at plugin.json
+    "pi": set(),
+    "hermes": {"agents", "commands"},
+}
+CHANNEL_FORBIDDEN_WHY = {
+    "zcode": "forbidden artifact (spec v2 §3: the zcode manifest lives at .zcode-plugin/plugin.json)",
+    "vscode": "forbidden artifact (spec v2 §3: the vscode manifest lives at plugin.json)",
+    "pi": "forbidden artifact",
+    "hermes": "no channel equivalent — the portable Agent Plugins adapter does not load it, the content would silently never work (honesty gate)",
+}
+
+# pi agent grammar (phase-1 findings, pi docs cli.md + pi-subagents docs/agents.md;
+# brief 15.12 — strict set, the wave that needs more reopens the gate): lowercase
+# builtins read/grep/find/ls/bash/edit/write and MCP forms mcp:<server>[/<tool>].
+PI_BUILTIN_OK = {"read", "grep", "find", "ls", "bash", "edit", "write"}
+PI_MCP_TOOL_RE = re.compile(r"mcp:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.*-]+)?")
+# Documented `pi` manifest resource keys (pi docs packages.md). pi declares no
+# MCP servers — mcp.json stays a reference artifact (owner decision, MVP).
+PI_RESOURCE_KEYS = {"extensions", "skills", "prompts", "themes", "image", "video", "changelogPath"}
 
 
 def check_instance_layout(pack: Path) -> None:
     rel = str(pack.relative_to(ROOT))
-    zdir, vdir = pack / "zcode", pack / "vscode"
+    zdir = pack / "zcode"
+    # Channel registry gate (owner isolation directive, 15.12): only the four
+    # registered channels may exist under plugins/<p>/ — anything else is an
+    # unknown channel and fails, so a new harness never lands as a silent
+    # sibling directory.
+    unknown = [d.name for d in sorted(pack.iterdir()) if d.is_dir() and d.name not in KNOWN_CHANNELS]
+    if unknown:
+        err(f"{rel}: unknown channel directory — registry is {', '.join(KNOWN_CHANNELS)}: {sorted(unknown)}")
     if not (zdir / ".zcode-plugin" / "plugin.json").is_file():
         err(f"{rel}/zcode: .zcode-plugin/plugin.json missing — zcode cannot install this instance")
-    if not (vdir / "plugin.json").is_file():
+    if not (pack / "vscode" / "plugin.json").is_file():
         err(f"{rel}/vscode: plugin.json missing at the instance root (Agent Plugins 1.0 requires it)")
-    leftovers = [d.name for d in pack.iterdir() if d.name not in ("zcode", "vscode")]
-    if leftovers:
-        err(f"{rel}: channel artifacts outside the instances: {sorted(leftovers)}")
-    for inst_name, allowed in (("zcode", ZCODE_INSTANCE_ALLOWED), ("vscode", VSCODE_INSTANCE_ALLOWED)):
+    if (pack / "pi").is_dir() and not (pack / "pi" / "package.json").is_file():
+        err(f"{rel}/pi: package.json missing — pi cannot install this package (the `pi` manifest lives there)")
+    if (pack / "hermes").is_dir() and not (pack / "hermes" / "plugin.json").is_file():
+        err(f"{rel}/hermes: plugin.json missing at the instance root (portable Agent Plugins 1.0 requires it)")
+    for inst_name in KNOWN_CHANNELS:
         inst = pack / inst_name
         if not inst.is_dir():
             continue
-        for bad in sorted(INSTANCE_FORBIDDEN[inst_name]):
+        allowed = CHANNEL_ALLOWED[inst_name]
+        for bad in sorted(CHANNEL_FORBIDDEN[inst_name]):
             if (inst / bad).exists():
-                err(f"{rel}/{inst_name}: '{bad}' present — forbidden artifact in the {inst_name} instance (spec v2 §3)")
+                err(f"{rel}/{inst_name}: '{bad}' present — {CHANNEL_FORBIDDEN_WHY[inst_name]}")
         for child in sorted(inst.iterdir()):
             # forbidden artifacts are reported once above — no double report
-            if child.name in allowed or child.name in INSTANCE_FORBIDDEN[inst_name] or child.name.lower() in README_LICENSE_EXTRA:
+            if child.name in allowed or child.name in CHANNEL_FORBIDDEN[inst_name] or child.name.lower() in README_LICENSE_EXTRA:
                 continue
             err(f"{rel}/{inst_name}: artifact '{child.name}' is outside the {inst_name} instance whitelist — likely cross-channel infection (spec v2 §3)")
     zman = load_json(zdir / ".zcode-plugin" / "plugin.json") if (zdir / ".zcode-plugin" / "plugin.json").exists() else None
@@ -903,6 +1252,21 @@ def main() -> int:
             wv = instance_version(wrap, zcode=False)
             if has_version and wv and wv != entry_version:
                 err(f"{name}: vscode wrapper version {wv} != marketplace.json {entry.get('version')}")
+        # pi / hermes channel versions join the same parity rule (owner
+        # revision 15.12: version = the hub plugin version, npm form)
+        for channel, manifest_rel, label in (
+            ("pi", "pi/package.json", "pi instance package.json"),
+            ("hermes", "hermes/plugin.json", "hermes instance plugin.json"),
+        ):
+            manifest = source.parent / channel / manifest_rel.rsplit("/", 1)[-1]
+            if not manifest.is_file():
+                continue  # the channel is optional per plugin
+            d = load_json(manifest)
+            ver = d.get("version") if d else None
+            if not ver:
+                err(f"{name}: {label} has no version field")
+            elif has_version and ver != entry_version:
+                err(f"{name}: marketplace.json version {entry.get('version')} != {label} version {ver}")
 
     # legacy wrappers keep their own validation
     wrap_base = ROOT / "vscode" / "plugins"
@@ -936,7 +1300,7 @@ def main() -> int:
         if not pack.is_dir():
             continue
         check_instance_layout(pack)
-        for inst_name, is_vscode in (("zcode", False), ("vscode", True)):
+        for inst_name in KNOWN_CHANNELS:
             inst = pack / inst_name
             if not inst.is_dir():
                 continue
@@ -946,7 +1310,7 @@ def main() -> int:
                 d = load_json(manifest)
                 if d:
                     check_neutral(d, f"plugins/{pack.name}/{inst_name}")
-                    if inst_name == "vscode":
+                    if inst_name in ("vscode", "hermes"):
                         check_root_manifest(manifest)
             check_skill_names(inst)
             if inst_name == "zcode":
@@ -954,10 +1318,28 @@ def main() -> int:
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
                 check_zcode_purity(inst)
                 check_zcode_commands(inst)
-            else:
+                check_cross_channel_references(inst / ".zcode-plugin" / "plugin.json", pack.name, inst_name)
+                check_cross_channel_references(inst / "mcp.json", pack.name, inst_name)
+            elif inst_name == "vscode":
                 check_launch_paths(inst / "plugin.json", inst, TOKEN_PLUGIN_ROOT)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=True, token=None)
                 check_vscode_purity(inst, pack.name)
+                check_cross_channel_references(inst / "plugin.json", pack.name, inst_name)
+                check_cross_channel_references(inst / "mcp.json", pack.name, inst_name)
+            elif inst_name == "pi":
+                check_pi_package(pack)
+                check_pi_agents_grammar(inst)
+                pi_mcp = inst / "mcp.json"
+                check_pi_reference_mcp(pi_mcp, inst)
+                check_mcp_json_secrets(pi_mcp)
+                check_cross_channel_references(inst / "package.json", pack.name, inst_name)
+                check_cross_channel_references(pi_mcp, pack.name, inst_name)
+            elif inst_name == "hermes":
+                hermes_mcp = inst / "mcp.json"
+                check_portable_mcp_manifest(hermes_mcp, inst)
+                check_mcp_json_secrets(hermes_mcp)
+                check_cross_channel_references(inst / "plugin.json", pack.name, inst_name)
+                check_cross_channel_references(hermes_mcp, pack.name, inst_name)
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
@@ -984,7 +1366,7 @@ def main() -> int:
         # never claim "all checks passed" from a degraded run
         print(f"{DEGRADED_LINE} — run completed without strict checks")
         return 0
-    ok_line = "OK: instances, manifests, grammar purity, parity, neutrality — all checks passed"
+    ok_line = "OK: instances, manifests, channels, grammar purity, parity, neutrality — all checks passed"
     if warnings:
         print(f"{ok_line} ({len(warnings)} warning(s))")
     else:
