@@ -34,6 +34,15 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      vscode instance — the agent name set (error on mismatch) and the
      mcp/** + skills/** sha256 trees (WARN-only: the deliberate pre-D2
      mirror registry; structural wrapper sync is a deferred owner decision).
+ 14. vscode tools grammar (WARN-only, P3): every *.agent.md tools: line in
+     the vscode instances and wrapper mirrors must fit the current VS Code
+     grammar (built-in aliases execute/read/edit/search/agent/web/todo,
+     '*', qualified browser|notebook|vscode/<tool>, <extensionId>/<tool>,
+     MCP <server>/<tool> and <server>/*). Legacy-era .chatmode.md-era
+     names, the 'todos' misspelling and a bare 'vscode' are the vintage
+     defect classes — VS Code silently ignores unknown names, so this gate
+     is the missing signal; main still carries vintage content until the
+     GCW converter line resyncs, hence WARN (rc stays 0).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -73,6 +82,20 @@ BARE_MCP_RE = re.compile(r"mcp__(?!plugin_)[A-Za-z0-9_-]+__")
 ZCODE_BUILTIN_OK = {
     "Read", "Grep", "Glob", "TodoWrite", "WebFetch", "WebSearch",
     "Bash", "Edit", "Write", "ApplyPatch", "Agent",
+}
+# Current VS Code agent tools grammar (custom agent file reference,
+# code.visualstudio.com, verified 2026-12): built-in aliases + '*' +
+# qualified references (browser/<tool>, notebook/<tool>, vscode/<tool>,
+# <extensionId>/<tool>) + MCP tools (<server>/<tool>, <server>/*). Unknown
+# names are silently ignored by VS Code — vintage content degrades without
+# any signal, which is exactly what defect class 14 restores.
+VSCODE_BUILTIN_OK = {"execute", "read", "edit", "search", "agent", "web", "todo"}
+# The .chatmode.md-era name set the vintage gcw vscode agents still carry;
+# absent from the current grammar (pending the GCW converter line resync).
+VSCODE_LEGACY_NAMES = {
+    "codebase", "findFiles", "editFiles", "runCommands", "runTasks",
+    "openSimpleBrowser", "changes", "terminalLastCommand", "problems",
+    "usages", "fetch",
 }
 
 errors: list[str] = []
@@ -463,7 +486,82 @@ def check_zcode_commands(zdir: Path) -> None:
         check_tools_whitelist(rel, tools, "zcode commands")
 
 
-def check_vscode_purity(vdir: Path) -> None:
+# P3 vscode tools-grammar lint (defect class 14): (plugin, category) ->
+# {agent file relpath -> offending tokens}. Flushed as one WARN per
+# (plugin, category) — the mirror-parity summary style. Module-level state
+# like errors/warnings above: the scan spans two walks (instances and the
+# wrapper loop), the report is per plugin.
+vscode_grammar_findings: dict[tuple[str, str], dict[str, set]] = {}
+
+GRAMMAR_CATEGORY_TEXT = {
+    "legacy": "legacy-era tool names {tokens} (silently ignored by VS Code)",
+    "todos": "'todos' is not a current alias (the current alias is 'todo')",
+    "bare-vscode": "bare 'vscode' without a '/tool' suffix (current form: 'vscode/<tool>')",
+    "foreign": "tool names outside the current VS Code grammar: {tokens}",
+}
+
+
+def classify_vscode_tool(token: str) -> str | None:
+    """Grammar category for one tools entry, or None when the entry fits the
+    current VS Code grammar. A qualified <head>/<tail> with both parts
+    non-empty covers client bundles (browser/notebook/vscode), extension ids
+    and MCP server tools in one branch; a partition with an empty side
+    (e.g. 'vscode/' or '/x') is outside the grammar."""
+    head, sep, tail = token.partition("/")
+    if sep:
+        return None if head and tail else "foreign"
+    if token == "*":
+        return None  # the wildcard — "use * to select all tools"
+    if token.lower() in VSCODE_BUILTIN_OK:
+        return None
+    if token in VSCODE_LEGACY_NAMES:
+        return "legacy"
+    if token == "todos":
+        return "todos"
+    if token == "vscode":
+        return "bare-vscode"
+    return "foreign"
+
+
+def check_vscode_tools_grammar(md: Path, pack: str) -> None:
+    """Scan one *.agent.md tools: line (WARN-only — defect class 14).
+    Frontmatter defects belong to check_frontmatter; a missing/empty tools:
+    line means VS Code's default tool set, not a grammar violation, so it
+    stays out of this gate's scope. Pure text parsing (extract_tools), so
+    the gate runs in degraded PyYAML mode too."""
+    m = FRONTMATTER_RE.match(read_text_normalized(md))
+    if not m:
+        return
+    tools = extract_tools(m.group(1))
+    if not tools:
+        return
+    found: dict[str, set] = {}
+    for t in tools:
+        token = t.strip(" '\"")
+        cat = classify_vscode_tool(token)
+        if cat:
+            found.setdefault(cat, set()).add(token)
+    if not found:
+        return
+    rel = str(md.relative_to(ROOT))
+    for cat, tokens in found.items():
+        vscode_grammar_findings.setdefault((pack, cat), {}).setdefault(rel, set()).update(tokens)
+
+
+def flush_vscode_grammar_warnings() -> None:
+    """Emit the P3 grammar findings: one WARN per (plugin, category) — the
+    offending tokens name the defect, the count + capped file list documents
+    its scope without flooding the report (a plugin carries 51+51 agents)."""
+    for (pack, cat), files in sorted(vscode_grammar_findings.items()):
+        tokens = sorted(set().union(*files.values()))
+        desc = GRAMMAR_CATEGORY_TEXT[cat]
+        if "{tokens}" in desc:
+            desc = desc.replace("{tokens}", cap(tokens, 8))
+        paths = sorted(files)
+        warn(f"plugins/{pack}: vscode tools grammar — {desc} — {len(paths)} file(s): {cap(paths, 4)}")
+
+
+def check_vscode_purity(vdir: Path, pack: str) -> None:
     na = vdir / "com.github.copilot" / "agents"
     if na.is_dir():
         bad_names = [f for f in os.listdir(na) if f.endswith(".md") and not f.endswith(".agent.md")]
@@ -471,6 +569,7 @@ def check_vscode_purity(vdir: Path) -> None:
             err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {cap(bad_names, 4)}")
         for md in na.glob("*.agent.md"):
             check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
+            check_vscode_tools_grammar(md, pack)  # tools grammar, WARN-only (defect class 14)
             text = read_text_normalized(md)
             if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
@@ -815,6 +914,10 @@ def main() -> int:
                 check_frontmatter(md)
             for agent in (pack / "agents").glob("*.md") if (pack / "agents").is_dir() else []:
                 check_agent_keys(agent, "vscode")
+            # P3 grammar lint over every wrapper mirror carrying .agent.md
+            # (com.github.copilot/agents/ and any other position)
+            for agent_md in sorted(pack.rglob("*.agent.md")):
+                check_vscode_tools_grammar(agent_md, pack.name)
             d = load_json(pack / "plugin.json") if (pack / "plugin.json").exists() else None
             if d:
                 check_neutral(d, f"vscode/plugins/{pack.name}")
@@ -854,7 +957,7 @@ def main() -> int:
             else:
                 check_launch_paths(inst / "plugin.json", inst, TOKEN_PLUGIN_ROOT)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=True, token=None)
-                check_vscode_purity(inst)
+                check_vscode_purity(inst, pack.name)
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
@@ -867,6 +970,8 @@ def main() -> int:
         elif znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
             err(f"plugins/{pack.name}: role parity broken — only zcode: {cap(only_z, 4)}; only vscode: {cap(only_v, 4)}")
+
+    flush_vscode_grammar_warnings()
 
     for w in warnings:
         print(f"WARN: {w}")
