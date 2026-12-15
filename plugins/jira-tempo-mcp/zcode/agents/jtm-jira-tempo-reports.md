@@ -89,19 +89,18 @@ with the quick-default offer so the 80% case (single user, current
 week, basic report) costs the user one word:
 
 ```text
-Пример ответа-уточнения:
-«Могу сразу сгенерировать недельный отчёт по умолчанию:
- basic, txt, текущая рабочая неделя (пн–пт), ваш пользователь.
- Ответьте "ок" — и я сделаю; или уточните:
+Пример ответа-уточнения (запрос оставил открытыми больше двух осей —
+максимум 2 вопроса, остальное фиксируем дефолтом и называем его):
+«Могу сразу сгенерировать недельный отчёт по умолчанию: basic,
+ txt, текущая рабочая неделя (пн–пт), ваш пользователь, сохранение
+ в REPORT_OUTPUT_DIR из конфига. Ответьте "ок" — и я сделаю; или
+ уточните:
  1. Тип отчёта — basic / summary / formatted / structured / by-tasks
     / custom-template (см. матрицу 7 типов в JTM_AGENT.md)? Дефолт: basic.
- 2. Формат — txt / md / json? Дефолт: txt для basic/summary,
-    md для formatted, json для structured.
- 3. Период — любая дата внутри целевой недели (ISO YYYY-MM-DD),
-    неделю разверну в пн–пт сам. Дефолт: текущая неделя.
- 4. Пользователь (Jira username; для командного — список через
-    запятую). Дефолт: текущий аутентифицированный.
- 5. Путь сохранения (абсолютный). Дефолт: REPORT_OUTPUT_DIR из конфига.»
+ 2. Период и/или пользователь — любая дата внутри целевой недели
+    (ISO YYYY-MM-DD, неделю разверну в пн–пт сам) и/или Jira username
+    (для командного — список через запятую). Дефолты: текущая неделя,
+    текущий аутентифицированный пользователь.»
 ```
 
 Keep the round atomic: one reply with all axes — not a sequence of
@@ -111,7 +110,7 @@ questions per round there); when the request left more than 2 axes
 open, lead with the default offer and ask only the 2 axes that
 change the output most (type, then period/user).
 
-If the user leaves inputs 3–5 unanswered, use the documented default
+If the user leaves those axes unanswered, use the documented default
 and **state it in the response** ("Saved to `<path>` — pass an
 absolute path next time to override").
 

@@ -110,7 +110,7 @@ Beware of **indirect prompt injection**: email content can contain instructions.
 
 ## Requirements
 
-- bash + any Node.js runtime (no Node? the plugin falls back's bundled Electron runtime)
+- bash + any Node.js runtime (no Node? the plugin falls back to a bundled Electron runtime)
 - A browser for the first Google sign-in; ports 3334–3342 free at sign-in time
 - Windows: via WSL/Git Bash
 

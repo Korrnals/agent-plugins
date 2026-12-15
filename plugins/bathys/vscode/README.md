@@ -10,7 +10,7 @@
 
 ## Requirements
 
-- Python ≥ 3.10 and the `bathys` package installed on this machine. The plugin does **not** vendor the server: its launcher resolves the binary in order `bathysBin` plugin setting → official venv (`~/.local/share/bathys/venv/bin/bathys`) → `PATH`.
+- Python ≥ 3.10 and the `bathys` package installed on this machine. The plugin does **not** vendor the server: its launcher (`mcp/run.sh`) resolves the binary in order `BATHYS_BIN` env var → official venv (`~/.local/share/bathys/venv/bin/bathys`) → `PATH`.
 - SearXNG does not need a manual setup - the backend starts automatically on the first search (external instance → docker/podman → native mode).
 
 ## Setup (2 minutes)
@@ -23,8 +23,8 @@
 
    If Bathys is already installed, the plugin works as is; the `bathys-setup` skill (installed with this plugin) walks through installation and `bathys-doctor` diagnostics in VS Code.
 
-2. **Plugin Management → bathys → Configuration** (only if the binary is neither in the venv nor on `PATH`):
-   - `bathysBin` - full path to the `bathys` executable.
+2. **Environment variable** (only if the binary is neither in the venv nor on `PATH`):
+   `BATHYS_BIN` - full path to the `bathys` executable, visible to the VS Code process (e.g. exported in the shell profile that launches VS Code).
 
 3. **Restart the VS Code window.** The server starts on first use; the search backend warms up on the first query.
 
@@ -38,4 +38,4 @@
 
 ## Updating
 
-Re-run the one-liner installer (it is a safe in-place update), then restart the VS Code window. Plugin releases (this wrapper) are versioned independently of the Bathys product (currently 0.14.x).
+Re-run the one-liner installer (it is a safe in-place update), then restart the VS Code window. Plugin releases (this wrapper) are versioned independently of the Bathys product; check the installed versions with `bathys-doctor`.

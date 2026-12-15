@@ -38,18 +38,18 @@ if [ -z "${GW_CLIENT_ID:-}" ] || [ -z "${GW_CLIENT_SECRET:-}" ]; then
 fi
 
 [ -n "${GW_CLIENT_ID:-}" ] && [ -n "${GW_CLIENT_SECRET:-}" ] || {
-  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни настройки плагина (Plugin Management → advanced settings)" >&2
+  echo "google-workspace: не заданы GW_CLIENT_ID/GW_CLIENT_SECRET — заполни secrets env-file ~/.secrets/google-workspace-oauth.env (override: GW_SECRETS_FILE)" >&2
   exit 1
 }
 case "${GW_CLIENT_ID}${GW_CLIENT_SECRET}" in
   *[!A-Za-z0-9._-]*) echo "google-workspace: недопустимые символы в GW_CLIENT_ID/GW_CLIENT_SECRET (ожидается [A-Za-z0-9._-])" >&2; exit 1 ;;
 esac
 
-# --- node: переопределение → standalone установка → PATH → ZCode/Electron как node
+# --- node: переопределение → PATH → ZCode/Electron как node
 NODE=""
 ELECTRON_AS_NODE=""
 node_ok() { [ -f "$1" ] && [ -x "$1" ] && "$1" --version >/dev/null 2>&1; }
-for cand in "${GW_NODE:-}" "$HOME/.zcode/mcp-gmail/node/bin/node"; do
+for cand in "${GW_NODE:-}"; do
   if [ -n "$cand" ] && node_ok "$cand"; then NODE="$cand"; break; fi
 done
 if [ -z "$NODE" ]; then
@@ -86,7 +86,7 @@ else
 fi
 
 # --- аргументы моста; файл кредов указывается как @path, сам файл пишется ниже
-CONF_DIR="${GW_CONF_DIR:-$HOME/.zcode/google-workspace}"
+CONF_DIR="${GW_CONF_DIR:-$HOME/.config/google-workspace}"
 CLIENT_FILE="$CONF_DIR/$SERVICE-client.json"
 
 ARGS=(

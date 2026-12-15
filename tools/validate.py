@@ -13,9 +13,11 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      (model_tier / tool_profile / tier).
   5. Manifest and marketplace descriptions are harness-neutral.
   6. Sources declared in marketplace.json must exist on disk.
-  7. Instance layout (spec v2): each plugins/<p>/ holds ONLY zcode/ and
-     vscode/ instances; zcode/ must carry .zcode-plugin/plugin.json,
-     vscode/ must carry a 1.0 plugin.json at its root.
+  7. Instance layout (per spec v2 as implemented): each plugins/<p>/ holds
+     ONLY zcode/ and vscode/ instances — the spec §2 canon/ catalog is
+     DEFERRED (docs live per-instance); zcode/ must carry
+     .zcode-plugin/plugin.json, vscode/ must carry a 1.0 plugin.json at
+     its root.
   8. zcode grammar purity: every zcode/agents/*.md has a tools: line with
      zcode-native builtins and plugin-namespaced MCP tools only — no
      Copilot names (codebase/runCommands/...), no bare mcp__<server>__.
@@ -82,6 +84,14 @@ def err(msg: str) -> None:
 
 def warn(msg: str) -> None:
     warnings.append(msg)
+
+
+def cap(items, n: int) -> str:
+    """Report-list formatter: the first n items, then '… +N more' so a
+    truncated list never hides how much was cut."""
+    shown = ", ".join(str(x) for x in items[:n])
+    extra = len(items) - n
+    return f"{shown} … +{extra} more" if extra > 0 else shown
 
 
 def load_json(path: Path):
@@ -179,27 +189,34 @@ TOKEN_PLUGIN_ROOT = "${PLUGIN_ROOT}"
 
 def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, token: str | None) -> None:
     """One command/args launch value. Bare executable names (bash, node, ...)
-    resolve on PATH and pass; path-like values ('./x' or '<TOKEN>/x') must
-    resolve to an existing regular file inside ``root`` — no '..', no
+    resolve on PATH and pass; EVERY path-like value — anything containing '/'
+    or starting with '.', with or without a './' / '<TOKEN>' prefix — must
+    resolve to an existing regular file inside ``root``: no '..', no
     symlinks (checked on the raw path BEFORE resolve, since resolve() erases
     them), no absolute paths, no foreign ${...} tokens."""
     if not val:
-        return  # absence of a value is not a path defect
+        return  # absence of a value is not a path defect (empty args stay legal)
+    if val.startswith("~/"):
+        err(f"{rel}: server '{sname}' {what} '{val}': '~/' home-relative launch path is forbidden")
+        return
     if "${" in val:
         if token is None:
             err(f"{rel}: server '{sname}' {what} '{val}': ${{...}} tokens are not allowed in this manifest")
             return
-        if token not in val:
+        # the known token alone is acceptable — any other ${...} left in the
+        # value after it stays unexpanded at runtime and is not a path defect
+        # to be misreported as "not an existing file"
+        if token not in val or "${" in val.replace(token, ""):
             err(f"{rel}: server '{sname}' {what} '{val}': unknown ${{...}} token — allowed: {token}")
             return
         raw = Path(val.replace(token, str(root)))
-    elif val.startswith("./"):
-        raw = root / val
     elif val.startswith("/"):
         err(f"{rel}: server '{sname}' {what} '{val}': absolute launch path is forbidden")
         return
+    elif "/" in val or val.startswith("."):
+        raw = root / val  # path-like relative to the instance root, prefix or not
     else:
-        return
+        return  # bare name — PATH resolution, not a packaging path
     if ".." in raw.parts:
         err(f"{rel}: server '{sname}' {what} '{val}': path must not contain '..'")
         return
@@ -236,19 +253,35 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
             continue
         cmd = srv.get("command")
         if cmd is not None and not isinstance(cmd, str):
-            err(f"{rel}: server '{sname}': command must be a string")
+            err(f"{rel}: server '{sname}': command must be a string (got {type(cmd).__name__})")
             cmd = None
         if isinstance(cmd, str):
-            check_launch_value(rel, sname, "command", cmd, root, token)
+            if not cmd.strip():
+                err(f"{rel}: server '{sname}': command is empty or whitespace-only — the server cannot launch")
+            else:
+                check_launch_value(rel, sname, "command", cmd, root, token)
         args = srv.get("args")
-        if args is None:
-            continue
-        if not isinstance(args, list):
+        if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None:
+            for i, arg in enumerate(args):
+                if isinstance(arg, str):
+                    check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
+                else:
+                    err(f"{rel}: server '{sname}': args[{i}] must be a string (got {type(arg).__name__})")
+        env = srv.get("env")
+        if env is None:
             continue
-        for i, arg in enumerate(args):
-            if isinstance(arg, str):
-                check_launch_value(rel, sname, f"args[{i}]", arg, root, token)
+        if not isinstance(env, dict):
+            err(f"{rel}: server '{sname}': env must be an object")
+            continue
+        for key, val in env.items():
+            if not isinstance(val, str):
+                err(f"{rel}: server '{sname}': env['{key}'] must be a string (got {type(val).__name__})")
+            elif val.startswith("/"):
+                err(f"{rel}: server '{sname}': env['{key}'] must not start with '/' — absolute values reach the child process env (LD_PRELOAD/PATH channel)")
+            elif "${ZCODE_PLUGIN_ROOT}" in val or "${PLUGIN_ROOT}" in val:
+                err(f"{rel}: server '{sname}': env['{key}'] must not carry a launch-root token — only ${{user_config.*}} placeholders belong in env")
 
 
 def check_mcp_manifest(path: Path, forbid_commands_dir: bool, token: str | None) -> None:
@@ -360,7 +393,7 @@ def check_tools_whitelist(rel: str, tools: list[str], where: str) -> None:
             err(f"{rel}: unknown builtin '{base}' in {where} — silently dropped by zcode")
 
 
-def check_zcode_purity(pack_name: str, zdir: Path) -> None:
+def check_zcode_purity(zdir: Path) -> None:
     agents = zdir / "agents"
     if not agents.is_dir():
         return
@@ -403,12 +436,12 @@ def check_zcode_commands(zdir: Path) -> None:
         check_tools_whitelist(rel, tools, "zcode commands")
 
 
-def check_vscode_purity(pack_name: str, vdir: Path) -> None:
+def check_vscode_purity(vdir: Path) -> None:
     na = vdir / "com.github.copilot" / "agents"
     if na.is_dir():
         bad_names = [f for f in os.listdir(na) if f.endswith(".md") and not f.endswith(".agent.md")]
         if bad_names:
-            err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {bad_names[:4]}")
+            err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {cap(bad_names, 4)}")
         for md in na.glob("*.agent.md"):
             check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
             text = read_text_normalized(md)
@@ -522,7 +555,7 @@ def check_github_marketplace(root_marketplace: dict) -> None:
     wrap_names = {p.name for p in plugin_root.iterdir() if p.is_dir()}
     missing, extra = sorted(gh_names - wrap_names), sorted(wrap_names - gh_names)
     if missing or extra:
-        err(f".github/plugin/marketplace.json: entry set != {root_rel} directories — missing: {missing[:4]}; extra: {extra[:4]}")
+        err(f".github/plugin/marketplace.json: entry set != {root_rel} directories — missing: {cap(missing, 4)}; extra: {cap(extra, 4)}")
 
 
 def check_symlinks() -> None:
@@ -570,7 +603,14 @@ def check_mirror_parity() -> None:
       2. mcp-mirror — the wrapper mcp/** tree byte-identical (sha256) to the
          instance's vscode/mcp/** tree. WARN-only for now: structural mcp/
          sync of wrappers is a deferred owner decision (generation model),
-         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1."""
+         currently warning on bathys 1 / google-workspace 10 / jira-tempo-mcp 1.
+
+         Skipped with a warning when PyYAML is unavailable — the same
+         degradation as the instance role-parity check (stem fallback alone
+         is not safe evidence and must not pass silently)."""
+    if yaml is None:
+        warn("mirror parity skipped — PyYAML unavailable, name evidence unreliable")
+        return
     plugins_base = ROOT / "plugins"
     if not plugins_base.is_dir():
         return
@@ -586,7 +626,7 @@ def check_mirror_parity() -> None:
         if inst_names or wrap_names:
             only_i, only_w = sorted(inst_names - wrap_names), sorted(wrap_names - inst_names)
             if only_i or only_w:
-                err(f"plugins/{pack.name}: wrapper role parity broken — wrapper only: {only_w[:4]}; instance only: {only_i[:4]}")
+                err(f"plugins/{pack.name}: wrapper role parity broken — wrapper only: {cap(only_w, 4)}; instance only: {cap(only_i, 4)}")
         inst_mcp, wrap_mcp = pack / "vscode" / "mcp", wrap / "mcp"
         if not inst_mcp.is_dir() and not wrap_mcp.is_dir():
             continue  # no mcp on either side — nothing to mirror
@@ -594,7 +634,7 @@ def check_mirror_parity() -> None:
         wrap_files = _hash_tree(wrap_mcp) if wrap_mcp.is_dir() else {}
         bad = sorted(r for r in set(inst_files) | set(wrap_files) if inst_files.get(r) != wrap_files.get(r))
         if bad:
-            warn(f"plugins/{pack.name}: mcp mirror desync vs wrapper — {len(bad)} file(s): {bad[:6]}")
+            warn(f"plugins/{pack.name}: mcp mirror desync vs wrapper — {len(bad)} file(s): {cap(bad, 6)}")
 
 
 def main() -> int:
@@ -621,6 +661,12 @@ def main() -> int:
         if not name:
             err("marketplace.json: plugin entry without 'name'")
             continue
+        if not isinstance(name, str) or not KEBAB_RE.match(name):
+            # the expected source path is composed from this name — a forged
+            # name ('../x') would turn the source check into a filesystem
+            # existence oracle outside plugins/
+            err(f"marketplace.json: {name}: entry name must be kebab-case ({KEBAB_RE.pattern})")
+            continue
         if name in seen_names:
             err(f"marketplace.json: duplicate entry '{name}'")
         seen_names.add(name)
@@ -630,11 +676,15 @@ def main() -> int:
         expected = f"./plugins/{name}/zcode"
         check_neutral(entry, f"marketplace.json[{name}]")
         if src != expected:
+            # one aggregated verdict — '..' and absolute forms are reasons
+            # inside the same single report, not separate defects
+            why = []
             if ".." in Path(src).parts:
-                err(f"marketplace.json: {name}: source '{src}' must not contain '..'")
+                why.append("must not contain '..'")
             if Path(src).is_absolute():
-                err(f"marketplace.json: {name}: source '{src}' must be a relative path")
-            err(f"marketplace.json: {name}: source '{src}' must be exactly '{expected}'")
+                why.append("must be a relative path")
+            why.append(f"must be exactly '{expected}'")
+            err(f"marketplace.json: {name}: source '{src}': " + "; ".join(why))
             continue  # never walk a forged source — rglob over ROOT/src is attacker-controlled surface
         source = ROOT / src.removeprefix("./")
         if not source.is_dir():
@@ -704,12 +754,12 @@ def main() -> int:
             if inst_name == "zcode":
                 check_launch_paths(inst / ".zcode-plugin" / "plugin.json", inst, TOKEN_ZCODE_INSTANCE)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
-                check_zcode_purity(pack.name, inst)
+                check_zcode_purity(inst)
                 check_zcode_commands(inst)
             else:
                 check_launch_paths(inst / "plugin.json", inst, TOKEN_PLUGIN_ROOT)
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=True, token=None)
-                check_vscode_purity(pack.name, inst)
+                check_vscode_purity(inst)
         # role parity between instances
         znames = agent_names(pack / "zcode" / "agents")
         vnames = agent_names(pack / "vscode" / "com.github.copilot" / "agents")
@@ -721,7 +771,7 @@ def main() -> int:
             err(f"plugins/{pack.name}: role parity broken — agents exist on exactly one side (zcode: {len(znames)}, vscode: {len(vnames)})")
         elif znames != vnames:
             only_z, only_v = sorted(znames - vnames), sorted(vnames - znames)
-            err(f"plugins/{pack.name}: role parity broken — only zcode: {only_z[:4]}; only vscode: {only_v[:4]}")
+            err(f"plugins/{pack.name}: role parity broken — only zcode: {cap(only_z, 4)}; only vscode: {cap(only_v, 4)}")
 
     for w in warnings:
         print(f"WARN: {w}")
@@ -734,7 +784,11 @@ def main() -> int:
         # never claim "all checks passed" from a degraded run
         print(f"{DEGRADED_LINE} — run completed without strict checks")
         return 0
-    print("OK: instances, manifests, grammar purity, parity, neutrality — all checks passed")
+    ok_line = "OK: instances, manifests, grammar purity, parity, neutrality — all checks passed"
+    if warnings:
+        print(f"{ok_line} ({len(warnings)} warning(s))")
+    else:
+        print(ok_line)
     return 0
 
 

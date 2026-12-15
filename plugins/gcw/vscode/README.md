@@ -27,7 +27,7 @@ The team dispatcher is **GCW: Chief of Staff** - describe a task in plain langua
 
 ## Updating
 
-The plugin is built by the marketplace integrator (`tools/build.sh`) from the canonical GCW repository. In your harness plugin management → Refresh / Update.
+In your harness plugin management → Refresh / Update.
 
 ## License
 

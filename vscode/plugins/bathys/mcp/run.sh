@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# bathys plugin: лаунчер stdio MCP-сервера Bathys (глубокий ресёрч).
+# bathys plugin: launcher for the Bathys stdio MCP server (deep research).
 # Invoked by VS Code as a stdio MCP server: run.sh (no arguments).
 #
-# Плагин НЕ вендорит сервер: бинарь `bathys` (консольный скрипт из PyPI-пакета
-# `bathys`, entry point bathys.server:main) сам является stdio MCP-сервером.
-# Лаунчер только ресолвит установленную версию:
-#   1. BATHYS_BIN (env-переопределение) — явный путь;
-#   2. официальный venv-инсталлер: ~/.local/share/bathys/venv/bin/bathys;
-#   3. PATH (pip install bathys и т.п.).
-# Если ничего не нашлось — понятная ошибка и отсылка к скиллу bathys-setup.
+# The plugin does NOT vendor the server: the `bathys` binary (console
+# script from the PyPI package `bathys`, entry point bathys.server:main)
+# is itself the stdio MCP server. The launcher only resolves the
+# installed binary:
+#   1. BATHYS_BIN (env override) — explicit path;
+#   2. the official venv installer: ~/.local/share/bathys/venv/bin/bathys;
+#   3. PATH (pip install bathys and similar).
+# If nothing is found — a clear error and a pointer to the bathys-setup skill.
 set -euo pipefail
 
 # Переменная окружения называется PLUGIN_DIR, чтобы не затирать PLUGIN_ROOT,
