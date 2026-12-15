@@ -1,0 +1,17 @@
+{
+  "name": "sculta",
+  "version": "0.4.7",
+  "mcpServers": {
+    "sculta": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "-p",
+        "sculta-3d",
+        "sculta-mcp"
+      ],
+      "discoveryTimeoutMs": 120000
+    }
+  },
+  "skills": "skills"
+}

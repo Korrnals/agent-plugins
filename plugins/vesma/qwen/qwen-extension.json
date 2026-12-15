@@ -1,0 +1,11 @@
+{
+  "name": "vesma",
+  "version": "6.22.0",
+  "mcpServers": {
+    "vesma": {
+      "command": "./mcp/vesma-connector.sh",
+      "discoveryTimeoutMs": 120000
+    }
+  },
+  "skills": "skills"
+}
