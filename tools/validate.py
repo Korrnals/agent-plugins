@@ -570,7 +570,11 @@ def check_github_marketplace(root_marketplace: dict) -> None:
                      if entry_name_valid(e.get("name"))}
     root_no_version = {e.get("name") for e in root_marketplace.get("plugins", [])
                        if entry_name_valid(e.get("name")) and not e.get("version")}
-    root_has_malformed_names = any(not entry_name_valid(e.get("name"))
+    # malformed = a PRESENT name that is not kebab-case; an absent name is
+    # its own single report upstream ('plugin entry without name') and must
+    # not widen the not-present cascade-note window below
+    root_has_malformed_names = any(e.get("name")
+                                   and not entry_name_valid(e.get("name"))
                                    for e in root_marketplace.get("plugins", []))
     # conservative provenance gate: the copy's own metadata.version, when the
     # field is present, must not drift from the root marketplace's gcw entry
