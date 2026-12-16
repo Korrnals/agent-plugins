@@ -31,3 +31,10 @@ Notes:
   exists in the 2026-12-08 wave directory.
 - `-mono` variants are single-colour (monochrome) versions for contexts that
   need to inherit the surrounding text colour.
+
+Heroes — hub banner in `assets/heroes/` (embedded at the top of the root
+README; per-plugin `heroImage` entries live in `marketplace.json`):
+
+| Target (hub) | Source |
+|---|---|
+| ../heroes/agent-plugins-hero.svg | authored in-hub 2026-12-16 (original artwork; hub-icon DNA palette, wordmark + counts tagline) |
