@@ -7,17 +7,17 @@ key.
 
 ## Install
 
-Primary (npm, after the `@korrnals` org publishes the package):
-
-```bash
-pi install npm:@korrnals/sculta@0.4.7
-```
-
-Versioned npm specs are pinned by Pi. MVP fallback (from a clone of the hub):
+Primary (works today, from a clone of the hub):
 
 ```bash
 pi install ./plugins/sculta/pi
 ```
+
+An npm form (`pi install npm:…`) is intentionally **not published**: sculta is
+a third-party utility and its single npm home is the upstream package
+`sculta-3d` — we do not republish third-party tools under our own scope.
+This package carries only hub-authored wrapper content (manifest, skill,
+README).
 
 Local packages are loaded from the resolved path without copying and are
 identified by the resolved absolute path.
