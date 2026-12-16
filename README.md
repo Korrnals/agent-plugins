@@ -1,4 +1,17 @@
+<p align="center">
+  <img src="assets/heroes/agent-plugins-hero.svg" alt="Agent Plugins — one marketplace, 7 plugins, 5 harnesses" width="100%">
+</p>
+
 # agent-plugins — единый хаб плагинов Korrnals
+
+<p align="center">
+  <a href="https://github.com/Korrnals/agent-plugins"><img src="https://img.shields.io/badge/marketplace-install-3D5A80" alt="marketplace: install"></a>
+  <img src="https://img.shields.io/badge/zcode-supported-57606A" alt="zcode: supported">
+  <img src="https://img.shields.io/badge/vscode-supported-3B6EA5" alt="vscode: supported">
+  <img src="https://img.shields.io/badge/pi-supported-2F7E79" alt="pi: supported">
+  <img src="https://img.shields.io/badge/hermes-supported-7D5C8F" alt="hermes: supported">
+  <img src="https://img.shields.io/badge/qwen-supported-9C6B4F" alt="qwen: supported">
+</p>
 
 Один маркетплейс для всех интеграций Korrnals: семь плагинов, каждый — в
 каналах тех харнесов, которые он поддерживает (**zcode**, **VS Code
