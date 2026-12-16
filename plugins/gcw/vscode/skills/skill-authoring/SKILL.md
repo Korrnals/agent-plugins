@@ -29,7 +29,7 @@ plugins/<plugin>/skills/<name>/SKILL.md
 
 ```
 
-and ``MUST exactly match the`name:` field in frontmatter.
+and MUST exactly match the `name:` field in frontmatter.
 The verifier enforces this — mismatched names cause the skill to fail
 to load silently in VS Code.
 
@@ -51,19 +51,14 @@ whatever name it collides with — give it a distinct generic name instead.
 ## Frontmatter contract
 
 ```yaml
-
 ---
-
-# Overview
-
 name:                    # MUST match the directory name
 description: (GCW) One-line description of when and why to apply the skill.
-
-## user-invocable: false                # Skills are never user-invocable
-
+user-invocable: false    # Skills are never user-invocable
+---
 ```
 
-- `description`— ≤ 1024 chars. Starts with`(GCW)` for GCW skills.
+- `description` — ≤ 1024 chars. Starts with `(GCW)` for GCW skills.
 
   Begins with **when to apply** ("Discipline for X." / "Standard format
   for Y." / "Procedure for Z."), not what the skill is metaphysically.
@@ -73,17 +68,15 @@ description: (GCW) One-line description of when and why to apply the skill.
 Skills follow a standard shape so agents can apply them consistently:
 
 ```markdown
-
-#
+# <Skill name>
 
 <1–3 sentence purpose. What does applying this skill change about the
 caller's behaviour or output?>
 
 ## When to apply
 
-## -
-
--
+- <condition one>
+- <condition two>
 
 ## Procedure
 
@@ -93,10 +86,11 @@ caller's behaviour or output?>
 
 ## Output
 
+<the artifact this skill yields>
+
 ## Anti-patterns  (optional)
 
-## -
-
+- <anti-pattern → correction>
 ```
 
 ### Length budget
@@ -165,7 +159,7 @@ pattern: the VS Code plugin build validator refuses even the glob form.
 
 ## Verifier checks every change must pass
 
-1. `SKILL.md`exists and starts with`---`.
+1. `SKILL.md` exists and starts with `---`.
 2. `name:` matches directory name exactly.
 3. `name:` ≤ 64 chars.
 4. `description:` present and ≤ 1024 chars.

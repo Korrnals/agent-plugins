@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gcw_cascade import CascadeError
+from gcw_cascade.primitives import neutralize
 from gcw_cascade.rules import Scanner
 
 #: Seconds a scan may take; a longer one is a scanner that failed to run.
@@ -170,7 +171,12 @@ def _read(report: Path, scanner: str) -> list[Hit]:
 def version(secrets: Scanner | None) -> str:
     """The first line of the scanner's answer to ``version_argv`` (at most 120 characters).
 
-    For the perimeter ``init`` prints. ``""`` when no scanner is declared and
+    For the perimeter ``init`` prints; the line rides into the ledger's
+    perimeter record (``diff._scanner``) and the rendered documents. The
+    declared scanner is cross-boundary data — a hostile scanner binary
+    answers with escape sequences (the OBS-SEC-W17-1 family), so the line
+    goes through the hostile-safe ``neutralize`` before it leaves this
+    module (OBS wave B). ``""`` when no scanner is declared and
     SECRET-SCANNER when the declared one does not answer.
     """
     if secrets is None:
@@ -190,7 +196,7 @@ def version(secrets: Scanner | None) -> str:
         raise _refuse(scanner, "the scanner does not answer its version_argv") from None
     if done.returncode != 0 or not done.stdout.strip():
         raise _refuse(scanner, f"version_argv exited {done.returncode}")
-    return done.stdout.decode("utf-8", "replace").strip().splitlines()[0][:120]
+    return neutralize(done.stdout.decode("utf-8", "replace").strip().splitlines()[0])[:120]
 
 
 # --- masking: a byte enters a clean zone only through here ---

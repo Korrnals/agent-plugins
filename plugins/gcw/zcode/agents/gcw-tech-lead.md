@@ -34,6 +34,7 @@ agents:
   - cascade-design
   - cascade-docs
   - cascade-code
+
 tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 ---
 

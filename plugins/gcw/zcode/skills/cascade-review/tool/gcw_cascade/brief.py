@@ -46,7 +46,7 @@ from typing import Any
 from gcw_cascade import Refused
 from gcw_cascade.gitutil import TreeEntry, entry_line_counts, ls_tree, records_hash
 from gcw_cascade.ledger import Context
-from gcw_cascade.primitives import digest_file
+from gcw_cascade.primitives import digest_file, sanitize_path
 from gcw_cascade.rules import Matcher, Rules, brief_budget
 
 #: Reference files, resolved from the tool's own location.
@@ -490,7 +490,11 @@ def zones_block(view: PackView) -> str:
     for zone in view.zones:
         lines.append(f"{zone.name}: {len(zone.files)} files, {zone.total_lines} lines")
         for path in zone.files:
-            lines.append(f"  {path} — {zone.lines.get(path, 0)}")
+            # OBS wave B: the ls-tree names are cross-boundary data — a
+            # hostile repository picks them (CWE-117/150); the render goes
+            # through the leaf's sanitize_path (repr only when hostile,
+            # byte-identical passthrough on a clean name).
+            lines.append(f"  {sanitize_path(path)} — {zone.lines.get(path, 0)}")
     return "\n".join(lines)
 
 

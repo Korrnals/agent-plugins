@@ -2,7 +2,7 @@
   "name": "agent-plugins",
   "metadata": {
     "description": "Korrnals agent plugins marketplace — seven community plugins for VS Code",
-    "version": "0.52.0",
+    "version": "0.54.0",
     "pluginRoot": "./vscode/plugins"
   },
   "owner": {
@@ -13,7 +13,7 @@
       "name": "gcw",
       "source": "gcw",
       "description": "GCW — General Coding Workflow: a full IT-team of Copilot agents (51 specialists), 136 workflow skills — 9 of them slash skills converted from the GCW prompt files. Built from the canonical GCW repository.",
-      "version": "0.52.0"
+      "version": "0.54.0"
     },
     {
       "name": "bathys",

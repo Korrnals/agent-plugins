@@ -35,6 +35,7 @@ agents:
   - session-operator
   - vesma-curator
   - "GCW: Task Executor"
+
 tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 ---
 

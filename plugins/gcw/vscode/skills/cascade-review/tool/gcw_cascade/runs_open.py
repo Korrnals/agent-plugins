@@ -22,6 +22,7 @@ brief itself is written to ``<state>/briefs/<run-id>.md``.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import re
 import sys
@@ -60,7 +61,7 @@ def run_worktree(repo: Path, run_id: str) -> Path:
     return repo / _WORKTREE_DIR / f"cas-{run_id}"
 
 
-def _remove_created_worktree(repo: Path, worktree: Path, run_id: str) -> None:
+def _remove_created_worktree(repo: Path, worktree: Path, run_id: str) -> str | None:
     """Remove a worktree a refused open created, reporting every refusal.
 
     R15-4 (the CASC-13-1 class, canon rule 6: fix the class, not the
@@ -76,11 +77,22 @@ def _remove_created_worktree(repo: Path, worktree: Path, run_id: str) -> None:
     guard, GIT-TIMEOUT, GIT-MISSING), so no refusal is claimed there — on
     stderr, flushed. W11-Q3/QW-12-2 discipline: the removal's own failure is a
     stderr warning with git's detail and NEVER the primary failure — the
-    helper returns nothing and never raises, so a cleanup leg stays a
-    cleanup leg. The helper is module-local on purpose: the close module's
-    mapping is its private (ARC9-9 — a foreign private helper is never
-    imported), and a local one keeps the open side's copy from drifting.
+    helper never raises, so a cleanup leg stays a cleanup leg. The helper is
+    module-local on purpose: the close module's mapping is its private
+    (ARC9-9 — a foreign private helper is never imported), and a local one
+    keeps the open side's copy from drifting.
+
+    OBS wave A: the warnings end in the machine-checkable state of the
+    leftover instead of a human instruction ("remove the leftovers by
+    hand" — a directive an automated consumer cannot execute and must not
+    improvise destructively). The mapped code is RETURNED so the caller
+    can fold it into the refusal it raises when the rollback could not
+    clean up — the command then ends fail-closed with the explicit code,
+    not with prose: the primary refusal stays what the command reports
+    (W11-Q3/QW-12-2), the fold only names the kept-worktree condition
+    beside it.
     """
+    kept: str | None = None
     try:
         reason = worktree_remove(repo, worktree)
     except GitError as exc:
@@ -89,39 +101,47 @@ def _remove_created_worktree(repo: Path, worktree: Path, run_id: str) -> None:
         # always a git refusal (the not-a-linked-worktree guard,
         # GIT-TIMEOUT, GIT-MISSING), so no refusal is claimed here — and
         # it is never the failure the command itself reports.
+        kept = f"WORKTREE-KEPT: {exc.detail}"
         print(
-            f"warning: WORKTREE-KEPT: {exc.detail} — the open rollback "
-            f"of {run_id} failed to remove the worktree {worktree} — fix the "
-            "cause, then remove the leftovers by hand",
+            f"warning: {kept} — the open rollback "
+            f"of {run_id} failed to remove the worktree {worktree}; the "
+            "leftover stays on disk and a fresh open of the id removes "
+            "or re-uses the path",
             file=sys.stderr,
             flush=True,
         )
-        return
+        return kept
     except Exception as exc:  # noqa: BLE001 — the compensator never raises
+        kept = f"WORKTREE-KEPT: {exc}"
         print(
-            f"warning: WORKTREE-KEPT: {exc} — the open rollback of {run_id} failed "
-            f"to remove the worktree {worktree} — fix the cause, then remove the "
-            "leftovers by hand",
+            f"warning: {kept} — the open rollback of {run_id} failed "
+            f"to remove the worktree {worktree}; the leftover stays on "
+            "disk and a fresh open of the id removes or re-uses the path",
             file=sys.stderr,
             flush=True,
         )
-        return
+        return kept
     if reason == "busy":
+        kept = "WORKTREE-IN-USE"
         print(
             f"warning: WORKTREE-IN-USE — the open rollback of {run_id} left "
-            f"the worktree {worktree}: a process stands inside it — fix the "
-            "cause, then remove the leftovers by hand",
+            f"the worktree {worktree}: a process stands inside it; the "
+            "leftover stays on disk and a fresh open of the id removes "
+            "or re-uses the path",
             file=sys.stderr,
             flush=True,
         )
     elif reason is not None:
+        kept = f"WORKTREE-KEPT: {reason}"
         print(
-            f"warning: WORKTREE-KEPT: {reason} — the open rollback of {run_id} "
-            f"left the worktree {worktree}: git refused the removal — fix the "
-            "cause, then remove the leftovers by hand",
+            f"warning: {kept} — the open rollback of {run_id} "
+            f"left the worktree {worktree}: git refused the removal; the "
+            "leftover stays on disk and a fresh open of the id removes "
+            "or re-uses the path",
             file=sys.stderr,
             flush=True,
         )
+    return kept
 
 
 def fresh_run_id(ctx: Context, wave: int, pass_kind: str, leg: str, pack: str) -> str:
@@ -191,6 +211,26 @@ def _done_zones(run_dir: Path, pack_zones: tuple[str, ...]) -> tuple[tuple[str, 
         if match:
             highest = max(highest, int(match.group(1)))
     return tuple(done), highest + 1
+
+
+def _exclusive_create(path: Path, payload: bytes) -> None:
+    """Create ``path`` exclusively and write ``payload``; FileExistsError when taken.
+
+    The atomic step is the creation (O_CREAT|O_EXCL): two concurrent opens
+    of one run id cannot both create the brief — the loser's FileExistsError
+    becomes the BRIEF-EXISTS refusal before any ledger movement. The payload
+    write follows the exclusive create, so a crash between the two leaves an
+    empty brief the next open ADOPTS (a brief on disk at the read is the
+    adopt path, never a clobber).
+    """
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            view = view[written:]
+    finally:
+        os.close(fd)
 
 
 def open_(session, ns) -> int:  # noqa: ANN001 — the frozen Handler shape
@@ -342,18 +382,39 @@ def open_(session, ns) -> int:  # noqa: ANN001 — the frozen Handler shape
     briefs_dir.mkdir(parents=True, exist_ok=True)
     brief_path = briefs_dir / f"{run_id}.md"
     previous_brief = brief_path.read_bytes() if brief_path.is_file() else None
+    brief_created = False
     try:
-        atomic_write(brief_path, rendered.text.encode("utf-8"))
+        if previous_brief is None:
+            _exclusive_create(brief_path, rendered.text.encode("utf-8"))
+            brief_created = True
+        else:
+            atomic_write(brief_path, rendered.text.encode("utf-8"))
+    except FileExistsError:
+        # The concurrent-owner corner: refuse, do not overwrite (design
+        # D-5: the first writer owns). Symmetric with the write-failure
+        # handler: the created worktree is the shared helper's business,
+        # its mapped kept-code riding in the refusal detail.
+        detail = f"{brief_path} already exists — a concurrent open of run {run_id} owns it"
+        if created:
+            kept = _remove_created_worktree(repo, worktree, run_id)
+            if kept:
+                detail += f" — {kept}"
+        raise Refused("BRIEF-EXISTS", detail) from None
     except OSError as exc:
         # Q4-3: the write failure must not leak the created worktree;
         # CASC-13-1 class (canon rule 6): a busy or git-refused removal is
         # reported the compensator's way (the shared helper, R15-4), never
-        # discarded.
+        # discarded — and when the removal could not clean up, its mapped
+        # code rides in the refusal detail (OBS wave A: the command ends
+        # fail-closed with the explicit kept-worktree code).
+        detail = f"{brief_path}: {exc.strerror}"
         if created:
-            _remove_created_worktree(repo, worktree, run_id)
-        raise Refused("BRIEF-WRITE-FAILED", f"{brief_path}: {exc.strerror}") from None
+            kept = _remove_created_worktree(repo, worktree, run_id)
+            if kept:
+                detail += f" — {kept}"
+        raise Refused("BRIEF-WRITE-FAILED", detail) from None
 
-    def _rollback_open() -> None:
+    def _rollback_open() -> str | None:
         """Roll the side effects back: a refused open leaves no worktree and
         no brief of its own. W11-Q2: BOTH handlers run it — the LedgerError
         handler consumes the exception before the BaseException handler
@@ -372,17 +433,22 @@ def open_(session, ns) -> int:  # noqa: ANN001 — the frozen Handler shape
         the close compensator's codes (WORKTREE-IN-USE for a busy
         worktree, WORKTREE-KEPT with the reason otherwise) and never
         raises — so the removal sits BEFORE the guard below, which is the
-        brief restore's own."""
+        brief restore's own. Returns the helper's mapped kept-worktree
+        code, or None when the removal succeeded (or nothing was removed):
+        OBS wave A — the LedgerError handler folds a non-None code into the
+        ID-COLLISION detail, so the duplicate-id refusal carries the
+        explicit kept-worktree code of its destructive branch."""
+        kept: str | None = None
         if created:
             # The removal is the shared helper's business: it reports its
             # refusals itself and never raises, so it cannot mask the
             # refusal this rollback serves (R15-4).
-            _remove_created_worktree(repo, worktree, run_id)
+            kept = _remove_created_worktree(repo, worktree, run_id)
         try:
             if resume:
                 if previous_brief is not None:
                     atomic_write(brief_path, previous_brief)
-            elif previous_brief is None:
+            elif brief_created:
                 brief_path.unlink(missing_ok=True)
         except Exception as exc:  # noqa: BLE001 — a rollback failure is never the refusal
             # R17-1/R18-1/R19b-3: the worktree clause is composed on the
@@ -408,11 +474,11 @@ def open_(session, ns) -> int:  # noqa: ANN001 — the frozen Handler shape
             )
             print(
                 f"warning: the open rollback of {run_id} failed ({exc}); the brief "
-                f"{brief_path} stays as the refused open left it, and {worktree_clause} "
-                "— fix the cause, then remove the leftovers by hand",
+                f"{brief_path} stays as the refused open left it, and {worktree_clause}",
                 file=sys.stderr,
                 flush=True,
             )
+        return kept
 
     # The refusal predicates are re-checked INSIDE the transaction, against
     # the state the lock sees: another command may have opened, closed or
@@ -493,14 +559,19 @@ def open_(session, ns) -> int:  # noqa: ANN001 — the frozen Handler shape
                 },
             )
     except LedgerError as exc:
-        _rollback_open()
+        kept = _rollback_open()
         # A benign race on the next id (two opens reading the same state)
         # is a retryable refusal, not a schema error (QW-11).
         if exc.code == "SCHEMA" and "already in the ledger" in exc.detail:
-            raise Refused(
-                "ID-COLLISION",
-                "another open recorded the same id first: re-run, the next id is free",
-            ) from None
+            detail = "another open recorded the same id first: re-run, the next id is free"
+            if kept:
+                # OBS wave A: the destructive branch of the duplicate-id
+                # refusal names its own outcome — when the rollback could
+                # not remove the worktree this open created, the mapped
+                # kept-worktree code rides in the detail (the helper's
+                # stderr warning stays the full story).
+                detail += f" — {kept}"
+            raise Refused("ID-COLLISION", detail) from None
         raise
     except BaseException:
         _rollback_open()
