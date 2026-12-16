@@ -63,8 +63,12 @@ Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** →
 pi install ./plugins/<name>/pi
 ```
 
-после публикации org `@korrnals` на npm — versioned-спеки
-(`pi install npm:@korrnals/<plugin>@<версия>`), они же pinned. Pi-пакет не
+Основной путь — установка из клона хаба (команда выше). npm-форму
+(`pi install npm:…`) pi поддерживает, но обёрточные пакеты хаба в npm
+намеренно **не публикуются**: sculta — сторонняя утилита (её единственный
+npm-дом — апстрим-пакет `sculta-3d`), vesma сам публикуется как
+`@vesmaro/vesma`. Обновление локально установленного пакета — повторный
+`pi install` из свежего клона. Pi-пакет не
 умеет объявлять MCP-серверы: `mcp.json` инстанса — reference-артефакт, блок
 `mcpServers` мержится в `~/.pi/agent/mcp.json` вручную. Детали установки и
 обновления — README инстанса.

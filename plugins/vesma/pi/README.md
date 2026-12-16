@@ -6,17 +6,16 @@ no extensions.
 
 ## Install
 
-Primary (npm, after the `@korrnals` org publishes the package):
-
-```bash
-pi install npm:@korrnals/vesma@6.22.0
-```
-
-Versioned npm specs are pinned by Pi. MVP fallback (from a clone of the hub):
+Primary (works today, from a clone of the hub):
 
 ```bash
 pi install ./plugins/vesma/pi
 ```
+
+Not on npm by design: the product itself already publishes `@vesmaro/vesma`
+— a separately-scoped wrapper package would only add name confusion. If a
+wrapper package on npm is ever warranted, it belongs under the product's own
+scope as a separate decision.
 
 ## MCP server
 
