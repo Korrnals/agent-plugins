@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from gcw_cascade import CascadeError, Refused, count, emit
 from gcw_cascade.gitutil import GitError, rev_parse
 from gcw_cascade.ledger import LEGS, LOOKS_NEEDED, PASSES, Context
+from gcw_cascade.primitives import neutralize, sanitize_path
 from gcw_cascade.verdict import (
     CLEAN,
     CONVERGENCE_FLOOR,
@@ -165,7 +166,10 @@ def zone_detail(ctx: Context, name: str, repo: Path) -> tuple[list[str], dict[st
             else:
                 unreadable = f"{name} is not a zone of the pin {ctx.pin[:12]}"
         except CascadeError as exc:
-            unreadable = f"{exc.code}: {exc.detail}"
+            # OBS wave B: the refusal detail may name a hostile path or
+            # carry crafted state text (CWE-117/150) — the free-text
+            # channel keeps the removal-based neutralize.
+            unreadable = f"{exc.code}: {neutralize(exc.detail)}"
     looks = {}
     coverage = ctx.coverage(name)
     for leg, kind in coverage:
@@ -204,7 +208,7 @@ def zone_detail(ctx: Context, name: str, repo: Path) -> tuple[list[str], dict[st
     out = [f"{heading}   {count(len(files), 'file')}, {count(state['lines'], 'line')}   hash {zone.hash}"]
     if unreadable:
         out.append(f"  files at the pin were not read — {unreadable}")
-    out.extend(f"  file       {path}  {lines}" for path, lines in files.items())
+    out.extend(f"  file       {sanitize_path(path)}  {lines}" for path, lines in files.items())
     if package is not None:
         out.append(f"  production zone of the package: {package}")
     else:

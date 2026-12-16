@@ -292,6 +292,25 @@ def _contained(base: Path, relative: str) -> Path:
     return candidate
 
 
+def _safe_path(value: Path | str) -> str:
+    """A hostile-repo path rendered safe for a message or a ledger detail.
+
+    The probe and scanner-reported paths are cross-boundary data — a
+    hostile repository picks their names (the CWE-117/CWE-150 family): a
+    raw newline would forge ledger lines, a carriage return would rewrite
+    the terminal line, an ANSI escape would hide text or move the cursor,
+    a NUL would truncate it, a quote would break out of the quoting, and
+    a bidi/format character would visually reorder it. ``repr`` of the
+    string form is the stdlib's injection-safe rendering for a data
+    value: every non-printable code point (C0 beyond TAB, DEL, C1, the
+    Cf and Zl/Zp categories) becomes a visible ``\\xNN``/``\\uNNNN``
+    escape and the value stays quoted and one line. The free-text channel
+    (git stderr) keeps the removal-based ``_brief`` contract instead —
+    different data, different rendering.
+    """
+    return repr(str(value))
+
+
 def secret_check(
     rules: Rules, run_dir: Path, candidates: list[tuple[str, Path]], recorded_config_sha: str
 ) -> tuple[list[dict], bool, Path | None]:
@@ -326,10 +345,10 @@ def secret_check(
                 try:
                     fd = os.open(absolute, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
                 except OSError as exc:
-                    raise CascadeError("PROBE-COPY-FAILED", f"{absolute}: {exc.strerror}") from None
+                    raise CascadeError("PROBE-COPY-FAILED", f"{_safe_path(absolute)}: {exc.strerror}") from None
                 try:
                     if not stat.S_ISREG(os.fstat(fd).st_mode):
-                        raise CascadeError("PROBE-COPY-FAILED", f"{absolute}: not a regular file")
+                        raise CascadeError("PROBE-COPY-FAILED", f"{_safe_path(absolute)}: not a regular file")
                     with os.fdopen(fd, "rb", closefd=False) as handle:
                         payload = handle.read()
                 finally:
@@ -342,7 +361,7 @@ def secret_check(
                 try:
                     atomic_write(path, secrets_module.mask_bytes(path.read_bytes(), [hit]))
                 except OSError as exc:
-                    raise CascadeError("SECRET-MASK-WRITE", f"{path}: {exc.strerror}") from exc
+                    raise CascadeError("SECRET-MASK-WRITE", f"{_safe_path(path)}: {exc.strerror}") from exc
                 events.append(
                     {
                         "source": "close",
@@ -360,7 +379,7 @@ def secret_check(
                 if not secrets_module.write_masked(source, masked, [hit]):
                     raise CascadeError(
                         "SECRET-MASK-WRITE",
-                        f"{source}: the masked copy was not written",
+                        f"{_safe_path(source)}: the masked copy was not written",
                     )
                 events.append(
                     {
@@ -406,6 +425,15 @@ def _write_secret_hits(  # noqa: ANN001 — the frozen Handler shape
     if staging is not None:
         shutil.rmtree(staging, ignore_errors=True)
     first = hits[0]
+    # The one hostile-safe composition serves the ledger detail and the
+    # emit line: the file name is a scanner report of a hostile
+    # repository's file, so it renders through _safe_path (the structured
+    # ``hits`` of the JSON document stay the raw data values — the record,
+    # not the message).
+    marked = (
+        f"{_safe_path(first['file'])}:{first['line']} rule {first['rule']}"
+        " — masked copy stored"
+    )
     with session.ledger.transaction("tech-lead") as tx:
         live = tx.ctx.runs.get(run.id)
         if live is None or not live.is_open:
@@ -425,22 +453,13 @@ def _write_secret_hits(  # noqa: ANN001 — the frozen Handler shape
             "run_refused",
             {
                 "run": v("instrument", run.id),
-                "checks": v(
-                    "instrument",
-                    [
-                        {
-                            "code": "SECRET-HIT",
-                            "detail": f"{first['file']}:{first['line']} rule {first['rule']}"
-                            " — masked copy stored",
-                        }
-                    ],
-                ),
+                "checks": v("instrument", [{"code": "SECRET-HIT", "detail": marked}]),
             },
         )
     emit(
         session.json,
         {"refused": "SECRET-HIT", "run": run.id, "hits": hits},
-        f"SECRET-HIT: {first['file']}:{first['line']} rule {first['rule']} — masked copy stored",
+        f"SECRET-HIT: {marked}",
     )
     return 1
 

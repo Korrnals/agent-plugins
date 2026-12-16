@@ -29,20 +29,15 @@ BAD → GOOD micro-examples, rule-table pattern, pointer registry), see
 ## Frontmatter contract
 
 ```yaml
-
 ---
-
-# Overview
-
-applyTo: '**'                         # glob; '**' = everywhere
-
-## description: One-line rule headline visible in instruction listings
-
+applyTo: '**'      # glob; '**' = everywhere
+description: One-line rule headline visible in instruction listings
+---
 ```
 
 - **`applyTo`** — required. Use:
   - `'**'` for global rules every agent must follow.
-  - A narrow glob like `'src/api/**/*.py'`or`'plugins/gcw-*/agents/*.agent.md'`
+  - A narrow glob like `'src/api/**/*.py'` or `'plugins/gcw-*/agents/*.agent.md'`
 
     when the rule is scoped to certain files.
 
@@ -56,18 +51,17 @@ applyTo: '**'                         # glob; '**' = everywhere
 
 Instruction files follow this canonical shape:
 
-```markdown
-
+````markdown
 ---
 applyTo: '...'
+description: <one-line rule headline>
+---
 
-## description
+# <Policy Name>
 
-#  Policy
+## Applies to all agents
+<!-- OR a scoped equivalent header -->
 
-## Применяется ко всем агентам / Applies to all agents
-
-                                    # OR a scoped equivalent header
 <1-paragraph statement of the rule and why it exists>
 
 ---
@@ -83,14 +77,18 @@ applyTo: '...'
 ## Examples
 
 **❌ Wrong:**
-\`\`\`
+```
 
-\`\`\`
+<violating example>
+
+```
 
 **✅ Right:**
-\`\`\`
+```
 
-\`\`\`
+<compliant example>
+
+```
 
 (For language-agnostic rules: show examples in at least 3 stacks —
 e.g. Python + TypeScript + Go — so the rule reads as universal, not
@@ -99,8 +97,7 @@ stack-specific.)
 ---
 
 ## Conflict resolution
-
-```
+````
 
 ### Bilingual policy
 
@@ -122,7 +119,14 @@ that format. New instructions:
 
 ## Scoping rules
 
-| Scope | How to express | | --- | --- | | Global (every agent, every file) | `applyTo: '**'`| | Only when editing agent files |`applyTo: 'plugins/**/agents/*.agent.md'`| | Only when editing skills |`applyTo: '**/SKILL.md'`| | Only in a specific plugin |`applyTo: 'plugins/gcw-engineering/**'`| | Only when editing code in a project subdir |`applyTo: 'src/api/**'` | | Per-agent intrinsic rule | Don't write an instruction file at all — put the rule in the agent's body. |
+| Scope | How to express |
+| --- | --- |
+| Global (every agent, every file) | `applyTo: '**'` |
+| Only when editing agent files | `applyTo: 'plugins/**/agents/*.agent.md'` |
+| Only when editing skills | `applyTo: '**/SKILL.md'` |
+| Only in a specific plugin | `applyTo: 'plugins/gcw-engineering/**'` |
+| Only when editing code in a project subdir | `applyTo: 'src/api/**'` |
+| Per-agent intrinsic rule | Don't write an instruction file at all — put the rule in the agent's body. |
 
 ### When to NOT write an instruction file
 
@@ -235,7 +239,7 @@ plugin build validator refuses even the glob form.
 
 ## Output of this skill
 
-A `*.instructions.md`file ready for`make verify`, with valid
+A `*.instructions.md` file ready for `make verify`, with valid
 frontmatter, an `applyTo:` glob that reaches the files it governs, no
 internal-draft pointer or machine path, proper scoping, and (where
 applicable) cross-stack examples that prove universality.

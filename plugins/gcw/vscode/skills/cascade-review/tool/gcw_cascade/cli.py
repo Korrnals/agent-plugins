@@ -236,9 +236,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# home_ambiguous lives in the leaf module (design F-6); the CLI re-exports
-# the name its readers import from here.
+# home_ambiguous and the hostile-safe rendering pair live in the leaf
+# module (design F-6); the CLI re-exports the names its readers import
+# from here — ``_neutralize`` keeps its historical name for the wave-A
+# pins and its own callers.
 from gcw_cascade.primitives import home_ambiguous  # noqa: E402, F401
+from gcw_cascade.primitives import neutralize as _neutralize  # noqa: E402, F401
 
 
 def default_state(repo: Path) -> Path:
@@ -355,6 +358,38 @@ def _refused(ns: argparse.Namespace, session: Session | None, exc: CascadeError)
     return 1
 
 
+# ``_neutralize`` moved to the leaf (primitives.neutralize, OBS wave B) —
+# the alias above keeps the wave-A pins and the INTERNAL channel working;
+# the deletion here removes the duplicated sanitizer (one owner per rule).
+
+
+def _internal_detail(exc: Exception) -> str:
+    """The INTERNAL refusal detail: class + coordinates, never raw text.
+
+    ``str(exc)`` of the unexpected OSError/ValueError/TypeError this
+    handler catches is repo-influenced on a hostile repository — an
+    OSError embeds the offending filename, a ValueError may quote crafted
+    state data (the CWE-117/CWE-150 family, verdict OBS-SEC-W17-1). The
+    detail names the exception class, adds the structured coordinates
+    (the errno and the filename of an OSError — the filename through
+    ``repr``, the same injection-safe rendering ``runs_close._safe_path``
+    gives paths), and carries the message only as the neutralized residue
+    of ``_neutralize``: no CR, ANSI escape, NUL or format character
+    reaches the terminal or the emitted artifact.
+    """
+    kind = type(exc).__name__
+    if isinstance(exc, OSError):
+        coords = [f"errno={exc.errno}"] if exc.errno is not None else []
+        if exc.filename:
+            coords.append(f"file={exc.filename!r}")
+        head = f"{kind} ({', '.join(coords)})" if coords else kind
+        residue = _neutralize(exc.strerror or "")
+    else:
+        head = kind
+        residue = _neutralize(str(exc))
+    return f"{head}: {residue}" if residue else head
+
+
 def main(argv: Sequence[str] | None = None, *, entry: Path | None = None) -> int:
     """Run one command; return its exit code."""
     parser = build_parser()
@@ -373,7 +408,10 @@ def main(argv: Sequence[str] | None = None, *, entry: Path | None = None) -> int
     except (OSError, ValueError, TypeError) as exc:
         # An unexpected environment or data error is a refusal, not a
         # traceback (Q-6): the state line still prints, the exit code is 1.
-        code, detail = "INTERNAL", f"{type(exc).__name__}: {exc}"
+        # OBS wave A (OBS-SEC-W17-1): the detail is the class + structured
+        # coordinates + neutralized residue — str(exc) of a hostile
+        # repository's failures never flows raw into an artifact.
+        code, detail = "INTERNAL", _internal_detail(exc)
         if session is None:
             print(f"INTERNAL: {detail}")
             if ns.state is not None:

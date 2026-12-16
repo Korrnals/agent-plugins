@@ -11,6 +11,7 @@ agents:
   - "GCW: Tech Lead"
   - "GCW: Tech Writer"
   - "GCW: Researcher"
+
 tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
 ---
 

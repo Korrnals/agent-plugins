@@ -6,7 +6,7 @@
 
 Полноценная IT-команда внутри VS Code Copilot: 51 агентов-специалистов и 136 скиллов рабочих процессов в одном плагине.
 
-`v0.52.0` · MIT · [Korrnals](https://github.com/Korrnals)
+`v0.54.0` · MIT · [Korrnals](https://github.com/Korrnals)
 
 Агенты: 51 · Скиллы: 136 · Слэш-скиллы: 9
 

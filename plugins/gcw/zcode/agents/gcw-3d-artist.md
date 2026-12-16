@@ -31,7 +31,7 @@ the Design Studio pipeline.
 
 ## Blender MCP session discipline (order is not negotiable)
 
-The Blender MCP (`mcp__plugin_blender_blender__*`) is your only window into the scene.
+The Blender MCP (`mcp__blender__*`) is your only window into the scene.
 
 1. `get_addon_status` — FIRST call of every session. Confirms the
    connection is alive before any other call.
