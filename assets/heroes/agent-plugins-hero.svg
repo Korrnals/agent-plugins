@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Agent Plugins — one marketplace, seven plugins, five harnesses">
+  <!-- Hub hero banner, authored in-hub 2026-12-16 (polish/readme-banner wave).
+       Original artwork — no upstream source. Palette = hub icon DNA
+       (assets/icons/agent-plugins.svg): deep navy #0e1a33..#060d1d, accent
+       #7eb6ff, cyan #5fd0c5, hero-canon gold #d8b96a/#f6d795.
+       Left motif: enlarged orbit-and-spokes emblem of the hub icon (5 nodes
+       = 5 supported harnesses). Calm and legible on light and dark themes. -->
+  <defs>
+    <linearGradient id="aph-bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="420">
+      <stop offset="0" stop-color="#0e1a33"/>
+      <stop offset="0.5" stop-color="#0a142b"/>
+      <stop offset="1" stop-color="#060d1d"/>
+    </linearGradient>
+    <linearGradient id="aph-edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1200" y2="0">
+      <stop offset="0" stop-color="#d8b96a"/>
+      <stop offset="1" stop-color="#5fd0c5"/>
+    </linearGradient>
+    <linearGradient id="aph-rule" gradientUnits="userSpaceOnUse" x1="430" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#d8b96a"/>
+      <stop offset="1" stop-color="#5fd0c5"/>
+    </linearGradient>
+    <radialGradient id="aph-corner" cx="0.22" cy="0.28" r="0.62">
+      <stop offset="0" stop-color="#24406e" stop-opacity="0.38"/>
+      <stop offset="0.55" stop-color="#1d3459" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#1d3459" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aph-core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#82a8d8"/>
+      <stop offset="0.5" stop-color="#3b5c94"/>
+      <stop offset="1" stop-color="#1d3459"/>
+    </radialGradient>
+    <radialGradient id="aph-glowGold" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f6dca0" stop-opacity="0.35"/>
+      <stop offset="0.4" stop-color="#d8b96a" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#d8b96a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aph-glowCyan" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#9af2e8" stop-opacity="0.3"/>
+      <stop offset="0.4" stop-color="#5fd0c5" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#5fd0c5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- canvas -->
+  <rect width="1200" height="420" fill="url(#aph-bg)"/>
+  <rect width="1200" height="420" fill="url(#aph-corner)"/>
+
+  <!-- brand accent hairline, top edge (gold → cyan) -->
+  <rect x="0" y="0" width="1200" height="3" fill="url(#aph-edge)" opacity="0.8"/>
+
+  <!-- hub emblem: orbit rings + spokes + curved arcs + particles (icon DNA, 2.79x) -->
+  <g fill="none" stroke="#7eb6ff" stroke-linecap="round">
+    <circle cx="205" cy="210" r="95" stroke-width="4" stroke-opacity="0.3"/>
+    <circle cx="205" cy="210" r="112" stroke-width="2.5" stroke-opacity="0.12"/>
+  </g>
+  <g stroke="#7eb6ff" stroke-width="7.5" stroke-opacity="0.8" stroke-linecap="round">
+    <line x1="205" y1="210" x2="205" y2="115"/>
+    <line x1="205" y1="210" x2="295.2" y2="180.7"/>
+    <line x1="205" y1="210" x2="260.8" y2="286.8"/>
+    <line x1="205" y1="210" x2="149.2" y2="286.8"/>
+    <line x1="205" y1="210" x2="114.8" y2="180.7"/>
+  </g>
+  <g fill="none" stroke="#7eb6ff" stroke-width="4" stroke-opacity="0.4" stroke-linecap="round">
+    <path d="M205 148.6 Q216.2 159.8 205 171"/>
+    <path d="M263.4 191 Q256.2 205.1 242.2 197.9"/>
+    <path d="M241.1 259.7 Q225.5 257.2 228 241.6"/>
+    <path d="M168.9 259.7 Q166.4 244.1 182 241.6"/>
+    <path d="M146.6 191 Q160.7 183.9 167.8 197.9"/>
+  </g>
+  <g>
+    <circle cx="266.4" cy="126.4" r="4.5" fill="#bdf3ec" opacity="0.4"/>
+    <circle cx="143.6" cy="126.4" r="4.5" fill="#bdf3ec" opacity="0.4"/>
+    <circle cx="205" cy="315.9" r="4.5" fill="#bdf3ec" opacity="0.4"/>
+    <circle cx="258" cy="227.3" r="3.6" fill="#7eb6ff" opacity="0.35"/>
+    <circle cx="152" cy="227.3" r="3.6" fill="#7eb6ff" opacity="0.35"/>
+  </g>
+  <g fill="#7eb6ff">
+    <circle cx="205" cy="115" r="14"/>
+    <circle cx="295.2" cy="180.7" r="14"/>
+    <circle cx="260.8" cy="286.8" r="14"/>
+    <circle cx="149.2" cy="286.8" r="14"/>
+    <circle cx="114.8" cy="180.7" r="14"/>
+  </g>
+  <circle cx="205" cy="210" r="38" fill="url(#aph-core)"/>
+  <circle cx="205" cy="210" r="27" fill="none" stroke="#7eb6ff" stroke-opacity="0.45" stroke-width="3.5"/>
+  <circle cx="205" cy="210" r="38" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="4"/>
+
+  <!-- corner constellations: whisper-thin gold edges + one cyan accent per corner -->
+  <g stroke="#d8b96a" stroke-width="1" opacity="0.28">
+    <line x1="1100" y1="58" x2="1156" y2="96"/>
+    <line x1="1156" y1="96" x2="1120" y2="120"/>
+    <line x1="1040" y1="340" x2="1096" y2="372"/>
+    <line x1="1096" y1="372" x2="1160" y2="348"/>
+    <line x1="1160" y1="348" x2="1130" y2="398"/>
+  </g>
+  <circle cx="1100" cy="58" r="22" fill="url(#aph-glowGold)"/>
+  <circle cx="1040" cy="340" r="24" fill="url(#aph-glowGold)"/>
+  <circle cx="1156" cy="96" r="20" fill="url(#aph-glowCyan)"/>
+  <circle cx="1160" cy="348" r="22" fill="url(#aph-glowCyan)"/>
+  <g fill="#f6d795">
+    <circle cx="1100" cy="58" r="3"/>
+    <circle cx="1156" cy="96" r="2.5"/>
+    <circle cx="1120" cy="120" r="2" opacity="0.6"/>
+    <circle cx="1040" cy="340" r="3.5"/>
+    <circle cx="1160" cy="348" r="3"/>
+    <circle cx="1130" cy="398" r="2.5"/>
+  </g>
+  <circle cx="1156" cy="96" r="2.5" fill="#5fd0c5"/>
+  <circle cx="1096" cy="372" r="2.5" fill="#5fd0c5"/>
+
+  <!-- wordmark -->
+  <g font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+    <text x="430" y="206" font-size="80" font-weight="700" letter-spacing="1" fill="#eef2fb">Agent Plugins</text>
+    <rect x="433" y="236" width="127" height="3" rx="1.5" fill="url(#aph-rule)"/>
+    <text x="430" y="282" font-size="30" fill="#aebfe0">One marketplace <tspan fill="#d8b96a">·</tspan> 7 plugins <tspan fill="#d8b96a">·</tspan> 5 harnesses</text>
+  </g>
+</svg>
