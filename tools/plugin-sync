@@ -1,0 +1,1008 @@
+#!/usr/bin/env python3
+"""plugin-sync — hub<->box plugin sync tool (archcom contract 2026-12-17, phase F0).
+
+Source of record: tools/plugin-sync in the Korrnals/agent-plugins hub repo.
+Runs on the box; touches ONLY the plugin cache, installed_plugins.json,
+the quarantine dir and its own append-only journal.
+
+Modes:
+  audit                          read-only 4-point parity audit (hub vs box),
+                                 verdicts: OK / UPDATE-AVAILABLE / NOT-INSTALLED /
+                                 DRIFT-INCIDENT; exit 0 clean, exit 1 drift.
+  install <plugin> <version> <commit-sha>
+                                 gated install chain G1..G7 (fail-loud, exit 2);
+                                 refuses on live harness sessions (exit 3) unless
+                                 --allow-live; idempotent (NO-OP at target state).
+  selftest                       synthetic end-to-end fixture test in /tmp.
+
+Gate chain (install): G1 pin verify -> G2 fetch+archive pinned tree -> G3
+same-FS staging -> G4 manifest parity -> G5 atomic rename + TREE_IDENTICAL ->
+G6 registry backup/edit/verify -> G7 quarantine sweep (mv, never rm).
+--dry-run executes G1..G4 with zero persistent writes (no journal entry).
+
+Stdlib only. Never echoes process cmdlines (live-session probe reads the
+pgrep count only).
+"""
+
+import argparse
+import getpass
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import datetime, timezone
+
+HARNESS_PATTERN = "/opt/ZCode/zcode"
+DEFAULT_MARKETPLACE = "agent-plugins"
+DEFAULT_QUARANTINE = "/tmp/plugin-sync-quarantine"
+STAGING_PREFIX = ".staging-"
+EXTRACT_PREFIX = ".extract-"
+MANIFEST_REL = os.path.join(".zcode-plugin", "plugin.json")
+
+GATE_ORDER = ["G1", "G2", "G3", "G4", "G5", "G6", "G7"]
+
+EXIT_OK = 0
+EXIT_DRIFT = 1          # audit: drift-incidents present
+EXIT_GATE_FAIL = 2      # named gate failed / bad usage / internal refuse
+EXIT_LIVE = 3           # live harness sessions detected
+
+RE_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~-]*$")
+RE_PLUGIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+# --------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------
+
+def die(code, *lines):
+    for line in lines:
+        print(line, file=sys.stderr)
+    sys.exit(code)
+
+
+def now_iso():
+    """UTC timestamp in the registry's own style: 2026-12-17T10:49:36.852Z."""
+    now = datetime.now(timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%S.") + ("%03dZ" % (now.microsecond // 1000))
+
+
+def now_compact():
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def installer_id():
+    return "%s@%s" % (getpass.getuser(), socket.gethostname())
+
+
+def run(cmd, cwd=None, check=True, input_bytes=None):
+    p = subprocess.run(cmd, cwd=cwd, input=input_bytes, capture_output=True)
+    if check and p.returncode != 0:
+        raise RuntimeError(
+            "command failed rc=%s: %s\n%s" % (p.returncode, " ".join(cmd),
+                                              p.stderr.decode("utf-8", "replace").strip()))
+    return p
+
+
+def git(repo, args, check=True):
+    return run(["git", "-C", repo] + args, check=check)
+
+
+def load_json(path, what):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        die(EXIT_GATE_FAIL, "FATAL: %s not found: %s" % (what, path))
+    except json.JSONDecodeError as e:
+        die(EXIT_GATE_FAIL, "FATAL: %s is not valid JSON: %s (%s)" % (what, path, e))
+
+
+def semver_tuple(v):
+    m = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(v))
+    if not m:
+        return None
+    return tuple(int(x) if x else 0 for x in m.groups())
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_tree(root):
+    """Manifest: {sorted posix relpath: sha256} over regular files."""
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            full = os.path.join(dirpath, fn)
+            if not os.path.isfile(full):  # skip symlinks to nowhere etc.
+                continue
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            out[rel] = sha256_file(full)
+    return out
+
+
+def journal_write(path, record):
+    d = os.path.dirname(path)
+    if d:
+        os.makedirs(d, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def live_session_count():
+    """Count harness processes. Returns the NUMBER only; on probe failure
+    returns None. Never exposes cmdlines (box rule, incident 5ba7f25e)."""
+    try:
+        p = subprocess.run(["pgrep", "-c", "-f", HARNESS_PATTERN],
+                           capture_output=True, text=True, timeout=10)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    try:
+        return int(p.stdout.strip())
+    except ValueError:
+        return None
+
+
+def enforce_live_gate(allow_live):
+    if allow_live:
+        return
+    n = live_session_count()
+    if n is None:
+        die(EXIT_LIVE,
+            "REFUSED: live-session probe (pgrep) unavailable — cannot prove the",
+            "harness is idle. Re-run with --allow-live to override explicitly.")
+    if n > 0:
+        die(EXIT_LIVE,
+            "REFUSED: live harness sessions detected (%d process(es) matching %s)"
+            % (n, HARNESS_PATTERN),
+            "cache swap degrades live sessions until harness restart;",
+            "use --allow-live or run at a session-rotation boundary.")
+
+
+def resolve_repo(explicit):
+    if explicit:
+        return os.path.abspath(explicit)
+    # default: repo of the current working directory...
+    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True)
+    if p.returncode == 0:
+        return os.path.abspath(p.stdout.decode().strip())
+    # ...fallback: the repo this script lives in (tools/<script> -> repo root)
+    here = os.path.dirname(os.path.abspath(__file__))
+    parent = os.path.dirname(here)
+    if os.path.isdir(os.path.join(parent, ".git")) or os.path.isfile(os.path.join(parent, ".git")):
+        return parent
+    die(EXIT_GATE_FAIL, "FATAL: cannot resolve repo (cwd is not a git repo and "
+        "script is not inside one); pass --repo.")
+
+
+def face_from_entry(entry):
+    """Payload face dir: last component of entry['source'] when it points into
+    plugins/<name>/; default 'zcode' when the field is absent."""
+    src = entry.get("source")
+    if src:
+        norm = os.path.normpath(src)
+        parts = norm.split(os.sep)
+        if len(parts) >= 3 and parts[-2] == entry.get("name"):
+            return parts[-1]
+    return "zcode"
+
+
+def marketplace_path(repo):
+    return os.path.join(repo, "marketplace.json")
+
+
+def read_marketplace_worktree(repo):
+    p = marketplace_path(repo)
+    if os.path.isfile(p):
+        with open(p, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+def read_marketplace_ref(repo, ref):
+    p = git(repo, ["show", "%s:marketplace.json" % ref], check=False)
+    if p.returncode != 0:
+        return None
+    try:
+        return json.loads(p.stdout.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def hub_marketplace(repo):
+    """Hub source of record for audit: origin/main:marketplace.json when the
+    ref exists (the checked-out worktree may be stale), else worktree file,
+    else HEAD:marketplace.json. Returns (data, origin_label)."""
+    data = read_marketplace_ref(repo, "origin/main")
+    if data is not None:
+        return data, "origin/main:marketplace.json"
+    data = read_marketplace_worktree(repo)
+    if data is not None:
+        return data, "worktree:marketplace.json"
+    data = read_marketplace_ref(repo, "HEAD")
+    if data is not None:
+        return data, "HEAD:marketplace.json"
+    die(EXIT_GATE_FAIL, "FATAL: marketplace.json not found in %s "
+        "(no worktree file, no origin/main, no HEAD)" % repo)
+
+
+def hub_history_versions(repo):
+    """plugin name -> set of versions ever committed to marketplace.json
+    (all refs, read-only; best-effort)."""
+    hist = {}
+    p = git(repo, ["log", "--all", "--format=%H", "--", "marketplace.json"],
+            check=False)
+    if p.returncode != 0:
+        return hist
+    for sha in p.stdout.decode().split():
+        q = git(repo, ["show", "%s:marketplace.json" % sha], check=False)
+        if q.returncode != 0:
+            continue
+        try:
+            data = json.loads(q.stdout.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        for entry in data.get("plugins", []):
+            name, ver = entry.get("name"), entry.get("version")
+            if name and ver:
+                hist.setdefault(name, set()).add(str(ver))
+    return hist
+
+
+def cache_version_dirs(cache_root, plugin):
+    """Non-hidden version dirs under <cache-root>/<plugin>/, sorted."""
+    base = os.path.join(cache_root, plugin)
+    if not os.path.isdir(base):
+        return []
+    out = [d for d in os.listdir(base)
+           if not d.startswith(".") and os.path.isdir(os.path.join(base, d))]
+    return sorted(out)
+
+
+def read_manifest(install_dir):
+    """Returns (version_or_None, error_or_None)."""
+    p = os.path.join(install_dir, MANIFEST_REL)
+    if not os.path.isfile(p):
+        return None, "manifest missing: %s" % p
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except json.JSONDecodeError as e:
+        return None, "manifest invalid JSON: %s" % e
+    v = data.get("version")
+    if not v:
+        return None, "manifest has no version field"
+    return str(v), None
+
+
+# --------------------------------------------------------------------------
+# audit mode
+# --------------------------------------------------------------------------
+
+def audit_one(entry, registry, cache_root, marketplace_name, hist, mp_source,
+              worktree_mp):
+    name = entry["name"]
+    hub_ver = str(entry.get("version"))
+    notes = []
+    verdict = None
+
+    reg = None
+    if registry:
+        want_id = "%s@%s" % (name, marketplace_name)
+        for e in registry.get("plugins", []):
+            if e.get("id") == want_id:
+                reg = e
+                break
+
+    if reg is None:
+        dirs = cache_version_dirs(cache_root, name)
+        if dirs:
+            verdict = "DRIFT-INCIDENT"
+            notes.append("registry entry absent but cache dirs exist: %s"
+                         % ",".join(dirs))
+        else:
+            verdict = "NOT-INSTALLED"
+            notes.append("in hub (%s), not installed on box" % mp_source)
+        return name, hub_ver, "-", dirs, "-", verdict, notes
+
+    reg_ver = str(reg.get("version"))
+    install_path = reg.get("installPath")
+    expected_dir = os.path.join(cache_root, name, reg_ver)
+
+    # hub-history membership of the box version
+    seen = hist.get(name, set()) | {hub_ver}
+    if reg_ver not in seen:
+        verdict = "DRIFT-INCIDENT"
+        notes.append("box version %s not in hub history" % reg_ver)
+
+    # registry vs cache dir
+    dirs = cache_version_dirs(cache_root, name)
+    cache_col = ",".join(dirs) if dirs else "-"
+    if not os.path.isdir(expected_dir):
+        if verdict is None:
+            verdict = "DRIFT-INCIDENT"
+        notes.append("registry version dir missing: %s" % expected_dir)
+        man_col = "-"
+    else:
+        if install_path and os.path.abspath(install_path) != os.path.abspath(expected_dir):
+            if verdict is None:
+                verdict = "DRIFT-INCIDENT"
+            notes.append("registry installPath mismatch: %s" % install_path)
+        man_ver, err = read_manifest(expected_dir)
+        if err:
+            if verdict is None:
+                verdict = "DRIFT-INCIDENT"
+            notes.append(err)
+            man_col = "BROKEN"
+        else:
+            man_col = man_ver
+            if man_ver != reg_ver:
+                if verdict is None:
+                    verdict = "DRIFT-INCIDENT"
+                notes.append("manifest version %s != registry %s" % (man_ver, reg_ver))
+
+    # version relation hub vs box
+    if verdict is None:
+        if reg_ver == hub_ver:
+            verdict = "OK"
+        else:
+            a, b = semver_tuple(reg_ver), semver_tuple(hub_ver)
+            if a is not None and b is not None and a < b:
+                verdict = "UPDATE-AVAILABLE"
+                notes.append("box %s < hub %s" % (reg_ver, hub_ver))
+            elif a is not None and b is not None and a > b:
+                verdict = "DRIFT-INCIDENT"
+                notes.append("box ahead of hub: %s > %s" % (reg_ver, hub_ver))
+            else:
+                verdict = "DRIFT-INCIDENT"
+                notes.append("uncomparable versions: box %s vs hub %s"
+                             % (reg_ver, hub_ver))
+
+    # informational: stale worktree vs hub mainline
+    if worktree_mp:
+        wt = {e["name"]: str(e.get("version")) for e in worktree_mp.get("plugins", [])
+              if e.get("name")}
+        wt_ver = wt.get(name)
+        if wt_ver and wt_ver != hub_ver:
+            notes.append("worktree stale: %s vs %s %s" % (wt_ver, mp_source, hub_ver))
+    return name, hub_ver, reg_ver, cache_col, man_col, verdict, notes
+
+
+def cmd_audit(args):
+    repo = resolve_repo(args.repo)
+    mp, mp_source = hub_marketplace(repo)
+    worktree_mp = read_marketplace_worktree(repo)
+    registry = None
+    if os.path.isfile(args.registry):
+        registry = load_json(args.registry, "installed_plugins.json")
+    else:
+        print("NOTE: registry not found (%s) — treating all plugins as not installed"
+              % args.registry)
+    hist = hub_history_versions(repo)
+    if not os.path.isdir(args.cache_root):
+        print("NOTE: cache root not found (%s)" % args.cache_root)
+
+    rows = []
+    for entry in sorted(mp.get("plugins", []), key=lambda e: e.get("name", "")):
+        rows.append(audit_one(entry, registry, args.cache_root,
+                              args.marketplace, hist, mp_source, worktree_mp))
+    if not rows:
+        die(EXIT_GATE_FAIL, "FATAL: marketplace.json lists no plugins (%s)" % mp_source)
+
+    widths = [max(len(r[i]) for r in rows) for i in range(6)]
+    widths[0] = max(widths[0], len("PLUGIN"))
+
+    hdr = ("%-*s  %6s  %7s  %-11s  %-8s  %-16s  %s" %
+           (widths[0], "PLUGIN", "HUB", "REG", "CACHE", "MANIFEST", "VERDICT", "NOTE"))
+    print("plugin-sync audit")
+    print("  repo:      %s" % repo)
+    print("  hub mp:    %s" % mp_source)
+    print("  cache:     %s" % args.cache_root)
+    print("  registry:  %s" % args.registry)
+    print("")
+    print(hdr)
+    print("-" * len(hdr))
+    for name, hub_ver, reg_ver, cache_col, man_col, verdict, notes in rows:
+        print("%-*s  %6s  %7s  %-11s  %-8s  %-16s  %s" %
+              (widths[0], name, hub_ver, reg_ver, cache_col, man_col, verdict,
+               "; ".join(notes)))
+    print("")
+
+    drift = [r for r in rows if r[5] == "DRIFT-INCIDENT"]
+    summary = "clean" if not drift else "drift"
+    print("summary: %d plugin(s): %d OK, %d UPDATE-AVAILABLE, %d NOT-INSTALLED, "
+          "%d DRIFT-INCIDENT" % (
+              len(rows),
+              sum(1 for r in rows if r[5] == "OK"),
+              sum(1 for r in rows if r[5] == "UPDATE-AVAILABLE"),
+              sum(1 for r in rows if r[5] == "NOT-INSTALLED"),
+              len(drift)))
+    for r in drift:
+        print("  DRIFT-INCIDENT %s: %s" % (r[0], "; ".join(r[6])))
+
+    journal_write(args.journal, {
+        "ts": now_iso(),
+        "mode": "audit",
+        "plugin": "*",
+        "from_version": None,
+        "to_version": None,
+        "commit_sha": None,
+        "gates": {},
+        "verdicts": {r[0]: r[5] for r in rows},
+        "verdict": summary,
+        "installer": installer_id(),
+    })
+    return EXIT_DRIFT if drift else EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# install mode
+# --------------------------------------------------------------------------
+
+class GateError(Exception):
+    """Raised by helpers on a gate violation; converted to gate-fail journaling."""
+
+
+def gate_fail(gates, gate, journal, record_base, msg_lines, cleanup=None):
+    gates[gate] = "fail"
+    if cleanup:
+        cleanup()
+    if journal is not None:
+        journal_write(journal, dict(record_base, gates=dict(gates), verdict="gate-fail"))
+    out = ["[GATE-FAIL] %s" % gate]
+    out.extend(msg_lines)
+    die(EXIT_GATE_FAIL, *out)
+
+
+def extract_archive_to(archive_bytes, extract_dir):
+    os.makedirs(extract_dir, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:") as tf:
+        if hasattr(tarfile, "data_filter"):
+            tf.extraction_filter = tarfile.data_filter  # strip traversal/abs paths
+        tf.extractall(extract_dir)
+
+
+def update_registry(registry_path, marketplace_name, plugin, version,
+                    install_dir):
+    """G6: backup copy -> edit via temp+rename in same dir -> read-back verify.
+    Returns (old_version_or_None, created_bool)."""
+    ts = now_compact()
+    reg = {}
+    if os.path.isfile(registry_path):
+        shutil.copy2(registry_path, "%s.bak-%s" % (registry_path, ts))
+        with open(registry_path, "r", encoding="utf-8") as f:
+            reg = json.load(f)
+    else:
+        os.makedirs(os.path.dirname(os.path.abspath(registry_path)), exist_ok=True)
+        reg = {"version": 1, "plugins": []}
+    reg.setdefault("plugins", [])
+
+    want_id = "%s@%s" % (plugin, marketplace_name)
+    entry = None
+    for e in reg["plugins"]:
+        if e.get("id") == want_id:
+            entry = e
+            break
+    created = entry is None
+    old_version = str(entry["version"]) if entry else None
+    ts_iso = now_iso()
+    if entry is None:
+        entry = {"id": want_id, "name": plugin, "marketplace": marketplace_name}
+        reg["plugins"].append(entry)
+        entry["installedAt"] = ts_iso
+    entry["version"] = version
+    entry["installPath"] = os.path.abspath(install_dir)
+    entry["updatedAt"] = ts_iso
+    entry.setdefault("scope", "user")
+
+    tmp = os.path.join(os.path.dirname(os.path.abspath(registry_path)),
+                       ".%s.tmp-%s" % (os.path.basename(registry_path), os.getpid()))
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(reg, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, registry_path)  # atomic within the same directory
+
+    # read back and verify
+    with open(registry_path, "r", encoding="utf-8") as f:
+        back = json.load(f)
+    for e in back.get("plugins", []):
+        if e.get("id") == want_id:
+            if str(e.get("version")) != version:
+                raise GateError("read-back version mismatch: expected %s, actual %s"
+                                % (version, e.get("version")))
+            if os.path.abspath(e.get("installPath", "")) != os.path.abspath(install_dir):
+                raise GateError("read-back installPath mismatch: expected %s, actual %s"
+                                % (install_dir, e.get("installPath")))
+            if not e.get("updatedAt"):
+                raise GateError("read-back updatedAt missing")
+            return old_version, created
+    raise GateError("read-back: entry %s not found after write" % want_id)
+
+
+def quarantine_move(src, quarantine_root, label):
+    os.makedirs(quarantine_root, exist_ok=True)
+    dst = os.path.join(quarantine_root, label)
+    shutil.move(src, dst)
+    return dst
+
+
+def cmd_install(args):
+    plugin, version, sha = args.plugin, args.version, args.sha
+    if not RE_PLUGIN.match(plugin):
+        die(EXIT_GATE_FAIL, "FATAL: invalid plugin name: %r" % plugin)
+    if not RE_VERSION.match(version):
+        die(EXIT_GATE_FAIL, "FATAL: invalid version token: %r" % version)
+
+    repo = resolve_repo(args.repo)
+    cache_root = os.path.abspath(args.cache_root)
+    plugin_base = os.path.join(cache_root, plugin)
+    target_dir = os.path.join(plugin_base, version)
+    quarantine_root = os.path.abspath(args.quarantine_root)
+    journal = args.journal
+
+    gates = {g: "skip" for g in GATE_ORDER}
+    record = {
+        "ts": now_iso(),
+        "mode": "install",
+        "plugin": plugin,
+        "from_version": None,
+        "to_version": version,
+        "commit_sha": sha,
+        "installer": installer_id(),
+    }
+    journal = None if args.dry_run else args.journal  # dry-run: zero persistent writes
+
+    def cleanup_staging():
+        for p in (os.path.join(plugin_base, "%s%s-%s" % (STAGING_PREFIX, version, os.getpid())),
+                  os.path.join(plugin_base, "%s%s-%s" % (EXTRACT_PREFIX, version, os.getpid()))):
+            shutil.rmtree(p, ignore_errors=True)
+
+    # ---- live-session gate (before any write) -----------------------------
+    if not args.dry_run:
+        enforce_live_gate(args.allow_live)
+
+    # ---- resolve marketplace entry (pre-G1, fail-loud) --------------------
+    mp_path = marketplace_path(repo)
+    if not os.path.isfile(mp_path):
+        die(EXIT_GATE_FAIL, "FATAL: marketplace.json not found in repo %s" % repo)
+    mp = load_json(mp_path, "marketplace.json")
+    entry = next((e for e in mp.get("plugins", []) if e.get("name") == plugin), None)
+    if entry is None:
+        die(EXIT_GATE_FAIL, "FATAL: plugin %r not in marketplace.json of %s"
+            % (plugin, repo))
+    face = face_from_entry(entry)
+    payload_rel = "plugins/%s/%s" % (plugin, face)
+
+    registry = {}
+    if os.path.isfile(args.registry):
+        registry = load_json(args.registry, "installed_plugins.json")
+    reg_entry = None
+    for e in registry.get("plugins", []):
+        if e.get("id") == "%s@%s" % (plugin, args.marketplace):
+            reg_entry = e
+            break
+    old_version = str(reg_entry["version"]) if reg_entry else None
+    record["from_version"] = old_version
+
+    # ---- G1 pin -----------------------------------------------------------
+    p = git(repo, ["rev-parse", "--verify", "%s^{commit}" % sha], check=False)
+    if p.returncode != 0:
+        gate_fail(gates, "G1", journal, record,
+                  ["expected: %s resolves to a commit in repo %s" % (sha, repo),
+                   "actual:   rev-parse failed: %s"
+                   % p.stderr.decode("utf-8", "replace").strip().splitlines()[0:1]],
+                  cleanup_staging)
+    resolved_sha = p.stdout.decode().strip()
+    gates["G1"] = "pass"
+    record["commit_sha"] = resolved_sha
+    print("[G1 pin]         pass  %s -> %s" % (sha, resolved_sha))
+
+    # G4 parity anchor: marketplace.json AS OF THE PINNED COMMIT — the pin
+    # carries its own hub state; the worktree may be ahead/behind it.
+    mp_at_pin = read_marketplace_ref(repo, resolved_sha) or mp
+    pin_entry = next((e for e in mp_at_pin.get("plugins", [])
+                      if e.get("name") == plugin), None)
+    mp_version = str(pin_entry.get("version")) if pin_entry else None
+
+    # ---- G2 fetch + verify-tree + archive ---------------------------------
+    git(repo, ["fetch", "origin"], check=False)  # best-effort
+    lt = git(repo, ["ls-tree", "-r", "--name-only", resolved_sha, "--", payload_rel],
+             check=False)
+    if lt.returncode != 0 or not lt.stdout.strip():
+        gate_fail(gates, "G2", journal, record,
+                  ["expected: path %s present in tree %s" % (payload_rel, resolved_sha),
+                   "actual:   ls-tree returned %d entries (rc=%s)"
+                   % (len(lt.stdout.decode().split()), lt.returncode)],
+                  cleanup_staging)
+    arch = git(repo, ["archive", resolved_sha, "--", payload_rel], check=False)
+    if arch.returncode != 0:
+        gate_fail(gates, "G2", journal, record,
+                  ["expected: git archive %s -- %s succeeds" % (resolved_sha, payload_rel),
+                   "actual:   rc=%d %s" % (arch.returncode,
+                                           arch.stderr.decode("utf-8", "replace").strip())],
+                  cleanup_staging)
+    gates["G2"] = "pass"
+    print("[G2 fetch/tree]  pass  %s (%d bytes archived)" % (payload_rel, len(arch.stdout)))
+
+    # ---- staging target ----------------------------------------------------
+    if args.dry_run:
+        plugin_base_eff = tempfile.mkdtemp(prefix="plugin-sync-dry-")
+    else:
+        os.makedirs(plugin_base, exist_ok=True)
+        plugin_base_eff = plugin_base
+    staging = os.path.join(plugin_base_eff,
+                           "%s%s-%s" % (STAGING_PREFIX, version, os.getpid()))
+    extract_dir = os.path.join(plugin_base_eff,
+                               "%s%s-%s" % (EXTRACT_PREFIX, version, os.getpid()))
+
+    try:
+        # ---- G3 staging (same-FS) ------------------------------------------
+        extract_archive_to(arch.stdout, extract_dir)
+        face_src = os.path.join(extract_dir, "plugins", plugin, face)
+        if not os.path.isdir(face_src):
+            gate_fail(gates, "G3", journal, record,
+                      ["expected: tar member plugins/%s/%s/" % (plugin, face),
+                       "actual:   member missing after extraction"],
+                      cleanup=lambda: shutil.rmtree(extract_dir, ignore_errors=True))
+        os.rename(face_src, staging)  # same parent dir -> same filesystem
+        shutil.rmtree(extract_dir, ignore_errors=True)
+        gates["G3"] = "pass"
+        print("[G3 staging]     pass  %s" % staging)
+
+        # ---- G4 manifest parity --------------------------------------------
+        man_path = os.path.join(staging, MANIFEST_REL)
+        if not os.path.isfile(man_path):
+            gate_fail(gates, "G4", journal, record,
+                      ["expected: %s in payload" % MANIFEST_REL,
+                       "actual:   file missing"],
+                      cleanup_staging)
+        try:
+            with open(man_path, "r", encoding="utf-8") as f:
+                man = json.load(f)
+        except json.JSONDecodeError as e:
+            gate_fail(gates, "G4", journal, record,
+                      ["expected: valid JSON manifest",
+                       "actual:   %s" % e],
+                      cleanup_staging)
+        man_version = str(man.get("version"))
+        if man_version != version or mp_version != version:
+            gate_fail(gates, "G4", journal, record,
+                      ["expected: manifest.version == arg == marketplace.json@pin == %s"
+                       % version,
+                       "actual:   manifest=%s marketplace.json@%s=%s"
+                       % (man_version, resolved_sha[:12], mp_version)],
+                      cleanup_staging)
+        gates["G4"] = "pass"
+        print("[G4 manifest]    pass  version %s (manifest == arg == marketplace@pin)"
+              % version)
+
+        staged_manifest = sha256_tree(staging)  # kept in memory for G5
+
+        # ---- idempotency / target-state detection --------------------------
+        reg_matches = (reg_entry is not None
+                       and str(reg_entry.get("version")) == version
+                       and reg_entry.get("installPath")
+                       and os.path.abspath(reg_entry["installPath"]) == os.path.abspath(target_dir))
+        target_ok = False
+        if os.path.isdir(target_dir) and not args.dry_run:
+            man_ver, err = read_manifest(target_dir)
+            if err is None and man_ver == version and reg_matches:
+                if sha256_tree(target_dir) == staged_manifest:
+                    target_ok = True
+
+        if target_ok:
+            gates["G5"] = "pass"
+            gates["G6"] = "pass"
+            # G7 still converges: quarantine any leftover non-target dirs
+            swept = []
+            if not args.keep_old:
+                for d in cache_version_dirs(cache_root, plugin):
+                    if d != version:
+                        dst = quarantine_move(
+                            os.path.join(cache_root, plugin, d), quarantine_root,
+                            "%s-%s-%s" % (plugin, d, now_compact()))
+                        swept.append(os.path.basename(dst))
+            gates["G7"] = "pass"
+            journal_write(journal, dict(record, gates=dict(gates), verdict="NO-OP"))
+            print("[G5..G7]         pass  target state already reached")
+            if swept:
+                print("[G7 sweep]       moved to quarantine: %s" % ", ".join(swept))
+            print("verdict: NO-OP (idempotent, exit 0)")
+            shutil.rmtree(staging, ignore_errors=True)
+            return EXIT_OK
+
+        if args.dry_run:
+            action = "would install (fresh)"
+            if os.path.isdir(target_dir):
+                action = "would REPAIR (existing target dir differs from pinned tree)"
+            elif reg_entry is not None:
+                action = "would install (update %s -> %s)" % (old_version, version)
+            print("[dry-run] G1..G4 pass; %s" % action)
+            print("[dry-run] no writes performed (cache, registry, journal untouched)")
+            shutil.rmtree(plugin_base_eff, ignore_errors=True)
+            return EXIT_OK
+
+        # ---- G5 rename + TREE_IDENTICAL ------------------------------------
+        repaired = False
+        if os.path.isdir(target_dir):
+            # target dir exists but state is not target -> drift; quarantine, not rm
+            dst = quarantine_move(target_dir, quarantine_root,
+                                  "%s-%s-preinst-%s" % (plugin, version, now_compact()))
+            print("[G5] existing target dir drifted; quarantined: %s" % dst)
+            repaired = True
+        os.rename(staging, target_dir)
+        final_manifest = sha256_tree(target_dir)
+        if final_manifest != staged_manifest:
+            journal_write(journal, dict(record, gates=dict(gates),
+                          verdict="DRIFT-TREE-MISMATCH"))
+            die(EXIT_GATE_FAIL,
+                "[GATE-FAIL] G5: TREE_IDENTICAL violated after rename (expected staged "
+                "tree == final tree). New directory LEFT IN PLACE at %s; drift marked "
+                "in journal; do not use this version dir without re-verification."
+                % target_dir)
+        gates["G5"] = "pass"
+        print("[G5 rename]      pass  -> %s (TREE_IDENTICAL)" % target_dir)
+
+        # ---- G6 registry ----------------------------------------------------
+        try:
+            old_v, created = update_registry(args.registry, args.marketplace,
+                                             plugin, version, target_dir)
+        except GateError as e:
+            gate_fail(gates, "G6", journal, record,
+                      ["expected: registry entry %s@%s updated to version %s"
+                       % (plugin, args.marketplace, version),
+                       "actual:   %s" % e])
+        gates["G6"] = "pass"
+        print("[G6 registry]    pass  %s (%s), backup %s.bak-%s written"
+              % (args.registry, "created" if created else "updated",
+                 args.registry, now_compact()))
+
+        # ---- G7 sweep --------------------------------------------------------
+        swept = []
+        if args.keep_old:
+            print("[G7 sweep]       skipped (--keep-old)")
+        else:
+            for d in cache_version_dirs(cache_root, plugin):
+                if d != version:
+                    dst = quarantine_move(
+                        os.path.join(cache_root, plugin, d), quarantine_root,
+                        "%s-%s-%s" % (plugin, d, now_compact()))
+                    swept.append(os.path.basename(dst))
+            print("[G7 sweep]       %s" % ("quarantined: " + ", ".join(swept)
+                                            if swept else "nothing to sweep"))
+        gates["G7"] = "pass"
+
+        verdict = "REPAIRED" if repaired else "INSTALLED"
+        journal_write(journal, dict(record, gates=dict(gates), verdict=verdict))
+        print("verdict: %s (%s -> %s), exit 0" % (verdict, old_version or "-", version))
+        return EXIT_OK
+    finally:
+        if args.dry_run:
+            shutil.rmtree(plugin_base_eff, ignore_errors=True)
+        else:
+            cleanup_staging()
+
+
+# --------------------------------------------------------------------------
+# selftest — synthetic fixture, end-to-end, in /tmp
+# --------------------------------------------------------------------------
+
+def cmd_selftest(args):
+    root = tempfile.mkdtemp(prefix="plugin-sync-selftest-")
+    repo = os.path.join(root, "repo")
+    cache_root = os.path.join(root, "box", "cache", "agent-plugins")
+    registry = os.path.join(root, "box", "installed_plugins.json")
+    journal = os.path.join(root, "box", "journal.jsonl")
+    quarantine = os.path.join(root, "quarantine")
+    script = os.path.abspath(__file__)
+    print("selftest fixture: %s" % root)
+
+    def sh(cmd):
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        return p
+
+    # --- mini hub repo ------------------------------------------------------
+    os.makedirs(os.path.join(repo, "plugins", "fake", "zcode", ".zcode-plugin"))
+    os.makedirs(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo"))
+    with open(os.path.join(repo, "marketplace.json"), "w") as f:
+        json.dump({"name": "agent-plugins", "plugins": [
+            {"name": "fake", "source": "./plugins/fake/zcode", "version": "1.0.0",
+             "description": "selftest fixture plugin"}]}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", ".zcode-plugin",
+                           "plugin.json"), "w") as f:
+        json.dump({"name": "fake", "version": "1.0.0"}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo",
+                           "SKILL.md"), "w") as f:
+        f.write("# fake demo skill v1\n")
+    sh(["git", "-C", repo, "init", "-b", "main"])
+    sh(["git", "-C", repo, "add", "-A"])
+    sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
+        "-c", "user.name=plugin-sync-selftest", "commit", "-m", "fake 1.0.0"])
+    sha1 = sh(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.strip()
+
+    # bump to 1.1.0 (second commit)
+    with open(os.path.join(repo, "marketplace.json"), "w") as f:
+        json.dump({"name": "agent-plugins", "plugins": [
+            {"name": "fake", "source": "./plugins/fake/zcode", "version": "1.1.0",
+             "description": "selftest fixture plugin"}]}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", ".zcode-plugin",
+                           "plugin.json"), "w") as f:
+        json.dump({"name": "fake", "version": "1.1.0"}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo",
+                           "SKILL.md"), "w") as f:
+        f.write("# fake demo skill v2\n")
+    sh(["git", "-C", repo, "add", "-A"])
+    sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
+        "-c", "user.name=plugin-sync-selftest", "commit", "-m", "fake 1.1.0"])
+    sha2 = sh(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.strip()
+
+    results = []
+
+    def invoke(mode_args):
+        return sh([sys.executable, "-I", script, "--repo", repo] + mode_args + [
+            "--cache-root", cache_root, "--registry", registry,
+            "--journal", journal, "--quarantine-root", quarantine,
+            "--allow-live",  # synthetic fixture, not the real box cache
+        ])
+
+    def check(step, cond, detail):
+        results.append((step, bool(cond), detail))
+        print("[%s] %s — %s" % ("PASS" if cond else "FAIL", step, detail))
+
+    # 1. fresh install 1.0.0
+    p = invoke(["install", "fake", "1.0.0", sha1])
+    ok = (p.returncode == 0 and "INSTALLED" in p.stdout
+          and os.path.isfile(os.path.join(cache_root, "fake", "1.0.0",
+                                          MANIFEST_REL)))
+    check("install fresh 1.0.0", ok,
+          "rc=%d; cache dir + manifest present" % p.returncode)
+    if not ok:
+        print(p.stdout, p.stderr)
+
+    # 2. registry reflects 1.0.0
+    reg = json.load(open(registry)) if os.path.isfile(registry) else {"plugins": []}
+    e = next((x for x in reg["plugins"] if x["id"] == "fake@agent-plugins"), None)
+    check("registry entry", e is not None and e["version"] == "1.0.0"
+          and e["installPath"] == os.path.abspath(
+              os.path.join(cache_root, "fake", "1.0.0")),
+          "version=%s" % (e and e["version"]))
+
+    # 3. idempotent re-install -> NO-OP
+    p = invoke(["install", "fake", "1.0.0", sha1])
+    check("install idempotent NO-OP", p.returncode == 0 and "NO-OP" in p.stdout,
+          "rc=%d" % p.returncode)
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 4. upgrade to 1.1.0 -> sweep 1.0.0 into quarantine
+    p = invoke(["install", "fake", "1.1.0", sha2])
+    swept = os.path.isdir(os.path.join(quarantine)) and any(
+        n.startswith("fake-1.0.0-") for n in os.listdir(quarantine))
+    check("install upgrade 1.1.0 + G7 sweep", p.returncode == 0 and swept
+          and os.path.isdir(os.path.join(cache_root, "fake", "1.1.0")),
+          "rc=%d; old version quarantined=%s" % (p.returncode, swept))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 5. audit clean -> exit 0, verdict OK
+    p = invoke(["audit"])
+    check("audit clean", p.returncode == 0 and "OK" in p.stdout,
+          "rc=%d" % p.returncode)
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 6. dry-run install of same target: NO-OP prediction, zero writes
+    reg_before = open(registry).read() if os.path.isfile(registry) else ""
+    p = invoke(["install", "fake", "1.1.0", sha2, "--dry-run"])
+    check("dry-run no-write", p.returncode == 0 and "dry-run" in p.stdout
+          and (open(registry).read() if os.path.isfile(registry) else "") == reg_before,
+          "rc=%d; registry byte-identical" % p.returncode)
+
+    # 7. bad sha -> G1 gate-fail, exit 2, journal records gate-fail
+    p = invoke(["install", "fake", "1.1.0", "deadbeef" * 5])
+    jlines = [json.loads(l) for l in open(journal)]
+    check("install bad sha -> G1 fail (exit 2)",
+          p.returncode == 2 and "[GATE-FAIL] G1" in p.stderr
+          and any(j.get("verdict") == "gate-fail" for j in jlines),
+          "rc=%d; journal gate-fail recorded" % p.returncode)
+
+    # 8. tamper manifest in cache -> audit drift-incident (exit 1)
+    man = os.path.join(cache_root, "fake", "1.1.0", MANIFEST_REL)
+    with open(man, "w") as f:
+        json.dump({"name": "fake", "version": "0.0.1"}, f)
+    p = invoke(["audit"])
+    check("audit detects tampered manifest (exit 1)",
+          p.returncode == 1 and "DRIFT-INCIDENT" in p.stdout,
+          "rc=%d" % p.returncode)
+
+    failed = [r for r in results if not r[1]]
+    print("")
+    print("selftest summary: %d/%d passed%s" %
+          (len(results) - len(failed), len(results),
+           "" if not failed else "; FAILED: " + ", ".join(r[0] for r in failed)))
+    print("journal lines: %d; fixture kept at %s" % (len(jlines), root))
+    return EXIT_GATE_FAIL if failed else EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# cli
+# --------------------------------------------------------------------------
+
+def _common_args(suppress_defaults):
+    """Shared flags, two flavors: the main parser carries real defaults; the
+    subparser copies use argparse.SUPPRESS so a subparser never clobbers
+    values parsed before the subcommand (argparse copies its whole
+    sub-namespace over the parent's)."""
+    d = (lambda v: v) if not suppress_defaults else (lambda v: argparse.SUPPRESS)
+    c = argparse.ArgumentParser(add_help=False)
+    c.add_argument("--cache-root", default=d(os.path.expanduser(
+        "~/.zcode/cli/plugins/cache/agent-plugins")),
+        help="plugin cache root (default: ~/.zcode/cli/plugins/cache/agent-plugins)")
+    c.add_argument("--registry", default=d(os.path.expanduser(
+        "~/.zcode/cli/plugins/installed_plugins.json")),
+        help="installed plugins registry (default: ~/.zcode/cli/plugins/installed_plugins.json)")
+    c.add_argument("--repo", default=d(None),
+        help="hub repo checkout (default: git toplevel of cwd, "
+             "fallback: repo containing this script)")
+    c.add_argument("--quarantine-root", default=d(DEFAULT_QUARANTINE),
+        help="sweep quarantine dir (default: %(default)s)")
+    c.add_argument("--journal", default=d(os.path.expanduser(
+        "~/.local/share/plugin-sync/journal.jsonl")),
+        help="append-only JSONL journal (default: ~/.local/share/plugin-sync/journal.jsonl)")
+    c.add_argument("--marketplace", default=d(DEFAULT_MARKETPLACE),
+        help="marketplace name for registry ids (default: %(default)s)")
+    c.add_argument("--allow-live", action="store_true",
+        help="override the live-harness-session refusal (install)")
+    c.add_argument("--keep-old", action="store_true",
+        help="forbid G7 sweep of old version dirs (install)")
+    return c
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(
+        prog="plugin-sync", parents=[_common_args(suppress_defaults=False)],
+        description="hub<->box plugin sync (archcom contract 2026-12-17, F0)")
+    sub = ap.add_subparsers(dest="mode", required=True)
+    sub.add_parser("audit", parents=[_common_args(suppress_defaults=True)],
+                   help="read-only 4-point parity audit (exit 1 on drift)")
+    ins = sub.add_parser("install", parents=[_common_args(suppress_defaults=True)],
+                         help="gated install chain G1..G7")
+    ins.add_argument("plugin")
+    ins.add_argument("version")
+    ins.add_argument("sha", help="pinned hub commit sha (from the release object)")
+    ins.add_argument("--dry-run", action="store_true",
+                     help="run G1..G4 without any persistent writes")
+    sub.add_parser("selftest", parents=[_common_args(suppress_defaults=True)],
+                   help="synthetic end-to-end fixture test in /tmp")
+    return ap
+
+
+def main(argv):
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if args.mode == "audit":
+        return cmd_audit(args)
+    if args.mode == "install":
+        return cmd_install(args)
+    if args.mode == "selftest":
+        return cmd_selftest(args)
+    ap.print_usage()
+    return EXIT_GATE_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
