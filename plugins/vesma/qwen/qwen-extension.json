@@ -1,6 +1,6 @@
 {
   "name": "vesma",
-  "version": "6.22.1",
+  "version": "6.23.1",
   "mcpServers": {
     "vesma": {
       "command": "./mcp/vesma-connector.sh",
