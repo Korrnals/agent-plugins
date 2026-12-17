@@ -35,7 +35,7 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      vscode instance — the agent name set (error on mismatch) and the
      mcp/** + skills/** sha256 trees (WARN-only: the deliberate pre-D2
      mirror registry; structural wrapper sync is a deferred owner decision).
- 14. vscode tools grammar (WARN-only, P3): every *.agent.md tools: line in
+ 14. vscode tools grammar: every *.agent.md tools: line in
      the vscode instances and wrapper mirrors must fit the current VS Code
      grammar (built-in aliases execute/read/edit/search/agent/web/todo,
      '*', qualified browser|notebook|vscode/<tool>, <extensionId>/<tool>,
@@ -132,13 +132,22 @@ ZCODE_BUILTIN_OK = {
 # names are silently ignored by VS Code — vintage content degrades without
 # any signal, which is exactly what defect class 14 restores.
 VSCODE_BUILTIN_OK = {"execute", "read", "edit", "search", "agent", "web", "todo"}
-# The .chatmode.md-era name set the vintage gcw vscode agents still carry;
-# absent from the current grammar (pending the GCW converter line resync).
+# The .chatmode.md-era name set the vintage gcw vscode agents carried until
+# the converter resync (GCW d26f1b30 + d03fbe74, release v0.56.0); packs whose
+# converter is fixed (HARD_GRAMMAR_PACKS) fail the build on any of these, the
+# rest stay WARN until their own converter line is fixed (jtm — card 7dfbbe63).
 VSCODE_LEGACY_NAMES = {
     "codebase", "findFiles", "editFiles", "runCommands", "runTasks",
     "openSimpleBrowser", "changes", "terminalLastCommand", "problems",
     "usages", "fetch",
 }
+
+# Packs whose vscode payload is produced by a CONVERTER FIXED to the current
+# grammar (GCW: installer/vscode_plugin_build.py d26f1b30+d03fbe74, v0.56.0):
+# a grammar finding there is a regression, not a backlog item — it fails the
+# build. Packs still on a vintage converter stay WARN (their converter card
+# names the fix line; flip them here when it lands).
+HARD_GRAMMAR_PACKS = {"gcw"}
 
 errors: list[str] = []
 warnings: list[str] = []
@@ -972,7 +981,8 @@ def classify_vscode_tool(token: str) -> str | None:
 
 
 def check_vscode_tools_grammar(md: Path, pack: str) -> None:
-    """Scan one *.agent.md tools: line (WARN-only — defect class 14).
+    """Scan one *.agent.md tools: line (defect class 14; findings of
+    HARD_GRAMMAR_PACKS fail the build, others stay WARN).
     Frontmatter defects belong to check_frontmatter; a missing/empty tools:
     line means VS Code's default tool set, not a grammar violation, so it
     stays out of this gate's scope. Pure text parsing (extract_tools), so
@@ -997,16 +1007,23 @@ def check_vscode_tools_grammar(md: Path, pack: str) -> None:
 
 
 def flush_vscode_grammar_warnings() -> None:
-    """Emit the P3 grammar findings: one WARN per (plugin, category) — the
+    """Emit the grammar findings: one line per (plugin, category) — the
     offending tokens name the defect, the count + capped file list documents
-    its scope without flooding the report (a plugin carries 51+51 agents)."""
+    its scope without flooding the report (a plugin carries 51+51 agents).
+    Packs in HARD_GRAMMAR_PACKS emit ERRORS (their converter is fixed — a
+    finding is a regression); the rest stay WARN until their converter line
+    is fixed."""
     for (pack, cat), files in sorted(vscode_grammar_findings.items()):
         tokens = sorted(set().union(*files.values()))
         desc = GRAMMAR_CATEGORY_TEXT[cat]
         if "{tokens}" in desc:
             desc = desc.replace("{tokens}", cap(tokens, 8))
         paths = sorted(files)
-        warn(f"plugins/{pack}: vscode tools grammar — {desc} — {len(paths)} file(s): {cap(paths, 4)}")
+        msg = f"plugins/{pack}: vscode tools grammar — {desc} — {len(paths)} file(s): {cap(paths, 4)}"
+        if pack in HARD_GRAMMAR_PACKS:
+            err(f"{msg} — the {pack} converter is fixed to the current grammar: a finding here is a regression (HARD_GRAMMAR_PACKS)")
+        else:
+            warn(msg)
 
 
 def check_vscode_purity(vdir: Path, pack: str) -> None:
@@ -1017,7 +1034,7 @@ def check_vscode_purity(vdir: Path, pack: str) -> None:
             err(f"{vdir.relative_to(ROOT)}: agents without the .agent.md suffix are not registered by VS Code: {cap(bad_names, 4)}")
         for md in na.glob("*.agent.md"):
             check_agent_keys(md, "vscode")  # GCW-internal keys, canonical layout
-            check_vscode_tools_grammar(md, pack)  # tools grammar, WARN-only (defect class 14)
+            check_vscode_tools_grammar(md, pack)  # tools grammar (defect class 14; HARD_GRAMMAR_PACKS fail)
             text = read_text_normalized(md)
             if re.search(r"mcp__plugin_[A-Za-z0-9_-]+__", text):
                 err(f"{str(md.relative_to(ROOT))}: zcode MCP name (mcp__plugin_...) in the vscode instance")
