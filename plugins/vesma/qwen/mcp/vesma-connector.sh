@@ -11,7 +11,7 @@ log() { printf '[vesma-connector] %s\n' "$*" >&2; }
 die() { log "ERROR: $*"; exit 2; }
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
+export VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
 
 # C2 loopback guard (the mcp_front discipline): the connector ships the
 # harness token to its target — a non-loopback VESMA_URL would exfiltrate
