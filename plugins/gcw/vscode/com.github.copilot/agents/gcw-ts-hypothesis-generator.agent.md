@@ -1,7 +1,7 @@
 ---
 name: ts-hypothesis-generator
 description: (GCW) Generates ranked, falsifiable hypotheses from symptoms. Read-only worker.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web']
 user-invocable: false
 ---
 

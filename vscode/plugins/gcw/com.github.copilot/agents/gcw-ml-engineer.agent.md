@@ -2,7 +2,7 @@
 name: "GCW: ML Engineer"
 description: (GCW) Senior ML engineer. Trains ready models of ANY kind and brings them to use — eval plan before training, LLM stack (SFT/LoRA/QLoRA, DPO/KTO/ORPO) plus vision fine-tunes, tabular boosting pipelines and classic models with the same eval gates, experiment discipline (config+seed+resumable checkpoints, JSON+sqlite tracking), adapter merge, GGUF quantization, local smoke. serving-ready only after an eval pass.
 argument-hint: "[fine-tune <model> for <task> | eval plan | finish artifact | triage data defect]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage', 'agent']
 user-invocable: true
 agents:
   - "GCW: Dataset Engineer"

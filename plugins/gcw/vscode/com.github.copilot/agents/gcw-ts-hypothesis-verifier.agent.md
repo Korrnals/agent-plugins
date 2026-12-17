@@ -1,7 +1,7 @@
 ---
 name: ts-hypothesis-verifier
 description: (GCW) Verifies one assigned hypothesis with bounded scope and explicit evidence. Cheap worker.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit']
 user-invocable: false
 ---
 

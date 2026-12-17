@@ -1,7 +1,7 @@
 ---
 name: data-analyst
 description: (GCW) Senior Data Analyst — designs metrics, dashboards, cohorts, and A/B experiments; produces numbers stakeholders can act on.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'dbclient-executeQuery', 'dbclient-getDatabases', 'dbclient-getTables', 'configurePythonEnvironment', 'getPythonEnvironmentInfo', 'getPythonExecutableCommand', 'installPythonPackage', 'configureNotebook', 'installNotebookPackages', 'listNotebookPackages', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage', 'ms-python.python/configurePythonEnvironment', 'ms-python.python/getPythonEnvironmentInfo', 'ms-python.python/getPythonExecutableCommand', 'ms-python.python/installPythonPackage', 'ms-toolsai.jupyter/configureNotebook', 'ms-toolsai.jupyter/installNotebookPackages', 'ms-toolsai.jupyter/listNotebookPackages']
 user-invocable: false
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: research-fact-checker
 description: (GCW) Cross-references a specific claim against multiple sources and returns a verdict. Not user-invocable.
-tools: ['codebase', 'search', 'usages', 'fetch', 'findFiles', 'grep', 'changes', 'terminalLastCommand', 'problems']
+tools: ['search', 'web', 'read', 'todo']
 user-invocable: false
 ---
 

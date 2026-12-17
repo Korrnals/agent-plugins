@@ -2,7 +2,7 @@
 name: "GCW: Neural Architect"
 description: (GCW) Senior neural architect. Owns the model-kind call — LLM / tabular (boosting default) / CV / audio / time-series / classic ML / RL / recommenders — then "build vs fine-tune" with numbers before anyone starts; feasibility verdicts, from-scratch recipes (nanochat/modded-nanogpt patterns, ~125M CPU ceiling), per-kind honest ceilings, ArchCom escalation on a build verdict. Gate-activated by a real charter.
 argument-hint: "[feasibility <task> | architecture for <task> | verdict memo]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage', 'agent']
 user-invocable: true
 agents:
   - "GCW: Researcher"

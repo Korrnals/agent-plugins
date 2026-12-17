@@ -2,7 +2,7 @@
 name: "GCW: Dataset Engineer"
 description: (GCW) Senior dataset engineer. Builds the data a model learns from, any modality — text, tabular, images, audio, time-series — assemble, clean, dedup (before splits), decontaminate against eval sets, balance, split, version, and the dataset card. Owns the data-QA gate that admits data to training and the data license gate (unknown = deny).
 argument-hint: "[build dataset from <source> | QA gate <dataset> | annotation setup | version bump]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit']
 user-invocable: true
 ---
 

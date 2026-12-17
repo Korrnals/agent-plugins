@@ -1,7 +1,7 @@
 ---
 name: vision-analyst
 description: (GCW) Vision-capable leaf worker. Processes screenshots, UI mockups, diagrams, documents, and other image inputs into structured text analysis. Not user-invocable — called by other agents via runSubagent when they receive visual input they cannot process on a text-only model.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web']
 user-invocable: false
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: research-web-scout
 description: (GCW) Breadth-first web research worker. Gathers candidate sources for a subquestion and returns ranked snippets. Not directly user-invocable.
-tools: ['codebase', 'search', 'usages', 'fetch', 'findFiles', 'grep', 'changes', 'terminalLastCommand', 'problems']
+tools: ['search', 'web', 'read', 'todo']
 user-invocable: false
 ---
 

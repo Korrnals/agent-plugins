@@ -36,7 +36,7 @@ agents:
   - vesma-curator
   - "GCW: Task Executor"
 
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
+tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent, mcp__plugin_vesma_vesma__vesma_recall_context, mcp__plugin_vesma_vesma__vesma_search, mcp__plugin_vesma_vesma__vesma_save_context, mcp__plugin_vesma_vesma__vesma_add, mcp__plugin_vesma_vesma__vesma_assemble_context]
 ---
 
 # GCW: Chief of Staff

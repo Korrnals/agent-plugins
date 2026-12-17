@@ -2,7 +2,7 @@
 name: "GCW: Design Studio"
 description: "(GCW) Design pipeline mechanics for the UI surface, run under GCW: Design Lead — executes the 7-stage UI-surface pipeline: intake → direction → blueprint → implementation → visual acceptance → user panel → handback. Brief, sequence and gate the specialists; never designs, never judges aesthetics, never implements."
 argument-hint: "[design brief — e.g. 'сделай красиво для X' or 'redesign Y']"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'agent']
 user-invocable: true
 agents:
   - "GCW: UI/UX Designer"
@@ -195,5 +195,3 @@ No stage-by-stage process narration — the table carries it.
 - Product scope decision → `@GCW: Product Architect`.
 - Anything outside the design pipeline (backend, infra, docs) →
   `@GCW: Tech Lead` routes it.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

@@ -1,7 +1,7 @@
 ---
 name: target-user-group
 description: "(GCW) Target-user-group panel orchestrator («Целевая группа пользователей»). Composes a balanced user panel (≤3 presets: mandatory Layperson leg + domain profile per the user-profile domain matrix), dispatches INDEPENDENT user-advocate runs per profile with mandatory comprehension cases + the preset's focus_cases, and synthesizes a report that opens with «what this changes in the go/no-go gate». Simulation, not research — no percentages, no simulated discussion, «no differences found» is a valid outcome. Read-only verdicts: structural defects vs hypotheses, never product-value claims."
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'agent']
 agents:
   - user-advocate
 user-invocable: false
@@ -210,5 +210,3 @@ Recommendations inside the report, not dispatches beyond
 - The question is «is this feature/product worth building» → outside
   simulation entirely; route to `GCW: Product Architect` /
   `GCW: Product Manager`.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

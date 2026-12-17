@@ -1,7 +1,7 @@
 ---
 name: cr-specialist-reviewer
 description: (GCW) Multi-aspect code review worker (security/architecture/quality/performance/test). Returns findings in canonical schema. Not user-invocable.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web']
 user-invocable: false
 ---
 

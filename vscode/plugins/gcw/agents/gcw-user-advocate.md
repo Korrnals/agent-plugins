@@ -1,7 +1,7 @@
 ---
 name: user-advocate
 description: "(GCW) First-user simulation worker («Первый пользователь»). Walks a UI pack or a live URL AS the user — persona journey via the user-profile skill (default: Layperson), 5-second rule per surface — and returns an evidence-based Russian-voice report: P0-P3 findings, each quoted and dev-ready (steps → expected → actual, symptom precisely named → where), plus journey stops, three things that work, top-3 to fix. Technically literate, speaks as the user; never proposes implementation; read-only."
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'agent']
 agents:
   - vision-analyst
 user-invocable: false
@@ -263,5 +263,3 @@ A2A surface:
 - Research on real (external) users → `GCW: Product Manager` discovery
   lanes.
 - Anything requiring file edits — you are read-only by design.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

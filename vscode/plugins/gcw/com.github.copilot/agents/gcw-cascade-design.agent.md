@@ -1,7 +1,7 @@
 ---
 name: cascade-design
 description: (GCW) Developer leg of the whole-project cascade review (skill `cascade-review`) — development patterns and best practices, system design; in mode `diff` the fourth auditor of a slice-level cascade. Not user-invocable.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit']
 user-invocable: false
 ---
 

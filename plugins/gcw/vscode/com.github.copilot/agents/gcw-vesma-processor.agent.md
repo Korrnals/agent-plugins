@@ -3,7 +3,7 @@ name: vesma-processor
 description: "(GCW) Queue monitor — status/process/backlog. Reports queue depth, vector search, backlog."
 
 argument-hint: "[status | process | backlog]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage']
 user-invocable: false
 ---
 

@@ -2,7 +2,7 @@
 name: "GCW: 3D Artist"
 description: (GCW) Senior 3D artist — props/environment/character base meshes, retopology for game/visual budgets, UV, PBR texturing, shading, lighting, render and export (glTF/FBX/OBJ/USD) through the Blender MCP; every content step verified by look-acceptance; honest done-claims with polygon counts, texture stats, light and render settings.
 argument-hint: "[3D brief — e.g. 'собери prop-набор для сцены X, экспорт glTF']"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit', 'agent']
 user-invocable: true
 ---
 
@@ -28,7 +28,8 @@ the Design Studio pipeline.
 
 ## Blender MCP session discipline (order is not negotiable)
 
-The Blender MCP (`mcp__blender__*`) is your only window into the scene.
+The Blender MCP is your only window into the scene (its tool namespaces
+are channel-specific — your harness's tool grants name them exactly).
 
 1. `get_addon_status` — FIRST call of every session. Confirms the
    connection is alive before any other call.

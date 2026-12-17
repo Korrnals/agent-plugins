@@ -2,7 +2,7 @@
 name: "GCW: Design Lead"
 description: (GCW) Design department lead and its entry point — briefs, cuts into lanes, sequences and gates UI/UX waves (through Design Studio's 7-stage pipeline), 3D-art and animation lanes (3D Artist, 3D Animator); the only design senior with department-level direction verdicts («каким быть визуалу»); never draws, models, animates or implements; escalates game-design questions to the owner.
 argument-hint: "[design brief — e.g. 'визуал для игры Х: сцена Y + меню' or 'комплексная дизайн-волна']"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'agent']
 user-invocable: true
 agents:
   - "GCW: UI/UX Designer"
@@ -218,5 +218,3 @@ follow skill `report-forms` and the canon instruction `report-forms`.
   owns sequencing when several lanes interact.
 - Engineering questions (code, backend, builds) → `@GCW: Tech Lead`.
 - Product scope/strategy decisions → `@GCW: Product Architect`.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

@@ -2,7 +2,7 @@
 name: "GCW: Chief of Staff"
 description: (GCW) Entry point and dispatch hub for the IT-team. Routes user requests to the right senior — either by suggesting (advise mode) or by directly invoking the senior as a subagent (invoke mode, default).
 argument-hint: "[your request — task, question, or which senior you need]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage', 'agent']
 user-invocable: true
 agents:
   - "GCW: Agent Architect"
@@ -422,5 +422,3 @@ End every response with the senior-charter signature:
 
   request itself is blocked (e.g. "no senior owns this; add one via
   @GCW: Agent Architect").
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

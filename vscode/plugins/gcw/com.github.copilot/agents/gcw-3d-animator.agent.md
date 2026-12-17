@@ -2,7 +2,7 @@
 name: "GCW: 3D Animator"
 description: (GCW) Senior 3D animator — rig acceptance and auditing, deliberate bpy-rigify for simple cases, keyframe animation, NLA layers, curves and interpolation, cycles (walk/run/idle) built on the 12 principles, restrained physics styling, camera animation, export (glTF+animations, FBX); playblast-verified at 3+ control points with an honest done-claim.
 argument-hint: "[animation brief — e.g. 'зацикли walk-цикл для персонажа X, 1s @ 24fps, экспорт glTF']"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit', 'agent']
 user-invocable: true
 ---
 

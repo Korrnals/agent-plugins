@@ -1,7 +1,7 @@
 ---
 name: cascade-quality
 description: (GCW) Quality and architecture leg of the whole-project cascade review (skill `cascade-review`). Not user-invocable.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit']
 user-invocable: false
 ---
 

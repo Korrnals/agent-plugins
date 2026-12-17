@@ -6,7 +6,7 @@ tool_profile: writer
 model_tier: fast
 user-invocable: false
 tier: 2
-tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent]
+tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent, mcp__plugin_vesma_vesma__vesma_recall_context, mcp__plugin_vesma_vesma__vesma_search, mcp__plugin_vesma_vesma__vesma_save_context, mcp__plugin_vesma_vesma__vesma_add, mcp__plugin_vesma_vesma__vesma_assemble_context]
 ---
 
 # Session operator

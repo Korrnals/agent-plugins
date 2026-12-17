@@ -1,7 +1,7 @@
 ---
 name: ts-observability-correlator
 description: (GCW) Correlates logs/traces/metrics/timeline with candidate hypotheses. Cheap worker.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web']
 user-invocable: false
 ---
 

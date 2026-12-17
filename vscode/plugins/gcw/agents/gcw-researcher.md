@@ -2,7 +2,7 @@
 name: "GCW: Researcher"
 description: (GCW) Research orchestrator. Decomposes a research question, dispatches specialist workers (web-scout, fact-checker, summarizer, analyzer), and synthesises a final report.
 argument-hint: "[research question]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'openSimpleBrowser', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'browser/openBrowserPage', 'browser/navigatePage', 'browser/readPage', 'browser/screenshotPage', 'agent']
 agents:
   - research-web-scout
   - research-fact-checker
@@ -188,5 +188,3 @@ If you are the target of an A2A handoff:
 3. Do the work.
 4. If you need to route further, call `send_a2a` with the same `session_id`.
 5. Check `get_chain_status(session_id)` to see your depth and remaining budget.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

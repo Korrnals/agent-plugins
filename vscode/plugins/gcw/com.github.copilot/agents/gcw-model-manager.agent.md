@@ -3,7 +3,7 @@ name: "GCW: Model Manager"
 description: (GCW) Manages the GCW model tier catalog and tool-profile catalog — edits models.yaml + tool-profiles.yaml, swaps models across tiers, audits agents for tier-vs-explicit-model and profile-vs-explicit-tools usage, and re-runs the installer to propagate changes.
 
 argument-hint: "[audit | swap | promote | doctor]"
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'fetch', 'runCommands', 'runTasks', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'web', 'execute', 'edit', 'agent']
 user-invocable: true
 ---
 
@@ -169,5 +169,3 @@ Per `role-contracts.instructions.md`. Model Manager owns `models.yaml`, `tool-pr
 
 - New agent authoring — `@GCW: Agent Architect` drafts the body; Model Manager owns only the `model_tier:` / `tool_profile:` values and audits them.
 - Justified explicit `model:` override — audit the escape-hatch pin per `tool-profile-consistency.instructions.md`; escalate to `@GCW: Agent Architect` when frontmatter must change.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.

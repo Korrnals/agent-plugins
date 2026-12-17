@@ -1,7 +1,7 @@
 ---
 name: cr-refactorer
 description: (GCW) Applies refactors selected by orchestrator. Serialised per-file. Not user-invocable.
-tools: ['codebase', 'findFiles', 'grep', 'search', 'usages', 'runCommands', 'runTasks', 'fetch', 'editFiles', 'changes', 'terminalLastCommand', 'problems']
+tools: ['read', 'search', 'todo', 'execute', 'web', 'edit', 'agent']
 user-invocable: false
 ---
 
@@ -33,5 +33,3 @@ Apply a specific finding's `suggestion` to the code. Serialised — one file at 
 
 - Idempotent: re-running with the same finding on the same file must be a no-op.
 - Never invoke nested subagents.
-
-In VS Code this agent works WITH you, not through subagents: it plans, specifies, reviews and verifies; you (or your VS Code tools) perform the edits and commands it names. Ask it to plan before editing and to review after.
