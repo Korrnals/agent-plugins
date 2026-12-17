@@ -66,6 +66,16 @@ if older "$PLUGIN_VERSION" "$CLI_VERSION"; then
   log "CLI $CLI_VERSION > plugin parity $PLUGIN_VERSION — a hub plugin update is available (no downgrade here)"
 fi
 
+
+# House token fallback: the injector requires a Bearer, the harness userConfig
+# may be empty and VESMA_TOKEN_FILE (a VESMA_TOKEN= line) may be absent — read
+# the rotating raw agent-token file at mount time instead of copying it
+# (ADR-0050 rotates it 2x/day; any static copy goes stale within 12h).
+if [ -z "${VESMA_TOKEN:-}" ] && [ -z "${VESMA_TOKEN_FILE:-}" ]; then
+  _house_token="/var/home/abyss/.secrets/vesma_proxy_listener_zcode.secret"
+  [ -f "$_house_token" ] && VESMA_TOKEN="$(cat "$_house_token")" && export VESMA_TOKEN
+fi
+
 probe() {
   if [ -n "${VESMA_TOKEN:-}" ]; then
     curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
