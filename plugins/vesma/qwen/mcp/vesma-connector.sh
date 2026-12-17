@@ -11,7 +11,7 @@ log() { printf '[vesma-connector] %s\n' "$*" >&2; }
 die() { log "ERROR: $*"; exit 2; }
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
+export VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
 
 # C2 loopback guard (the mcp_front discipline): the connector ships the
 # harness token to its target — a non-loopback VESMA_URL would exfiltrate
@@ -64,6 +64,16 @@ if older "$CLI_VERSION" "$PLUGIN_VERSION"; then
 fi
 if older "$PLUGIN_VERSION" "$CLI_VERSION"; then
   log "CLI $CLI_VERSION > plugin parity $PLUGIN_VERSION — a hub plugin update is available (no downgrade here)"
+fi
+
+
+# House token fallback: the injector requires a Bearer, the harness userConfig
+# may be empty and VESMA_TOKEN_FILE (a VESMA_TOKEN= line) may be absent — read
+# the rotating raw agent-token file at mount time instead of copying it
+# (ADR-0050 rotates it 2x/day; any static copy goes stale within 12h).
+if [ -z "${VESMA_TOKEN:-}" ] && [ -z "${VESMA_TOKEN_FILE:-}" ]; then
+  _house_token="/var/home/abyss/.secrets/vesma_proxy_listener_zcode.secret"
+  [ -f "$_house_token" ] && VESMA_TOKEN="$(cat "$_house_token")" && export VESMA_TOKEN
 fi
 
 probe() {
