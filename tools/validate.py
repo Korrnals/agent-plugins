@@ -143,11 +143,13 @@ VSCODE_LEGACY_NAMES = {
 }
 
 # Packs whose vscode payload is produced by a CONVERTER FIXED to the current
-# grammar (GCW: installer/vscode_plugin_build.py d26f1b30+d03fbe74, v0.56.0):
-# a grammar finding there is a regression, not a backlog item — it fails the
-# build. Packs still on a vintage converter stay WARN (their converter card
-# names the fix line; flip them here when it lands).
-HARD_GRAMMAR_PACKS = {"gcw"}
+# grammar (GCW: installer/vscode_plugin_build.py d26f1b30+d03fbe74, v0.56.0;
+# jira-tempo-mcp: copilot-integration source of truth + make sync-integration
+# regeneration, release 0.10.2 / 09fbd64, card 7dfbbe63): a grammar finding
+# there is a regression, not a backlog item — it fails the build. Packs still
+# on a vintage converter stay WARN (their converter card names the fix line;
+# flip them here when it lands).
+HARD_GRAMMAR_PACKS = {"gcw", "jira-tempo-mcp"}
 
 errors: list[str] = []
 warnings: list[str] = []
