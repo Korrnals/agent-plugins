@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Korrnals/agent-plugins/tools/him/him.schema.json",
+  "title": "HIM — Harness Integration Matrix (schema of the matrix document)",
+  "description": "Versioned machine-readable matrix of canonical customization surfaces (skills, agents, prompts, rules, hooks, commands, MCP, plugins) per connected harness. Filled ONLY from the harness's official documentation (ADR-0002). Vendor internals are structurally read-only: a validator or healer must refuse writes into any surface marked mutability=read_only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "revision", "harnesses"],
+  "properties": {
+    "schema_version": {
+      "description": "Monotonic integer, only ever increases. A consumer that sees a schema_version higher than the one it supports must refuse to interpret the matrix (healer refuses; installer proceeds without the pre-check, honestly noting it).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "revision": {
+      "description": "Date of this matrix revision (ISO date).",
+      "type": "string",
+      "format": "date"
+    },
+    "conventions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path_syntax": { "type": "string" },
+        "precedence_semantics": { "type": "string" },
+        "managed_by_semantics": { "type": "string" },
+        "mutability_semantics": { "type": "string" },
+        "reader_face_semantics": { "type": "string" }
+      }
+    },
+    "notes": {
+      "description": "Free-form factual notes: documentation scope, unverified planes, attribution caveats.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "harnesses": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z0-9][a-z0-9-]*$": { "$ref": "#/$defs/harness" }
+      }
+    }
+  },
+  "$defs": {
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["display_name", "revision", "source", "surfaces"],
+      "properties": {
+        "display_name": { "type": "string" },
+        "revision": {
+          "description": "Date of the last documentation cross-check for this harness (ISO date).",
+          "type": "string",
+          "format": "date"
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "verified"],
+          "properties": {
+            "url": {
+              "description": "Official documentation of the harness (never third-party summaries).",
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "verified": { "type": "string", "format": "date" },
+            "extra_urls": {
+              "type": "array",
+              "items": { "type": "string", "format": "uri", "pattern": "^https://" }
+            }
+          }
+        },
+        "doc_notes": { "type": "string" },
+        "surfaces": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/surface" }
+        }
+      }
+    },
+    "surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scope", "path", "mutability", "ownership"],
+      "properties": {
+        "kind": {
+          "enum": ["skills", "agents", "prompts", "rules", "hooks", "commands", "mcp", "plugins"]
+        },
+        "scope": { "enum": ["user", "workspace"] },
+        "path": { "$ref": "#/$defs/path_template" },
+        "mutability": {
+          "description": "read_only = vendor/undocumented internals: the validator refuses and the healer must refuse writes structurally (ADR-0002 Security condition).",
+          "enum": ["read_only", "writable"]
+        },
+        "ownership": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["managed_by"],
+          "properties": {
+            "managed_by": {
+              "description": "integration = the vesma integration installer; plugin = the plugin delivery channel (plugin-sync / marketplace payloads); external = another installer or the harness itself; user = the user owns it.",
+              "enum": ["integration", "plugin", "external", "user"]
+            },
+            "note": { "type": "string" }
+          }
+        },
+        "discovery": {
+          "description": "Dual-face discovery records: who READS this surface and at what precedence relative to other sources feeding the same reader. A surface shared by more than one harness must carry one discovery record per reading harness (Phase 0 gate: every dual-face surface marked, every duplicate attributed with path/reader_face/managed_by).",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reader_face", "owner_face", "precedence"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path_template" },
+              "reader_face": {
+                "description": "The face that reads this surface (harness id, or a named face of it, e.g. vscode-copilot-local-deprecated).",
+                "type": "string",
+                "minLength": 1
+              },
+              "owner_face": {
+                "description": "The face that owns/writes this surface (harness id, installer id, or 'user').",
+                "type": "string",
+                "minLength": 1
+              },
+              "precedence": {
+                "description": "Rank of this source among the sources feeding reader_face: 1 = highest.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99
+              },
+              "note": { "type": "string" }
+            }
+          }
+        },
+        "deprecated": { "type": "boolean" },
+        "deprecation_note": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "path_template": {
+      "description": "Surface path template. Allowed forms: '~/...' (user home), '<workspace>/...' (workspace root), '<settings><key>' (a settings registry key, not a filesystem path). Absolute paths and '..' segments are forbidden at the schema level; '<placeholder>' segments denote variable components (matched most-specific first).",
+      "type": "string",
+      "pattern": "^(~/|<workspace>/|<settings>)",
+      "not": [
+        { "pattern": "(^|/)\\.\\.(/|$)" },
+        { "pattern": "^/" },
+        { "pattern": "//" }
+      ]
+    }
+  }
+}

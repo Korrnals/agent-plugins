@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-"""plugin-sync — hub<->box plugin sync tool (archcom contract 2026-12-17, phase F0).
+"""plugin-sync — hub<->box plugin sync tool (archcom contract 2026-12-17, phase F0;
+HIM Phase 0 ownership pre-check per ADR-0002).
 
 Source of record: tools/plugin-sync in the Korrnals/agent-plugins hub repo.
 Runs on the box; touches ONLY the plugin cache, installed_plugins.json,
 the quarantine dir and its own append-only journal.
 
 Modes:
-  audit                          read-only 4-point parity audit (hub vs box),
-                                 verdicts: OK / UPDATE-AVAILABLE / NOT-INSTALLED /
-                                 DRIFT-INCIDENT; exit 0 clean, exit 1 drift.
+  audit                          read-only 4-point ownership-aware parity audit
+                                 (hub vs box), verdicts: OK / UPDATE-AVAILABLE /
+                                 NOT-INSTALLED / DRIFT-INCIDENT; exit 0 clean,
+                                 exit 1 drift.
   install <plugin> <version> <commit-sha>
                                  gated install chain G1..G7 (fail-loud, exit 2);
                                  refuses on live harness sessions (exit 3) unless
-                                 --allow-live; idempotent (NO-OP at target state).
+                                 --allow-live; refuses on foreign-owned surfaces
+                                 per the HIM ownership pre-check (exit 4, ADR-0002);
+                                 idempotent (NO-OP at target state).
   selftest                       synthetic end-to-end fixture test in /tmp.
 
 Gate chain (install): G1 pin verify -> G2 fetch+archive pinned tree -> G3
-same-FS staging -> G4 manifest parity -> G5 atomic rename + TREE_IDENTICAL ->
-G6 registry backup/edit/verify -> G7 quarantine sweep (mv, never rm).
---dry-run executes G1..G4 with zero persistent writes (no journal entry).
+same-FS staging -> G4 manifest parity -> ownership pre-check (HIM matrix,
+tools/him/him.json — a surface owned by another installer is skipped with an
+honest note, never silently) -> G5 atomic rename + TREE_IDENTICAL -> G6
+registry backup/edit/verify -> G7 quarantine sweep (mv, never rm).
+--dry-run executes G1..G4 + the ownership pre-check as a prediction with zero
+persistent writes (no journal entry).
 
 Stdlib only. Never echoes process cmdlines (live-session probe reads the
 pgrep count only).
@@ -52,6 +59,7 @@ EXIT_OK = 0
 EXIT_DRIFT = 1          # audit: drift-incidents present
 EXIT_GATE_FAIL = 2      # named gate failed / bad usage / internal refuse
 EXIT_LIVE = 3           # live harness sessions detected
+EXIT_OWNERSHIP = 4      # HIM ownership pre-check refused a foreign surface (ADR-0002)
 
 RE_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~-]*$")
 RE_PLUGIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -139,6 +147,143 @@ def journal_write(path, record):
         os.makedirs(d, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+# --------------------------------------------------------------------------
+# HIM ownership pre-check (ADR-0002, Phase 0)
+# --------------------------------------------------------------------------
+
+SUPPORTED_HIM_SCHEMA_VERSION = 1
+HIM_MATRIX_REL = os.path.join("tools", "him", "him.json")
+
+# Ownership verdicts an installer face may claim against a surface:
+#   ok            — the matrix says this installer's face owns it
+#   no-entry      — no matrix surface matches the target path (proceed + note)
+#   unavailable   — matrix absent/unparseable (proceed + note; install works)
+#   unknown-schema — schema_version not equal to the supported one (proceed + note)
+#   refused       — explicit matrix data refuses: read_only surface or a
+#                   managed_by belonging to another installer face
+
+
+def _him_load(repo):
+    """Load tools/him/him.json from the repo (same repo as marketplace.json,
+    i.e. the pinned source of record). Returns (data, note) with data=None
+    when the matrix is absent/unparseable."""
+    p = os.path.join(repo, HIM_MATRIX_REL)
+    if not os.path.isfile(p):
+        return None, "him matrix absent (%s) — pre-check unavailable" % HIM_MATRIX_REL
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            return json.load(f), None
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        return None, "him matrix unparseable (%s) — pre-check unavailable: %s" % (HIM_MATRIX_REL, e)
+
+
+def _him_template_tail_regex(template):
+    """Surface path template -> compiled regex matching the TAIL of a
+    normalized absolute path. '~' is documentation, not an anchor: matching
+    is home-independent (deliberate — carrier-awareness must not be bound to
+    Path.home(), the root cause of the '57 stale' incident). Placeholders
+    '<x>' match one segment. '<settings>key' is not a filesystem surface.
+    Returns None for non-filesystem templates."""
+    if not isinstance(template, str) or template.startswith("<settings>") \
+            or template.startswith("<workspace>/"):
+        return None
+    body = template[2:] if template.startswith("~/") else template
+    parts = []
+    for seg in body.rstrip("/").split("/"):
+        parts.append(r"[^/]+" if seg.startswith("<") and seg.endswith(">") else re.escape(seg))
+    return re.compile(r"(^|/)" + "/".join(parts) + r"(/|$)")
+
+
+def _him_classify(harnesses, abs_path):
+    """Classify an absolute target path against the matrix: the most specific
+    (fewest placeholders) matching plugins-kind surface wins; returns
+    (surface, harness_id) or (None, None)."""
+    norm = os.path.normpath(abs_path)
+    best = None
+    best_hid = None
+    best_placeholders = None
+    for hid, h in (harnesses or {}).items():
+        if not isinstance(h, dict):
+            continue
+        for s in h.get("surfaces", []) if isinstance(h.get("surfaces"), list) else []:
+            if not isinstance(s, dict) or s.get("kind") != "plugins":
+                continue
+            rx = _him_template_tail_regex(s.get("path"))
+            if rx is None:
+                continue
+            if rx.search(norm):
+                n = sum(1 for seg in s.get("path").rstrip("/").split("/")
+                        if seg.startswith("<") and seg.endswith(">"))
+                if best is None or n < best_placeholders:
+                    best, best_hid = s, hid
+                    best_placeholders = n
+    return best, best_hid
+
+
+def him_ownership_precheck(repo, targets, dry_run=False):
+    """HIM ownership pre-check (ADR-0002 Phase 0): classify the installer's
+    write targets against the matrix; return a verdict dict
+    {status, surface, harness, managed_by, mutability, note}.
+    Explicit matrix data refuses (read_only surface, or managed_by owned by
+    another face -> skip with an honest note, never silently); an absent or
+    unknown-schema matrix degrades honestly WITHOUT refusing - the install
+    still works (schema-version guard, ADR-0002)."""
+    data, note = _him_load(repo)
+    if data is None:
+        return {"status": "unavailable", "note": note}
+    sv = data.get("schema_version")
+    if sv != SUPPORTED_HIM_SCHEMA_VERSION != None:
+        return {"status": "unknown-schema", "note":
+                "him matrix schema_version=%r != supported %d - pre-check degraded "
+                "to no-op (install works)" % (sv, SUPPORTED_HIM_SCHEMA_VERSION)}
+    harnesses = data.get("harnesses") or {}
+    verdicts = []
+    for t in targets:
+        s, hid = _him_classify(harnesses, t["path"])
+        if s is None:
+            verdicts.append({"status": "no-entry", "path": t["path"],
+                             "note": "no plugins-kind surface in the matrix matches "
+                                     "%s - proceeding with a note (matrix may lag)" % t["what"]})
+            continue
+        mb = (s.get("ownership") or {}).get("managed_by")
+        mut = s.get("mutability")
+        entry = {"path": t["path"], "surface": s.get("path"), "harness": hid,
+                 "managed_by": mb, "mutability": mut}
+        if mut == "read_only" or mb in ("integration", "external", "user"):
+            entry["status"] = "refused"
+            if mut == "read_only":
+                entry["note"] = ("surface %s is read_only (harness %s) - vendor internals; "
+                                 "this installer must not write" % (s.get("path"), hid))
+            else:
+                entry["note"] = ("surface %s (harness %s) is managed_by=%s - owned by another face; "
+                                 "skip with an honest note, never silently" % (s.get("path"), hid, mb))
+        else:
+            entry["status"] = "ok"
+            entry["note"] = ("surface %s managed_by=plugin (harness %s) - plugin channel owns it"
+                             % (s.get("path"), hid))
+        verdicts.append(entry)
+    refused = [v for v in verdicts if v.get("status") == "refused"]
+    if refused:
+        first = refused[0]
+        return {"status": "refused",
+                "surface": first.get("surface"), "harness": first.get("harness"),
+                "managed_by": first.get("managed_by"), "mutability": first.get("mutability"),
+                "note": " | ".join(v.get("note", "") for v in refused),
+                "verdicts": verdicts}
+    return {"status": "ok",
+            "note": "; ".join(v.get("note", "") for v in verdicts if v.get("note")) or None,
+            "verdicts": verdicts}
+
+
+def tree_checksum(manifest):
+    """Single aggregate checksum for the journal: sha256 over the sorted
+    '<rel>  <sha>' lines of a {relpath: sha256} tree manifest."""
+    h = hashlib.sha256()
+    for rel in sorted(manifest):
+        h.update(("%s  %s\n" % (rel, manifest[rel])).encode("utf-8"))
+    return h.hexdigest()
 
 
 def live_session_count():
@@ -434,14 +579,22 @@ def cmd_audit(args):
 
     journal_write(args.journal, {
         "ts": now_iso(),
+        "op": "audit",
         "mode": "audit",
         "plugin": "*",
+        "from": None,
+        "to": None,
+        "checksum": None,
+        "rollback_path": None,
         "from_version": None,
         "to_version": None,
         "commit_sha": None,
         "gates": {},
         "verdicts": {r[0]: r[5] for r in rows},
         "verdict": summary,
+        "ownership": him_ownership_precheck(repo, [
+            {"what": "cache root", "path": os.path.abspath(args.cache_root)},
+        ])["status"],
         "installer": installer_id(),
     })
     return EXIT_DRIFT if drift else EXIT_OK
@@ -557,12 +710,18 @@ def cmd_install(args):
     gates = {g: "skip" for g in GATE_ORDER}
     record = {
         "ts": now_iso(),
+        "op": "install",
         "mode": "install",
         "plugin": plugin,
         "from_version": None,
         "to_version": version,
+        "from": None,
+        "to": version,
         "commit_sha": sha,
         "installer": installer_id(),
+        "checksum": None,
+        "rollback_path": None,
+        "ownership": None,
     }
     journal = None if args.dry_run else args.journal  # dry-run: zero persistent writes
 
@@ -597,6 +756,7 @@ def cmd_install(args):
             break
     old_version = str(reg_entry["version"]) if reg_entry else None
     record["from_version"] = old_version
+    record["from"] = old_version
 
     # ---- G1 pin -----------------------------------------------------------
     p = git(repo, ["rev-parse", "--verify", "%s^{commit}" % sha], check=False)
@@ -690,6 +850,31 @@ def cmd_install(args):
         print("[G4 manifest]    pass  version %s (manifest == arg == marketplace@pin)"
               % version)
 
+        # ---- HIM ownership pre-check (ADR-0002, before ANY write) ----------
+        # placed ahead of the NO-OP convergence too: even an idempotent run
+        # sweeps leftovers (G7), so ownership gates everything downstream.
+        ownership = him_ownership_precheck(repo, [
+            {"what": "cache root", "path": cache_root},
+            {"what": "registry", "path": os.path.abspath(args.registry)},
+        ])
+        record["ownership"] = ownership["status"]
+        if ownership["status"] == "refused":
+            print("[ownership]     REFUSED  %s" % ownership["note"])
+            print("verdict: SKIP-OWNERSHIP (exit 4; nothing written; "
+                  "recorded in the journal)")
+            if args.dry_run:
+                print("[dry-run] would REFUSE exit 4; no writes performed "
+                      "(cache, registry, journal untouched)")
+                shutil.rmtree(plugin_base_eff, ignore_errors=True)
+                return EXIT_OK
+            gates["G5"] = gates["G6"] = gates["G7"] = "skip"
+            journal_write(journal, dict(record, gates=dict(gates),
+                          verdict="SKIP-OWNERSHIP"))
+            shutil.rmtree(staging, ignore_errors=True)
+            return EXIT_OWNERSHIP
+        if ownership["note"]:
+            print("[ownership]     note    %s" % ownership["note"])
+
         staged_manifest = sha256_tree(staging)  # kept in memory for G5
 
         # ---- idempotency / target-state detection --------------------------
@@ -715,8 +900,11 @@ def cmd_install(args):
                         dst = quarantine_move(
                             os.path.join(cache_root, plugin, d), quarantine_root,
                             "%s-%s-%s" % (plugin, d, now_compact()))
-                        swept.append(os.path.basename(dst))
+                        swept.append(dst)
             gates["G7"] = "pass"
+            record["checksum"] = tree_checksum(staged_manifest)
+            record["rollback_path"] = swept[0] if swept else None
+            record["swept"] = swept or None
             journal_write(journal, dict(record, gates=dict(gates), verdict="NO-OP"))
             print("[G5..G7]         pass  target state already reached")
             if swept:
@@ -742,6 +930,7 @@ def cmd_install(args):
             # target dir exists but state is not target -> drift; quarantine, not rm
             dst = quarantine_move(target_dir, quarantine_root,
                                   "%s-%s-preinst-%s" % (plugin, version, now_compact()))
+            record["rollback_path"] = dst
             print("[G5] existing target dir drifted; quarantined: %s" % dst)
             repaired = True
         os.rename(staging, target_dir)
@@ -781,12 +970,15 @@ def cmd_install(args):
                     dst = quarantine_move(
                         os.path.join(cache_root, plugin, d), quarantine_root,
                         "%s-%s-%s" % (plugin, d, now_compact()))
-                    swept.append(os.path.basename(dst))
-            print("[G7 sweep]       %s" % ("quarantined: " + ", ".join(swept)
+                    swept.append(dst)
+            print("[G7 sweep]       %s" % ("quarantined: " + ", ".join(os.path.basename(x) for x in swept)
                                             if swept else "nothing to sweep"))
         gates["G7"] = "pass"
 
         verdict = "REPAIRED" if repaired else "INSTALLED"
+        record["checksum"] = tree_checksum(staged_manifest)
+        record["rollback_path"] = swept[0] if swept else None
+        record["swept"] = swept or None
         journal_write(journal, dict(record, gates=dict(gates), verdict=verdict))
         print("verdict: %s (%s -> %s), exit 0" % (verdict, old_version or "-", version))
         return EXIT_OK
@@ -920,14 +1112,97 @@ def cmd_selftest(args):
           and any(j.get("verdict") == "gate-fail" for j in jlines),
           "rc=%d; journal gate-fail recorded" % p.returncode)
 
-    # 8. tamper manifest in cache -> audit drift-incident (exit 1)
+    # 8. tamper manifest in cache -> audit record now carries ownership status
     man = os.path.join(cache_root, "fake", "1.1.0", MANIFEST_REL)
-    with open(man, "w") as f:
+    with open(man, "man" if False else "w") as f:
         json.dump({"name": "fake", "version": "0.0.1"}, f)
     p = invoke(["audit"])
     check("audit detects tampered manifest (exit 1)",
           p.returncode == 1 and "DRIFT-INCIDENT" in p.stdout,
           "rc=%d" % p.returncode)
+
+    # 9. journal envelope: op/from/to/checksum/rollback_path on records
+    jlines2 = [json.loads(l) for l in open(journal)]
+    inst = next((j for j in reversed(jlines2) if j.get("op") == "install"
+                 and j.get("verdict") == "INSTALLED"), None)
+    check("journal envelope fields",
+          inst is not None
+          and inst.get("op") == "install"
+          and inst.get("from") == "1.0.0" and inst.get("to") == "1.1.0"
+          and isinstance(inst.get("checksum"), str) and len(inst["checksum"]) == 64
+          and isinstance(inst.get("rollback_path"), str)
+          and "quarantine" in inst["rollback_path"],
+          "op/from/to/checksum/rollback_path present (upgrade record)")
+
+    # 10. HIM ownership: fixture matrix says external -> SKIP-OWNERSHIP, exit 4
+    him_path = os.path.join(repo, "tools", "him", "him.json")
+    os.makedirs(os.path.dirname(him_path), exist_ok=True)
+    with open(him_path, "w") as f:
+        json.dump({"schema_version": 1, "revision": "2026-12-18", "harnesses": {
+            "selftest-harness": {"display_name": "selftest fixture harness",
+                                 "revision": "2026-12-18",
+                                 "source": {"url": "https://example.invalid/docs",
+                                            "verified": "2026-12-18"},
+                                 "surfaces": [
+                                     {"kind": "plugins", "scope": "user",
+                                      "path": "~/box/cache/<marketplace>/",
+                                      "mutability": "writable",
+                                      "ownership": {"managed_by": "plugin"}}]}}}, f)
+    p = invoke(["install", "fake", "1.1.0", sha2])
+    check("HIM ok-path: managed_by=plugin proceeds (repair converges)",
+          p.returncode == 0 and ("REPAIRED" in p.stdout or "NO-OP" in p.stdout),
+          "rc=%d" % p.returncode)
+
+    with open(him_path, "w") as f:
+        json.dump({"schema_version": 1, "revision": "2026-12-18", "harnesses": {
+            "selftest-harness": {"display_name": "selftest fixture harness",
+                                 "revision": "2026-12-18",
+                                 "source": {"url": "https://example.invalid/docs",
+                                            "verified": "2026-12-18"},
+                                 "surfaces": [
+                                     {"kind": "plugins", "scope": "user",
+                                      "path": "~/box/cache/<marketplace>/",
+                                      "mutability": "writable",
+                                      "ownership": {"managed_by": "external",
+                                                    "note": "fixture foreign owner"}}]}}}, f)
+    man_before = open(os.path.join(cache_root, "fake", "1.1.0", MANIFEST_REL)).read()
+    p = invoke(["install", "fake", "1.1.0", sha2])
+    man_after = open(os.path.join(cache_root, "fake", "1.1.0", MANIFEST_REL)).read()
+    check("HIM skip: managed_by=external -> SKIP-OWNERSHIP exit 4, cache untouched",
+          p.returncode == 4 and "SKIP-OWNERSHIP" in p.stdout and man_before == man_after,
+          "rc=%d; cache manifest byte-identical (nothing written)" % p.returncode)
+
+    jlines3 = [json.loads(l) for l in open(journal)]
+    check("HIM skip journaled",
+          any(j.get("verdict") == "SKIP-OWNERSHIP"
+              and j.get("ownership") == "refused" for j in jlines3),
+          "journal verdict SKIP-OWNERSHIP with ownership=refused")
+
+    # 11. matrix absent -> honest degrade, install works
+    os.rename(him_path, him_path + ".away")
+    p = invoke(["install", "fake", "1.1.0", sha2])
+    check("matrix absent -> NO-OP proceeds (unavailable noted)",
+          p.returncode == 0 and "NO-OP" in p.stdout,
+          "rc=%d" % p.returncode)
+    os.rename(him_path + ".away", him_path)
+
+    # 12. unknown future schema_version -> install works (schema guard)
+    with open(him_path, "w") as f:
+        json.dump({"schema_version": 99, "revision": "2026-12-18", "harnesses": {
+            "selftest-harness": {"display_name": "selftest fixture harness",
+                                 "revision": "2026-12-18",
+                                 "source": {"url": "https://example.invalid/docs",
+                                            "verified": "2026-12-18"},
+                                 "surfaces": [
+                                     {"kind": "plugins", "scope": "user",
+                                      "path": "~/box/cache/<marketplace>/",
+                                      "mutability": "writable",
+                                      "ownership": {"managed_by": "external"}}]}}}, f)
+    p = invoke(["install", "fake", "1.1.0", sha2])
+    check("unknown schema_version 99 -> install works (guard)",
+          p.returncode == 0 and "NO-OP" in p.stdout,
+          "rc=%d" % p.returncode)
+    os.rename(him_path, him_path + ".final-state")
 
     failed = [r for r in results if not r[1]]
     print("")

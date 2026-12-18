@@ -1359,6 +1359,182 @@ def check_mirror_parity() -> None:
         _warn_tree_desync(pack.name, "skills", pack / "vscode" / "skills", wrap / "skills")
 
 
+# --------------------------------------------------------------------------
+# HIM — Harness Integration Matrix (ADR-0002)
+# --------------------------------------------------------------------------
+
+HIM_KINDS = {"skills", "agents", "prompts", "rules", "hooks", "commands",
+             "mcp", "plugins"}
+HIM_SCOPES = {"user", "workspace"}
+HIM_MUTABILITY = {"read_only", "writable"}
+HIM_MANAGED_BY = {"integration", "plugin", "external", "user"}
+HIM_PATH_RE = re.compile(r"^(~/|<workspace>/|<settings>)")
+HIM_DOTDOT_RE = re.compile(r"(^|/)\.\.(/|$)")
+HIM_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HIM_URL_RE = re.compile(r"^https://")
+
+
+def _him_check_path(path, where: str) -> None:
+    """Schema-level path contract: template forms only, no absolute paths,
+    no '..' segments (ADR-0002: the ban lives in the schema, not in habit)."""
+    if not isinstance(path, str) or not path:
+        err(f"him.json: {where}: path must be a non-empty string")
+        return
+    if path.startswith("/"):
+        err(f"him.json: {where}: absolute path forbidden: {path}")
+    if not HIM_PATH_RE.match(path):
+        err(f"him.json: {where}: path must start with '~/', '<workspace>/' or "
+            f"'<settings>': {path}")
+    if HIM_DOTDOT_RE.search(path):
+        err(f"him.json: {where}: '..' segment forbidden: {path}")
+
+
+def _him_check_date(value, where: str) -> bool:
+    if not isinstance(value, str) or not HIM_DATE_RE.match(value):
+        err(f"him.json: {where}: expected ISO date YYYY-MM-DD, got {value!r}")
+        return False
+    return True
+
+
+def _him_check_discovery(surface, hname: str, sidx: int) -> None:
+    for didx, d in enumerate(surface.get("discovery", []) or []):
+        where = f"harness {hname} surface #{sidx} discovery #{didx}"
+        if not isinstance(d, dict):
+            err(f"him.json: {where}: must be an object")
+            continue
+        _him_check_path(d.get("path"), where)
+        for key in ("reader_face", "owner_face"):
+            v = d.get(key)
+            if not isinstance(v, str) or not v:
+                err(f"him.json: {where}: '{key}' must be a non-empty string")
+        p = d.get("precedence")
+        if not isinstance(p, int) or isinstance(p, bool) or not (1 <= p <= 99):
+            err(f"him.json: {where}: 'precedence' must be an integer 1..99, got {p!r}")
+
+
+def check_him_schema_conformance(data: dict) -> None:
+    """Structural conformance of him.json to him.schema.json (draft 2020-12
+    subset the repo depends on — checked directly so the gate does not need
+    a JSON Schema engine)."""
+    if data.get("schema_version") is None:
+        err("him.json: 'schema_version' missing")
+    elif not isinstance(data["schema_version"], int) or isinstance(data["schema_version"], bool) \
+            or data["schema_version"] < 1:
+        err("him.json: 'schema_version' must be a monotonic integer >= 1")
+    _him_check_date(data.get("revision"), "root 'revision'")
+    harnesses = data.get("harnesses")
+    if not isinstance(harnesses, dict) or not harnesses:
+        err("him.json: 'harnesses' must be a non-empty object")
+        return
+    for hname, h in harnesses.items():
+        if not re.match(r"^[a-z0-9][a-z0-9-]*$", hname):
+            err(f"him.json: harness id {hname!r} must match ^[a-z0-9][a-z0-9-]*$")
+        if not isinstance(h, dict):
+            err(f"him.json: harness {hname}: must be an object")
+            continue
+        if not h.get("display_name"):
+            err(f"him.json: harness {hname}: 'display_name' missing")
+        _him_check_date(h.get("revision"), f"harness {hname} 'revision'")
+        src = h.get("source")
+        if not isinstance(src, dict) or not src.get("url"):
+            err(f"him.json: harness {hname}: 'source.url' missing (official docs only)")
+        else:
+            if not HIM_URL_RE.match(str(src["url"])):
+                err(f"him.json: harness {hname}: source url must be https:// official docs")
+            _him_check_date(src.get("verified"), f"harness {hname} source 'verified'")
+        surfaces = h.get("surfaces")
+        if not isinstance(surfaces, list) or not surfaces:
+            err(f"him.json: harness {hname}: 'surfaces' must be a non-empty array")
+            continue
+        for sidx, s in enumerate(surfaces):
+            where = f"harness {hname} surface #{sidx}"
+            if not isinstance(s, dict):
+                err(f"him.json: {where}: must be an object")
+                continue
+            for key, allowed in (("kind", HIM_KINDS), ("scope", HIM_SCOPES),
+                                 ("mutability", HIM_MUTABILITY)):
+                v = s.get(key)
+                if v not in allowed:
+                    err(f"him.json: {where}: '{key}' must be one of {sorted(allowed)}, got {v!r}")
+            _him_check_path(s.get("path"), where)
+            own = s.get("ownership")
+            if not isinstance(own, dict) or own.get("managed_by") not in HIM_MANAGED_BY:
+                err(f"him.json: {where}: 'ownership.managed_by' must be one of "
+                    f"{sorted(HIM_MANAGED_BY)}")
+            _him_check_discovery(s, hname, sidx)
+            if s.get("deprecated") is True and not s.get("deprecation_note"):
+                warn(f"him.json: {where}: deprecated=true without deprecation_note")
+
+
+def check_him_business_rules(data: dict) -> None:
+    """Phase 0 acceptance rules (archcom contract §4): every dual-face
+    surface marked; every duplicate attributed with path/reader_face/
+    managed_by; identity keys unique."""
+    harnesses = data.get("harnesses") or {}
+    seen: dict = {}
+    paths: dict = {}
+    for hname, h in harnesses.items():
+        for sidx, s in enumerate(h.get("surfaces", []) if isinstance(h, dict) else []):
+            if not isinstance(s, dict):
+                continue
+            key = (hname, s.get("kind"), s.get("scope"), s.get("path"))
+            if key in seen:
+                err(f"him.json: duplicate surface {key} (#{seen[key]} and #{sidx})")
+            seen[key] = sidx
+            if s.get("path"):
+                paths.setdefault(s.get("path"), []).append((hname, sidx, s))
+
+    # dual-face: a path declared by more than one harness must carry, across
+    # the declaring surfaces, a discovery record per declaring harness id
+    for path, decls in sorted(paths.items()):
+        declaring = {h for h, _, _ in decls}
+        if len(declaring) < 2:
+            continue
+        readers: set = set()
+        for _, _, s in decls:
+            for d in s.get("discovery", []) or []:
+                if isinstance(d, dict) and d.get("reader_face"):
+                    readers.add(d["reader_face"])
+        missing = declaring - readers
+        if missing:
+            err(f"him.json: dual-face surface {path}: discovery records do not "
+                f"cover reading harness(es) {sorted(missing)} (Phase 0 gate: "
+                f"every dual-face surface marked)")
+
+
+def check_him_monotonic_version(data: dict) -> None:
+    """schema_version is monotonic: never decreases against origin/main."""
+    new_v = data.get("schema_version")
+    p = os.popen("git -C %s show origin/main:tools/him/him.json 2>/dev/null" % ROOT)
+    old_raw = p.read()
+    p.close()
+    if not old_raw.strip():
+        return  # first landing — nothing to compare against
+    try:
+        old_v = json.loads(old_raw).get("schema_version")
+    except Exception:
+        warn("him.json: origin/main copy unparseable — monotonicity not checked")
+        return
+    if isinstance(old_v, int) and isinstance(new_v, int) and new_v < old_v:
+        err(f"him.json: schema_version went backwards: {old_v} -> {new_v} "
+            f"(monotonic int, ADR-0002)")
+
+
+def check_him_matrix() -> None:
+    """HIM Phase 0 gate: the matrix document itself must be structurally
+    valid (schema subset), dual-face-complete, and monotone in schema_version."""
+    him = load_json(ROOT / "tools" / "him" / "him.json")
+    schema = load_json(ROOT / "tools" / "him" / "him.schema.json")
+    if him is None or schema is None:
+        err("him.json/him.schema.json: HIM matrix must both exist and parse")
+        return
+    if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
+        err("him.schema.json: $schema must be draft 2020-12")
+    check_him_schema_conformance(him)
+    check_him_business_rules(him)
+    check_him_monotonic_version(him)
+
+
 def main() -> int:
     ci = os.environ.get("CI", "").strip().lower() in ("true", "1")
     if yaml is None:
@@ -1376,6 +1552,7 @@ def main() -> int:
     check_github_marketplace(marketplace)
     check_symlinks()
     check_mirror_parity()
+    check_him_matrix()
 
     seen_names: set = set()
     for entry in marketplace.get("plugins", []):
