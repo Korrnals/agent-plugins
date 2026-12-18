@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Korrnals/agent-plugins/tools/him/him.schema.json",
   "title": "HIM — Harness Integration Matrix (schema of the matrix document)",
-  "description": "Versioned machine-readable matrix of canonical customization surfaces (skills, agents, prompts, rules, hooks, commands, MCP, plugins) per connected harness. Filled ONLY from the harness's official documentation (ADR-0002; owner amendments 2026-12-18). Two surface classes: state_class=vendor_state is the CLOSED LIST of vendor machinery (stores, indexes, marketplace registrations, migration state, editor-format mcp.json) - mutability read_only FOREVER; state_class=artifact_surface hosts file artifacts - ours are stamped and healable (Phase 2). Phase 1 REDIRECT-REFRESH semantics: a stale owned artifact is not re-written as a duplicate but refreshed via its owner face (discovery.refresh_face) - version detection via version_source.",
+  "description": "Versioned machine-readable matrix of canonical customization surfaces (skills, agents, prompts, rules, hooks, commands, MCP, plugins) per connected harness. Filled ONLY from the harness's official documentation (ADR-0002; owner amendments 2026-12-18). Two surface classes: state_class=vendor_state is the CLOSED LIST of vendor machinery (stores, indexes, marketplace registrations, migration state, editor-format mcp.json) - mutability read_only FOREVER; state_class=artifact_surface hosts file artifacts - ours are stamped and healable (Phase 2). Phase 1 REDIRECT-REFRESH semantics: a stale owned artifact is not re-written as a duplicate but refreshed via its owner face (discovery.refresh_face) - version detection via version_source. Additive documentation enrichment (2026-12-18 bathys cross-check, schema_version intentionally NOT bumped): optional per-surface status (documented|experimental|deprecated|undocumented) and per-surface source_url citation; consumers that ignore unknown optional fields keep parsing the matrix unchanged.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -47,6 +47,9 @@
           "type": "string"
         },
         "refresh_semantics": {
+          "type": "string"
+        },
+        "status_semantics": {
           "type": "string"
         }
       }
@@ -239,6 +242,21 @@
         "deprecation_note": {
           "type": "string"
         },
+        "status": {
+          "description": "Documentation status from the official-docs cross-check (bathys 2026-12-18): documented = covered by the harness's official documentation; experimental = the docs mark it experimental; deprecated = the docs mark it deprecated (keep in sync with the deprecated boolean when both are present); undocumented = NOT covered by the official documentation (local observation or a reviewed repo contract only, e.g. ADR-0001 for the zcode plugin plane). Absent = documented. Placed per surface because one harness's surfaces are documented across several pages with different statuses.",
+          "enum": [
+            "documented",
+            "experimental",
+            "deprecated",
+            "undocumented"
+          ]
+        },
+        "source_url": {
+          "description": "URL citing the source of this surface's claims (owner directive: every claim carries a URL citation). For documented/experimental/deprecated surfaces: the harness's official documentation page. For undocumented surfaces: the reviewed contract or forensic anchor that backs them instead. Optional and per surface (a harness source block cannot carry per-page citations); the harness-level source.url stays the primary documentation root.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
         "note": {
           "type": "string"
         },
@@ -258,15 +276,21 @@
       "description": "Surface path template. Allowed forms: '~/...' (user home), '<workspace>/...' (workspace root), '<settings><key>' (a settings registry key, not a filesystem path). Absolute paths and '..' segments are forbidden at the schema level; '<placeholder>' segments denote variable components (matched most-specific first).",
       "type": "string",
       "pattern": "^(~/|<workspace>/|<settings>)",
-      "not": [
+      "allOf": [
         {
-          "pattern": "(^|/)\\.\\.(/|$)"
+          "not": {
+            "pattern": "(^|/)\\.\\.(/|$)"
+          }
         },
         {
-          "pattern": "^/"
+          "not": {
+            "pattern": "^/"
+          }
         },
         {
-          "pattern": "//"
+          "not": {
+            "pattern": "//"
+          }
         }
       ]
     },
