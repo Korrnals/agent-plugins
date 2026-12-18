@@ -2,22 +2,28 @@
   "schema_version": 2,
   "revision": "2026-12-18",
   "conventions": {
-    "path_syntax": "Path templates: '~/' = user home; '<workspace>/' = workspace root; '<settings><key>' = a settings registry key, not a filesystem path; '<placeholder>' segments (e.g. <marketplace>, <plugin>, <version>) are variable components. Absolute paths and '..' segments are forbidden at the schema level.",
-    "precedence_semantics": "Per discovery record: rank of this source among the sources feeding the same reader_face; 1 = highest. Duplicate MCP/plugin entries produced by several sources are documented harness behavior, not defects — the matrix records them instead of pruning them.",
+    "path_syntax": "Path templates: '~/' = user home; '<workspace>/' = workspace root; '<settings><key>' = a settings registry key, not a filesystem path; '<placeholder>' segments (e.g. <marketplace>, <plugin>, <version>, <project>, <name>) are variable components. Absolute paths and '..' segments are forbidden at the schema level.",
+    "precedence_semantics": "Per discovery record: rank of this source among the sources feeding the same reader_face; 1 = highest. Multiple sources at rank 1 with a merge note mean the harness combines them rather than picking a winner. Duplicate MCP/plugin entries produced by several sources are documented harness behavior, not defects — the matrix records them instead of pruning them.",
     "managed_by_semantics": "ADR-0058 enum: integration = the vesma integration installer; plugin = the plugin delivery channel (this hub's plugin-sync and its marketplace payloads); external = another installer or the harness's own machinery; user = the user. An installer proceeding against a surface whose managed_by is not its own face must skip with an honest note (plugin-sync ownership pre-check, ADR-0002).",
     "mutability_semantics": "read_only surfaces are vendor/undocumented internals: the validator refuses and the healer must refuse structurally — no tool in this ecosystem writes into them; describing them here is attribution, never permission.",
-    "reader_face_semantics": "reader_face names the face that READS the surface (harness id or a named face of it); owner_face names the face that owns/writes it. A surface read by more than one harness is dual-face and must carry one discovery record per reading harness.",
+    "reader_face_semantics": "reader_face names the face that READS the surface (harness id or a named face of it); owner_face names the face that owns/writes it. A surface read by more than one harness is dual-face and must carry one discovery record per reading harness. A harness id must appear as reader_face at least once across the declarations of a shared path, even when the actual reader is a named face of it.",
     "state_class_semantics": "Owner amendment 2026-12-18: read_only is no longer a blanket vendor label. state_class=vendor_state is the CLOSED LIST of vendor machinery (stores, indexes, marketplace registrations, migration state, editor-format mcp.json) - read_only FOREVER, our tools never write. state_class=artifact_surface hosts file artifacts; user artifacts may be hand-edited by the user; artifacts stamped by our installers are healable (Phase 2, double-proof ownership).",
     "refresh_semantics": "REDIRECT-REFRESH (owner amendment 2026-12-18, Phase 1): a stale OWNED artifact is not re-written as a duplicate by a foreign installer - 'not writing a duplicate' does not mean 'not refreshing'. Phase 0 keeps the strict skip; the schema already carries the Phase 1 inputs: version_source (how to detect the expected version) and discovery.refresh_face (whom the refresh redirects to).",
-    "version_source_semantics": "face_manifest = version read from a manifest file inside the artifact; stamp_header = version read from the ownership stamp of a text artifact; none = no machine-readable version source exists."
+    "version_source_semantics": "face_manifest = version read from a manifest file inside the artifact; stamp_header = version read from the ownership stamp of a text artifact; none = no machine-readable version source exists.",
+    "status_semantics": "Optional per-surface documentation status (added additively inside schema_version=2, 2026-12-18 bathys cross-check of the official docs): documented = covered by the harness's official documentation; experimental = the docs mark it experimental; deprecated = the docs mark it deprecated (kept in sync with the deprecated boolean); undocumented = NOT covered by the official docs (local observation or a reviewed repo contract only). Absent = documented. Every surface also carries source_url citing the page or contract that backs its claims."
   },
   "notes": [
     "vscode-copilot internals (~/.vscode/agent-plugins, ~/.config/Code/agentPlugins) are NOT documented by the official docs — they are VS Code's own inventory; the matrix describes them read_only for attribution only.",
     "'/plugin commands' and the Customizations editor maintain DIFFERENT plugin inventories; manage a plugin where it was installed (official docs).",
-    "zcode-cli: this revision covers the plugin plane only (cache + registry), evidenced by this repository's own reviewed contract ADR-0001. The zcode CLI's non-plugin customization planes (its own settings/agent/skill locations) are not yet doc-verified and are deliberately NOT claimed here.",
+    "zcode-cli: the plugin plane (cache + registry) is evidenced by this repository's own reviewed contract ADR-0001 and keeps status=undocumented — the official docs do not cover the cache path, and plugin-sync's ownership pre-check depends on these rows (kept verbatim in this revision). The customization planes (AGENTS.md, skills, subagents, hooks, memory) are doc-verified 2026-12-18 per the bathys cross-check of zcode.z.ai/en/docs.",
     "Attribution of the writer of the vscode-box ~/.copilot/skills/vesma-* surface is an open owner question (archcom 2026-12-18); the matrix marks the directory user-owned and writable — attribution, not permission.",
     "Official VS Code docs deprecate the Local harness (removal planned 2027-02); .claude/skills compat-reading rides that deprecation.",
-    "Amendment round 2026-12-18 (owner, via chair): (1) REDIRECT-REFRESH replaces skip-only for stale owned artifacts in Phase 1 - schema fields version_source and discovery.refresh_face reserved now; (2) vendor read_only split into state_class vendor_state (closed list, read_only forever) vs artifact_surface (stamped ours = healable); (3) kind 'agents' confirmed included in HIM v0. marketplace registrations (chat.plugins.marketplaces, .copilot settings) and the editor-format mcp.json reclassified vendor_state per the amendment."
+    "Amendment round 2026-12-18 (owner, via chair): (1) REDIRECT-REFRESH replaces skip-only for stale owned artifacts in Phase 1 - schema fields version_source and discovery.refresh_face reserved now; (2) vendor read_only split into state_class vendor_state (closed list, read_only forever) vs artifact_surface (stamped ours = healable); (3) kind 'agents' confirmed included in HIM v0. marketplace registrations (chat.plugins.marketplaces, .copilot settings) and the editor-format mcp.json reclassified vendor_state per the amendment.",
+    "Codex documentation moved: learn.chatgpt.com/docs is the current root (llms.txt index); developers.openai.com/codex is historical. Config priority per docs: CLI flags -> project .codex/ (trust-gated) -> profiles -> user -> cloud -> /etc/codex -> defaults. Hooks do not have a single winner: matching hooks from multiple sources all run.",
+    ".agents/skills is documented as a reader root by THREE harnesses now (vscode-copilot, codex-agents, zcode-cli) — the cross-client convention of agentskills.io (the spec itself is marked Experimental; the SKILL.md format was developed by Anthropic). claude-code does NOT document .agents/skills.",
+    "claude-code memory semantics: CLAUDE.md is primary; <workspace>/AGENTS.md is a fallback ONLY when CLAUDE.md is absent; AGENTS.local.md and AGENTS.override.md are NOT read; /import is a one-time copy from other agents' files.",
+    "vscode-copilot facts from the ai-settings reference that are NOT rowed in this revision (candidates for the next matrix pass): chat.agentSkillsLocations deprecated (defaults live in the product), skills-from-MCP experimental, and compat-reading of <workspace>/.claude/agents/ (customAgentsLocations).",
+    "zcode-cli facts NOT rowed for lack of a renderable official page: standalone commands paths and MCP scope in the CLI config.json (the pages exist but do not render — status undocumented); legacy .claude/settings.json and .agents/settings.json are read reference-only and NOT executed (deprecated per docs)."
   ],
   "harnesses": {
     "vscode-copilot": {
@@ -25,7 +31,7 @@
       "revision": "2026-12-18",
       "source": {
         "url": "https://code.visualstudio.com/docs/agent-customization/agent-plugins",
-        "verified": "2026-12-17",
+        "verified": "2026-12-18",
         "extra_urls": [
           "https://code.visualstudio.com/docs/agent-customization/agent-skills",
           "https://code.visualstudio.com/docs/agent-customization/mcp-servers",
@@ -33,17 +39,19 @@
           "https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference",
           "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
           "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
+          "https://code.visualstudio.com/docs/agents/reference/ai-settings",
           "https://code.visualstudio.com/docs/agents/run/move-to-copilot",
           "https://code.visualstudio.com/docs/agents/run/manage-mcp-servers",
           "https://code.visualstudio.com/docs/agents/concepts/agent-host"
         ]
       },
-      "doc_notes": "Copilot harness ($COPILOT_HOME = ~/.copilot) is the migration target for agent customizations; the deprecated Local harness reads .claude/skills and is scheduled for removal (2027-02). MCP duplicates from own config + CLI auto-discovery + builtin are documented behavior.",
+      "doc_notes": "Copilot harness ($COPILOT_HOME = ~/.copilot) is the migration target for agent customizations; the deprecated Local harness reads .claude/skills and is scheduled for removal (2027-02). MCP duplicates from own config + CLI auto-discovery + builtin are documented behavior. The ai-settings reference page is the full registry of chat.*/github.copilot.* settings keys with their experimental/deprecated statuses (bathys cross-check 2026-12-18).",
       "surfaces": [
         {
           "kind": "plugins",
           "scope": "user",
           "path": "~/.config/Code/agentPlugins/",
+          "status": "undocumented",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -64,6 +72,7 @@
           "kind": "plugins",
           "scope": "user",
           "path": "~/.vscode/agent-plugins/",
+          "status": "undocumented",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -84,6 +93,8 @@
           "kind": "plugins",
           "scope": "user",
           "path": "~/.copilot/installed-plugins/<marketplace>/<plugin>/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/agent-plugins",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -105,6 +116,8 @@
           "kind": "plugins",
           "scope": "user",
           "path": "<settings>chat.plugins.marketplaces",
+          "status": "experimental",
+          "source_url": "https://code.visualstudio.com/docs/agents/reference/ai-settings",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -125,6 +138,8 @@
           "kind": "mcp",
           "scope": "user",
           "path": "~/.copilot/mcp-config.json",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/mcp-servers",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -147,6 +162,8 @@
           "kind": "mcp",
           "scope": "user",
           "path": "~/.config/Code/User/mcp.json",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agents/reference/mcp-configuration",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "user",
@@ -166,10 +183,12 @@
           "kind": "mcp",
           "scope": "workspace",
           "path": "<workspace>/.mcp.json",
+          "status": "experimental",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/mcp-servers",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
-            "note": "Workspace MCP file; the documented target for workspace .vscode/mcp.json in the Copilot harness."
+            "note": "Workspace MCP file; the documented target for workspace .vscode/mcp.json in the Copilot harness. Dual-face: claude-code reads the same workspace path as its project MCP scope (bathys 2026-12-18)."
           },
           "discovery": [
             {
@@ -188,6 +207,8 @@
           "kind": "mcp",
           "scope": "workspace",
           "path": "<workspace>/.vscode/mcp.json",
+          "status": "deprecated",
+          "source_url": "https://code.visualstudio.com/docs/agents/run/move-to-copilot",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -204,6 +225,8 @@
           "kind": "skills",
           "scope": "user",
           "path": "~/.copilot/skills/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/agent-skills",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -226,6 +249,8 @@
           "kind": "skills",
           "scope": "workspace",
           "path": "<workspace>/.github/skills/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/agent-skills",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -248,10 +273,12 @@
           "kind": "skills",
           "scope": "user",
           "path": "~/.agents/skills/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agents/reference/agent-skills-reference",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
-            "note": "Cross-client Agent Skills convention directory; VS Code compat-reads it. Dual-face with codex-agents."
+            "note": "Cross-client Agent Skills convention directory (agentskills.io); VS Code compat-reads it. Dual-face: read by vscode-copilot, codex-agents AND zcode-cli (three vendors, docs-verified 2026-12-18)."
           },
           "discovery": [
             {
@@ -271,12 +298,14 @@
           "kind": "skills",
           "scope": "user",
           "path": "~/.claude/skills/",
+          "status": "deprecated",
+          "source_url": "https://code.visualstudio.com/docs/agents/reference/ai-settings",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user"
           },
           "deprecated": true,
-          "deprecation_note": "Read by the deprecated Local harness only; Local harness removal planned 2027-02 (keys temporaryAllowLocalHarness / DefaultToLocalHarness on 1.143+).",
+          "deprecation_note": "Read by the deprecated Local harness only; Local harness removal planned 2027-02 (keys temporaryAllowLocalHarness / DefaultToLocalHarness on 1.143+). claude-code itself reads this path natively — see the claude-code harness.",
           "discovery": [
             {
               "path": "~/.claude/skills/",
@@ -284,6 +313,13 @@
               "owner_face": "user",
               "precedence": 2,
               "note": "Pragmatic compat location of the deprecated Local harness."
+            },
+            {
+              "path": "~/.claude/skills/",
+              "reader_face": "vscode-copilot",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "Declaring-harness coverage for the dual-face gate (claude-code declares the same path): the actual reader is the deprecated Local harness face (vscode-copilot-local-deprecated)."
             }
           ],
           "state_class": "artifact_surface",
@@ -295,18 +331,27 @@
           "kind": "skills",
           "scope": "workspace",
           "path": "<workspace>/.claude/skills/",
+          "status": "deprecated",
+          "source_url": "https://code.visualstudio.com/docs/agents/reference/ai-settings",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user"
           },
           "deprecated": true,
-          "deprecation_note": "Project-level compat location of the deprecated Local harness (removal 2027-02).",
+          "deprecation_note": "Project-level compat location of the deprecated Local harness (removal 2027-02). claude-code itself reads this path natively — see the claude-code harness.",
           "discovery": [
             {
               "path": "<workspace>/.claude/skills/",
               "reader_face": "vscode-copilot-local-deprecated",
               "owner_face": "user",
               "precedence": 2
+            },
+            {
+              "path": "<workspace>/.claude/skills/",
+              "reader_face": "vscode-copilot",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "Declaring-harness coverage for the dual-face gate (claude-code declares the same path)."
             }
           ],
           "state_class": "artifact_surface",
@@ -318,6 +363,8 @@
           "kind": "agents",
           "scope": "user",
           "path": "~/.copilot/agents/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/migrate-customizations",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -340,6 +387,8 @@
           "kind": "rules",
           "scope": "user",
           "path": "~/.copilot/instructions/",
+          "status": "documented",
+          "source_url": "https://code.visualstudio.com/docs/agent-customization/migrate-customizations",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
@@ -362,7 +411,7 @@
           "kind": "plugins",
           "scope": "user",
           "path": "~/.copilot/settings.json",
-          "state_class": "vendor_state",
+          "status": "undocumented",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -375,12 +424,14 @@
               "owner_face": "copilot-cli",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "plugins",
           "scope": "user",
           "path": "~/.config/Code/User/",
+          "status": "undocumented",
           "state_class": "vendor_state",
           "mutability": "read_only",
           "ownership": {
@@ -399,25 +450,35 @@
       ]
     },
     "zcode-cli": {
-      "display_name": "zcode CLI (plugin plane)",
+      "display_name": "zcode CLI (plugin plane + agent customizations)",
       "revision": "2026-12-18",
       "source": {
-        "url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
+        "url": "https://zcode.z.ai/en/docs",
         "verified": "2026-12-18",
         "extra_urls": [
+          "https://zcode.z.ai/en/docs/agents",
+          "https://zcode.z.ai/en/docs/skill",
+          "https://zcode.z.ai/en/docs/subagents",
+          "https://zcode.z.ai/en/docs/hooks",
+          "https://zcode.z.ai/en/docs/memory",
+          "https://zcode.z.ai/en/docs/plugin",
+          "https://zcode.z.ai/en/docs/mcp-services",
+          "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "https://github.com/Korrnals/agent-plugins/blob/main/marketplace.json"
         ]
       },
-      "doc_notes": "Source of record for the plugin plane is this repository's own reviewed contract (ADR-0001): the box installs payloads into a versioned cache and registers them in installed_plugins.json. Non-plugin customization planes of the zcode CLI are not claimed in this revision (see root notes).",
+      "doc_notes": "Customization planes doc-verified 2026-12-18 (bathys cross-check): AGENTS.md (global ~/.zcode/AGENTS.md concatenated FIRST, then workspace root; no subdirectory scanning or @import expansion; CLAUDE.md copied into AGENTS.md once on migration and not read afterwards), skills (personal ~/.zcode/skills/ + project .zcode/skills/ + the .agents/skills folder supported + plugin-provided skills enabled/disabled with their plugin), subagents (.md with frontmatter, hot-reload via /reload), hooks (~/.zcode/cli/config.json + project .zcode/config.json or zcode.json + plugin hooks/hooks.json), memory (MEMORY.md store, local-only). The plugin plane (cache + registry) remains evidenced by ADR-0001 — official docs do not cover the cache path (status undocumented; kept because plugin-sync's pre-check depends on it). Plugin manifest priority: .zcode-plugin/plugin.json -> .claude-plugin/plugin.json; marketplace.json sources: directory/github/git/file/url/npm; manifest keys channels/lspServers/outputStyles/settings are registered but NOT executed (diagnostic only). Legacy .claude/settings.json and .agents/settings.json are reference-only and NOT executed (deprecated per docs). Not rowed (official pages exist but do not render): standalone commands paths, MCP scope in the CLI config.json.",
       "surfaces": [
         {
           "kind": "plugins",
           "scope": "user",
           "path": "~/.zcode/cli/plugins/cache/<marketplace>/",
+          "status": "undocumented",
+          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "writable",
           "ownership": {
             "managed_by": "plugin",
-            "note": "Marketplace cache subtree: versioned payload directories with a .zcode-plugin/plugin.json manifest per version. Written only through the plugin-sync gate chain G1-G7 (ADR-0001: atomic rename staging->target, TREE_IDENTICAL re-hash)."
+            "note": "Marketplace cache subtree: versioned payload directories with a .zcode-plugin/plugin.json manifest per version. Written only through the plugin-sync gate chain G1-G7 (ADR-0001: atomic rename staging->target, TREE_IDENTICAL re-hash). Kept verbatim: plugin-sync's ownership pre-check depends on this row."
           },
           "discovery": [
             {
@@ -439,6 +500,8 @@
           "kind": "plugins",
           "scope": "user",
           "path": "~/.zcode/cli/plugins/cache/zcode-plugins-official/",
+          "status": "undocumented",
+          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -459,6 +522,8 @@
           "kind": "plugins",
           "scope": "user",
           "path": "~/.zcode/cli/plugins/installed_plugins.json",
+          "status": "undocumented",
+          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "writable",
           "ownership": {
             "managed_by": "plugin",
@@ -476,30 +541,299 @@
           "version_source": {
             "kind": "none"
           }
-        }
-      ]
-    },
-    "codex-agents": {
-      "display_name": "Codex / Agent Skills convention (~/.agents)",
-      "revision": "2026-12-18",
-      "source": {
-        "url": "https://agentskills.io/client-implementation/adding-skills-support",
-        "verified": "2026-12-18",
-        "extra_urls": [
-          "https://agentskills.io/specification",
-          "https://agentskills.io/home"
-        ]
-      },
-      "doc_notes": "The specification defines the SKILL.md format, not locations; the client-implementation guide records the adopted cross-client convention: user-level ~/.agents/skills/ and project-level <project>/.agents/skills/ alongside client-native ~/.<client>/skills/ directories. Same-scope collisions: first-found or last-found is acceptable — pick one and warn on shadowing.",
-      "surfaces": [
+        },
+        {
+          "kind": "rules",
+          "scope": "workspace",
+          "path": "<workspace>/AGENTS.md",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/agents",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project instructions file at the workspace root; global ~/.zcode/AGENTS.md is read alongside (discovery below). Dual-face with codex-agents (same path; Codex applies closer-wins, zcode concatenates global first)."
+          },
+          "discovery": [
+            {
+              "path": "~/.zcode/AGENTS.md",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Global instructions are concatenated first (docs: 'global instructions are concatenated first, then workspace instructions')."
+            },
+            {
+              "path": "<workspace>/AGENTS.md",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "Workspace root; ZCode does not scan subdirectories, expand @imports, or merge multiple levels."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "skills",
+          "scope": "user",
+          "path": "~/.zcode/skills/",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/skill",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Personal skills (<skill-name>/SKILL.md), available in all projects. Plugin-provided skills are grouped by plugin and enabled/disabled together with it."
+          },
+          "discovery": [
+            {
+              "path": "~/.zcode/skills/",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "skills",
+          "scope": "workspace",
+          "path": "<workspace>/.zcode/skills/",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/skill",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project skills (<skill-name>/SKILL.md), available in the current project only."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.zcode/skills/",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
         {
           "kind": "skills",
           "scope": "user",
           "path": "~/.agents/skills/",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/skill",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
-            "note": "Cross-client interoperability convention root: subdirectories with SKILL.md. Dual-face with vscode-copilot (compat read)."
+            "note": "Cross-client Agent Skills convention root (agentskills.io); docs: 'ZCode also supports the .agents/skills folder'. Dual-face: read by vscode-copilot, codex-agents AND zcode-cli (three vendors, docs-verified 2026-12-18)."
+          },
+          "discovery": [
+            {
+              "path": "~/.agents/skills/",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
+        },
+        {
+          "kind": "agents",
+          "scope": "user",
+          "path": "~/.zcode/agents/<name>.md",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/subagents",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "User subagents: markdown files with frontmatter; hot-reload via /reload. The project-level location is documented alongside (next row); their relative precedence is not established from the docs."
+          },
+          "discovery": [
+            {
+              "path": "~/.zcode/agents/",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "agents",
+          "scope": "workspace",
+          "path": "<workspace>/.zcode/agents/<name>.md",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/subagents",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project subagents: markdown files with frontmatter (.zcode/agents/); hot-reload via /reload."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.zcode/agents/",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "hooks",
+          "scope": "user",
+          "path": "~/.zcode/cli/config.json",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/hooks",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "CLI-level hook configuration; project hooks live in <workspace>/.zcode/config.json (next row); plugin hooks/hooks.json is another source."
+          },
+          "discovery": [
+            {
+              "path": "~/.zcode/cli/config.json",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "hooks",
+          "scope": "workspace",
+          "path": "<workspace>/.zcode/config.json",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/hooks",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project hook configuration; a zcode.json alternative filename is documented alongside. Legacy .claude/settings.json and .agents/settings.json are reference-only and NOT executed (deprecated per docs) — described in the harness notes, not rowed."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.zcode/config.json",
+              "reader_face": "zcode-cli",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "rules",
+          "scope": "user",
+          "path": "~/.zcode/cli/memories/projects/<project>/memory/",
+          "status": "documented",
+          "source_url": "https://zcode.z.ai/en/docs/memory",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Memory feature store (MEMORY.md), local-only. kind 'rules' is the closest HIM kind — the v2 kind enum has no memory kind."
+          },
+          "discovery": [
+            {
+              "path": "~/.zcode/cli/memories/projects/<project>/memory/",
+              "reader_face": "zcode-cli",
+              "owner_face": "zcode-cli",
+              "precedence": 1,
+              "note": "Written and read by the harness's memory feature; local-only per docs."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        }
+      ]
+    },
+    "codex-agents": {
+      "display_name": "OpenAI Codex CLI (agent customizations + Agent Skills convention)",
+      "revision": "2026-12-18",
+      "source": {
+        "url": "https://learn.chatgpt.com/docs",
+        "verified": "2026-12-18",
+        "extra_urls": [
+          "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
+          "https://learn.chatgpt.com/docs/build-skills",
+          "https://learn.chatgpt.com/docs/agent-configuration/subagents",
+          "https://learn.chatgpt.com/docs/agent-configuration/rules",
+          "https://learn.chatgpt.com/docs/hooks",
+          "https://learn.chatgpt.com/docs/extend/mcp",
+          "https://learn.chatgpt.com/docs/plugins",
+          "https://learn.chatgpt.com/docs/config-file/config-reference",
+          "https://learn.chatgpt.com/docs/custom-prompts",
+          "https://agentskills.io/client-implementation/adding-skills-support",
+          "https://agentskills.io/specification",
+          "https://agentskills.io/home"
+        ]
+      },
+      "doc_notes": "Documentation MOVED to learn.chatgpt.com/docs (llms.txt index); developers.openai.com/codex is historical. Config priority per docs: CLI flags -> project .codex/ (trust-gated) -> profiles -> user -> cloud -> /etc/codex -> defaults. AGENTS.md: ~/.codex/AGENTS.override.md wins over AGENTS.md in $CODEX_HOME; the repo-root AGENTS.md is the closer layer (closer wins). Skills: ~/.agents/skills user + .agents/skills walked up the tree to the repo root; disable per-skill via [[skills.config]] in config.toml. Subagents are TOML files (name/description/developer_instructions), NOT .md; a custom subagent overrides a builtin of the same name. Hooks combine across sources: matching hooks from multiple files all run (no single winner). MCP: mcp_servers.* in config.toml plus plugin-provided plugins.*.mcp_servers.*. Custom prompts are DEPRECATED in favor of skills.",
+      "surfaces": [
+        {
+          "kind": "rules",
+          "scope": "workspace",
+          "path": "<workspace>/AGENTS.md",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/agent-configuration/agents-md",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Repo-root AGENTS.md — the closer layer, wins over $CODEX_HOME AGENTS.md (closer wins). Dual-face with zcode-cli (same path; zcode concatenates global first)."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/AGENTS.md",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Repo root; closer wins (docs)."
+            },
+            {
+              "path": "~/.codex/AGENTS.md",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "$CODEX_HOME layer: AGENTS.override.md wins over AGENTS.md when present."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "skills",
+          "scope": "user",
+          "path": "~/.agents/skills/",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/build-skills",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Cross-client Agent Skills convention root (agentskills.io): subdirectories with SKILL.md. Codex reads user and project trees; per-skill disable via [[skills.config]] in config.toml. Dual-face: read by vscode-copilot, codex-agents AND zcode-cli."
           },
           "discovery": [
             {
@@ -518,10 +852,12 @@
           "kind": "skills",
           "scope": "workspace",
           "path": "<workspace>/.agents/skills/",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/build-skills",
           "mutability": "writable",
           "ownership": {
             "managed_by": "user",
-            "note": "Project-level cross-client interoperability directory."
+            "note": "Project-level cross-client interoperability directory; .agents/skills is resolved by walking up the tree to the repo root (docs)."
           },
           "discovery": [
             {
@@ -534,6 +870,466 @@
           "state_class": "artifact_surface",
           "version_source": {
             "kind": "stamp_header"
+          }
+        },
+        {
+          "kind": "agents",
+          "scope": "user",
+          "path": "~/.codex/agents/<name>.toml",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/agent-configuration/subagents",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Subagents are TOML files (name/description/developer_instructions), NOT .md; a custom subagent overrides a builtin of the same name."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.codex/agents/",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Project layer, trust-gated (config priority: CLI flags -> project .codex/ -> profiles -> user -> ...)."
+            },
+            {
+              "path": "~/.codex/agents/",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "User layer."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "rules",
+          "scope": "user",
+          "path": "~/.codex/rules/",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/agent-configuration/rules",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "User rules layer; rules/ subdirectories are read in all active config layers (project layer trust-gated)."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/rules/",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Project rules/ layer (active layers, trust-gated per config priority chain)."
+            },
+            {
+              "path": "~/.codex/rules/",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "User rules layer."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "hooks",
+          "scope": "user",
+          "path": "~/.codex/hooks.json",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/hooks",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "hooks.json layers: /etc/codex (system) -> $CODEX_HOME (user) -> trusted project, plus inline [hooks] in config.toml; the system layer path is outside the path-template grammar and is described here only. Sources COMBINE: matching hooks from multiple files all run (no single winner)."
+          },
+          "discovery": [
+            {
+              "path": "~/.codex/hooks.json",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "$CODEX_HOME layer (merged, not ranked — docs: matching hooks all run)."
+            },
+            {
+              "path": "<workspace>/.codex/hooks.json",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Trusted project layer (merged)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "mcp",
+          "scope": "user",
+          "path": "~/.codex/config.toml",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/extend/mcp",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "mcp_servers.* entries in config.toml; plugin-provided MCP servers arrive via plugins.*.mcp_servers.* (config-reference)."
+          },
+          "discovery": [
+            {
+              "path": "~/.codex/config.toml",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "plugins",
+          "scope": "user",
+          "path": "~/.codex/config.toml",
+          "status": "documented",
+          "source_url": "https://learn.chatgpt.com/docs/config-file/config-reference",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "plugins.* registration in config.toml."
+          },
+          "discovery": [
+            {
+              "path": "~/.codex/config.toml",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "prompts",
+          "scope": "user",
+          "path": "~/.codex/prompts/",
+          "status": "deprecated",
+          "source_url": "https://learn.chatgpt.com/docs/custom-prompts",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Custom prompts directory; deprecated surface kept for attribution — new customization belongs in skills."
+          },
+          "deprecated": true,
+          "deprecation_note": "Custom prompts are deprecated in favor of skills (docs).",
+          "discovery": [
+            {
+              "path": "~/.codex/prompts/",
+              "reader_face": "codex-agents",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Legacy slash-prompt files."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        }
+      ]
+    },
+    "claude-code": {
+      "display_name": "Claude Code (agent customizations)",
+      "revision": "2026-12-18",
+      "source": {
+        "url": "https://code.claude.com/docs/en/overview",
+        "verified": "2026-12-18",
+        "extra_urls": [
+          "https://code.claude.com/docs/en/skills",
+          "https://code.claude.com/docs/en/commands",
+          "https://code.claude.com/docs/en/sub-agents",
+          "https://code.claude.com/docs/en/hooks",
+          "https://code.claude.com/docs/en/hooks-guide",
+          "https://code.claude.com/docs/en/mcp",
+          "https://code.claude.com/docs/en/plugins/overview",
+          "https://code.claude.com/docs/en/memory",
+          "https://code.claude.com/docs/en/settings",
+          "https://code.claude.com/docs/en/settings-reference",
+          "https://code.claude.com/docs/en/claude-directory"
+        ]
+      },
+      "doc_notes": "Settings precedence spans 5 levels; hook entries MERGE across settings levels rather than replacing each other, and lower levels cannot disable managed-level hooks. Skills: personal ~/.claude/skills/<name>/SKILL.md, project .claude/skills/, enterprise managed; plugin skills are namespaced (my-plugin:skill-name). Subagents priority: managed -> CLI --agents -> project -> user -> plugin (lowest). MCP source order: local scope (project-keyed, stored in ~/.claude.json) > project .mcp.json > user (~/.claude.json global) > plugin-provided. Memory: CLAUDE.md primary; AGENTS.md is a fallback ONLY when CLAUDE.md is absent; AGENTS.local.md and AGENTS.override.md are NOT read; /import is a one-time copy from other agents. .agents/skills is NOT documented for Claude Code.",
+      "surfaces": [
+        {
+          "kind": "skills",
+          "scope": "user",
+          "path": "~/.claude/skills/",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/skills",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Personal skills (~/.claude/skills/<name>/SKILL.md per docs). Enterprise-managed skills and plugin-provided namespaced skills (my-plugin:skill-name) also feed; the enterprise location is outside the path-template grammar and plugin skills are plugin-bundled."
+          },
+          "discovery": [
+            {
+              "path": "~/.claude/skills/",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Dual-face with vscode-copilot: its deprecated Local harness compat-reads the same path (removal 2027-02)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
+        },
+        {
+          "kind": "skills",
+          "scope": "workspace",
+          "path": "<workspace>/.claude/skills/",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/skills",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project skills, shareable via the repo."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.claude/skills/",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Dual-face with vscode-copilot: its deprecated Local harness compat-reads the same path (removal 2027-02)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
+        },
+        {
+          "kind": "commands",
+          "scope": "workspace",
+          "path": "<workspace>/.claude/commands/",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/commands",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project slash commands (*.md)."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.claude/commands/",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "agents",
+          "scope": "user",
+          "path": "~/.claude/agents/",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/sub-agents",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "User subagents. Priority chain: managed -> CLI --agents -> project -> user -> plugin (lowest); managed and CLI-argument sources are not file surfaces here, plugin-provided subagents ride with the plugin."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.claude/agents/",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Project subagents (priority chain: managed -> CLI --agents -> project -> user -> plugin)."
+            },
+            {
+              "path": "~/.claude/agents/",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "User subagents."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "hooks",
+          "scope": "workspace",
+          "path": "<workspace>/.claude/settings.json",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/hooks",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project settings (shareable). Hook entries MERGE across settings levels (docs); ranks below are nominal. Managed policy settings, plugin hooks/hooks.json and skill/subagent frontmatter also define hooks (managed/frontmatter outside the path grammar; plugin hooks bundled with the plugin). Only a managed-level disableAllHooks can disable managed hooks."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.claude/settings.local.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Project-local settings (gitignored when Claude Code saves there)."
+            },
+            {
+              "path": "<workspace>/.claude/settings.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Project settings (merged)."
+            },
+            {
+              "path": "~/.claude/settings.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "User settings, all projects (merged)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "mcp",
+          "scope": "workspace",
+          "path": "<workspace>/.mcp.json",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/mcp",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project-scope MCP, shareable via source control. Source order: local (in ~/.claude.json, project-keyed) > project .mcp.json > user > plugin-provided. Dual-face with vscode-copilot (same workspace path)."
+          },
+          "discovery": [
+            {
+              "path": "~/.claude.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Local scope (project-keyed) lives in ~/.claude.json and outranks project/user file scopes."
+            },
+            {
+              "path": "<workspace>/.mcp.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "Project scope."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "mcp",
+          "scope": "user",
+          "path": "~/.claude.json",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/mcp",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "User-scope MCP store; the local (project-keyed) scope lives in the same file. Plugin-provided MCP servers also feed the reader (lowest priority, plugin-bundled — not a file surface here)."
+          },
+          "discovery": [
+            {
+              "path": "~/.claude.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Local scope (project-keyed)."
+            },
+            {
+              "path": "~/.claude.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 3,
+              "note": "User scope (global)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "plugins",
+          "scope": "workspace",
+          "path": "<workspace>/.claude-plugin/plugin.json",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/plugins/overview",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Plugin manifests live in .claude-plugin/ (plugin.json; marketplace.json for marketplaces) — ALL other plugin files live at the plugin root (docs). Declared at the plugin-repo root; the installed-plugin store path is not established from the cited docs."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/.claude-plugin/plugin.json",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
+        },
+        {
+          "kind": "rules",
+          "scope": "workspace",
+          "path": "<workspace>/CLAUDE.md",
+          "status": "documented",
+          "source_url": "https://code.claude.com/docs/en/memory",
+          "mutability": "writable",
+          "ownership": {
+            "managed_by": "user",
+            "note": "Project memory (primary). <workspace>/AGENTS.md is a fallback ONLY when CLAUDE.md is absent; AGENTS.local.md and AGENTS.override.md are NOT read; /import is a one-time copy from other agents. .agents/skills is NOT documented for Claude Code."
+          },
+          "discovery": [
+            {
+              "path": "<workspace>/CLAUDE.md",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 1,
+              "note": "Primary project memory."
+            },
+            {
+              "path": "<workspace>/AGENTS.md",
+              "reader_face": "claude-code",
+              "owner_face": "user",
+              "precedence": 2,
+              "note": "Fallback memory — read ONLY when CLAUDE.md is absent (docs)."
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
           }
         }
       ]

@@ -1370,6 +1370,7 @@ HIM_MUTABILITY = {"read_only", "writable"}
 HIM_STATE_CLASS = {"vendor_state", "artifact_surface"}
 HIM_VS_KIND = {"face_manifest", "stamp_header", "none"}
 HIM_MANAGED_BY = {"integration", "plugin", "external", "user"}
+HIM_STATUS = {"documented", "experimental", "deprecated", "undocumented"}
 HIM_PATH_RE = re.compile(r"^(~/|<workspace>/|<settings>)")
 HIM_DOTDOT_RE = re.compile(r"(^|/)\.\.(/|$)")
 HIM_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1459,6 +1460,16 @@ def check_him_schema_conformance(data: dict) -> None:
                 v = s.get(key)
                 if v not in allowed:
                     err(f"him.json: {where}: '{key}' must be one of {sorted(allowed)}, got {v!r}")
+            # additive 2026-12-18 (bathys docs enrichment, schema v2): optional
+            # per-surface documentation status + citation.
+            if "status" in s and s["status"] not in HIM_STATUS:
+                err(f"him.json: {where}: 'status' must be one of {sorted(HIM_STATUS)}, "
+                    f"got {s['status']!r}")
+            if "source_url" in s and not (isinstance(s["source_url"], str)
+                                          and HIM_URL_RE.match(s["source_url"])):
+                err(f"him.json: {where}: 'source_url' must be an https:// URL when present")
+            if s.get("status") == "deprecated" and not s.get("deprecation_note"):
+                warn(f"him.json: {where}: status=deprecated without deprecation_note")
             _him_check_path(s.get("path"), where)
             own = s.get("ownership")
             if not isinstance(own, dict) or own.get("managed_by") not in HIM_MANAGED_BY:
