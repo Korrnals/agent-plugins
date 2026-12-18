@@ -1,19 +1,23 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "revision": "2026-12-18",
   "conventions": {
     "path_syntax": "Path templates: '~/' = user home; '<workspace>/' = workspace root; '<settings><key>' = a settings registry key, not a filesystem path; '<placeholder>' segments (e.g. <marketplace>, <plugin>, <version>) are variable components. Absolute paths and '..' segments are forbidden at the schema level.",
     "precedence_semantics": "Per discovery record: rank of this source among the sources feeding the same reader_face; 1 = highest. Duplicate MCP/plugin entries produced by several sources are documented harness behavior, not defects — the matrix records them instead of pruning them.",
     "managed_by_semantics": "ADR-0058 enum: integration = the vesma integration installer; plugin = the plugin delivery channel (this hub's plugin-sync and its marketplace payloads); external = another installer or the harness's own machinery; user = the user. An installer proceeding against a surface whose managed_by is not its own face must skip with an honest note (plugin-sync ownership pre-check, ADR-0002).",
     "mutability_semantics": "read_only surfaces are vendor/undocumented internals: the validator refuses and the healer must refuse structurally — no tool in this ecosystem writes into them; describing them here is attribution, never permission.",
-    "reader_face_semantics": "reader_face names the face that READS the surface (harness id or a named face of it); owner_face names the face that owns/writes it. A surface read by more than one harness is dual-face and must carry one discovery record per reading harness."
+    "reader_face_semantics": "reader_face names the face that READS the surface (harness id or a named face of it); owner_face names the face that owns/writes it. A surface read by more than one harness is dual-face and must carry one discovery record per reading harness.",
+    "state_class_semantics": "Owner amendment 2026-12-18: read_only is no longer a blanket vendor label. state_class=vendor_state is the CLOSED LIST of vendor machinery (stores, indexes, marketplace registrations, migration state, editor-format mcp.json) - read_only FOREVER, our tools never write. state_class=artifact_surface hosts file artifacts; user artifacts may be hand-edited by the user; artifacts stamped by our installers are healable (Phase 2, double-proof ownership).",
+    "refresh_semantics": "REDIRECT-REFRESH (owner amendment 2026-12-18, Phase 1): a stale OWNED artifact is not re-written as a duplicate by a foreign installer - 'not writing a duplicate' does not mean 'not refreshing'. Phase 0 keeps the strict skip; the schema already carries the Phase 1 inputs: version_source (how to detect the expected version) and discovery.refresh_face (whom the refresh redirects to).",
+    "version_source_semantics": "face_manifest = version read from a manifest file inside the artifact; stamp_header = version read from the ownership stamp of a text artifact; none = no machine-readable version source exists."
   },
   "notes": [
     "vscode-copilot internals (~/.vscode/agent-plugins, ~/.config/Code/agentPlugins) are NOT documented by the official docs — they are VS Code's own inventory; the matrix describes them read_only for attribution only.",
     "'/plugin commands' and the Customizations editor maintain DIFFERENT plugin inventories; manage a plugin where it was installed (official docs).",
     "zcode-cli: this revision covers the plugin plane only (cache + registry), evidenced by this repository's own reviewed contract ADR-0001. The zcode CLI's non-plugin customization planes (its own settings/agent/skill locations) are not yet doc-verified and are deliberately NOT claimed here.",
     "Attribution of the writer of the vscode-box ~/.copilot/skills/vesma-* surface is an open owner question (archcom 2026-12-18); the matrix marks the directory user-owned and writable — attribution, not permission.",
-    "Official VS Code docs deprecate the Local harness (removal planned 2027-02); .claude/skills compat-reading rides that deprecation."
+    "Official VS Code docs deprecate the Local harness (removal planned 2027-02); .claude/skills compat-reading rides that deprecation.",
+    "Amendment round 2026-12-18 (owner, via chair): (1) REDIRECT-REFRESH replaces skip-only for stale owned artifacts in Phase 1 - schema fields version_source and discovery.refresh_face reserved now; (2) vendor read_only split into state_class vendor_state (closed list, read_only forever) vs artifact_surface (stamped ours = healable); (3) kind 'agents' confirmed included in HIM v0. marketplace registrations (chat.plugins.marketplaces, .copilot settings) and the editor-format mcp.json reclassified vendor_state per the amendment."
   ],
   "harnesses": {
     "vscode-copilot": {
@@ -53,7 +57,8 @@
               "precedence": 1,
               "note": "Current store; index cache.json alongside."
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "plugins",
@@ -72,7 +77,8 @@
               "precedence": 2,
               "note": "Legacy root; sync errors 'nonexistent' appear while stale file:/// entries survive in the new store's index."
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "plugins",
@@ -89,17 +95,19 @@
               "reader_face": "vscode-copilot",
               "owner_face": "copilot-cli",
               "precedence": 2,
-              "note": "Auto-discovery source feeding the editor inventory alongside the VS Code store; a server/plugin erased by hand RETURNS via this source."
+              "note": "Auto-discovery source feeding the editor inventory alongside the VS Code store; a server/plugin erased by hand RETURNS via this source.",
+              "refresh_face": "copilot-cli"
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "plugins",
           "scope": "user",
           "path": "<settings>chat.plugins.marketplaces",
-          "mutability": "writable",
+          "mutability": "read_only",
           "ownership": {
-            "managed_by": "user",
+            "managed_by": "external",
             "note": "settings.json registry of marketplace SOURCES (makes plugins discoverable, not installed); fallback is a direct repo clone. Registration drives re-cloning into the legacy root at window/CLI start."
           },
           "discovery": [
@@ -110,7 +118,8 @@
               "precedence": 1,
               "note": "Experimental; sibling key chat.pluginLocations holds experimental local directories."
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "mcp",
@@ -128,13 +137,17 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
         },
         {
           "kind": "mcp",
           "scope": "user",
           "path": "~/.config/Code/User/mcp.json",
-          "mutability": "writable",
+          "mutability": "read_only",
           "ownership": {
             "managed_by": "user",
             "note": "Editor 'servers format' ({inputs, servers}); read-only in the editor UI — edit by hand. inputs/envFile/dev are editor-only keys: never copy them into portable files."
@@ -146,7 +159,8 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "mcp",
@@ -164,7 +178,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
         },
         {
           "kind": "mcp",
@@ -176,7 +194,11 @@
             "note": "Legacy workspace MCP location; editor migrates it to <workspace>/.mcp.json."
           },
           "deprecated": true,
-          "deprecation_note": "Migrated to <workspace>/.mcp.json by the Migrations panel."
+          "deprecation_note": "Migrated to <workspace>/.mcp.json by the Migrations panel.",
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
         },
         {
           "kind": "skills",
@@ -194,7 +216,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "skills",
@@ -212,7 +238,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "skills",
@@ -231,7 +261,11 @@
               "precedence": 1,
               "note": "Compat read of the .agents/skills convention (user scope)."
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "skills",
@@ -251,7 +285,11 @@
               "precedence": 2,
               "note": "Pragmatic compat location of the deprecated Local harness."
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "skills",
@@ -270,7 +308,11 @@
               "owner_face": "user",
               "precedence": 2
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "agents",
@@ -288,7 +330,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "rules",
@@ -304,6 +350,48 @@
               "path": "~/.copilot/instructions/",
               "reader_face": "vscode-copilot",
               "owner_face": "user",
+              "precedence": 1
+            }
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
+        },
+        {
+          "kind": "plugins",
+          "scope": "user",
+          "path": "~/.copilot/settings.json",
+          "state_class": "vendor_state",
+          "mutability": "read_only",
+          "ownership": {
+            "managed_by": "external",
+            "note": "Copilot CLI settings carry the marketplace registrations (.agent-plugins, source git); the registration machinery re-clones marketplace repos at CLI start. Our tools never edit; hand-edit by the user only (forensic anchor, 17.12)."
+          },
+          "discovery": [
+            {
+              "path": "~/.copilot/settings.json",
+              "reader_face": "copilot-cli",
+              "owner_face": "copilot-cli",
+              "precedence": 1
+            }
+          ]
+        },
+        {
+          "kind": "plugins",
+          "scope": "user",
+          "path": "~/.config/Code/User/",
+          "state_class": "vendor_state",
+          "mutability": "read_only",
+          "ownership": {
+            "managed_by": "external",
+            "note": "VS Code profile user data root: the Migrations panel state and agent-customization inventory bookkeeping live here (documented behavior, undocumented specifics). Closed vendor_state: covers migration state per owner amendment."
+          },
+          "discovery": [
+            {
+              "path": "~/.config/Code/User/",
+              "reader_face": "vscode-copilot",
+              "owner_face": "vscode-core",
               "precedence": 1
             }
           ]
@@ -339,7 +427,13 @@
               "precedence": 1,
               "note": "The harness reads installed plugins from the cache per installed_plugins.json entries."
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "face_manifest",
+            "path": ".zcode-plugin/plugin.json",
+            "key": "version"
+          }
         },
         {
           "kind": "plugins",
@@ -355,9 +449,11 @@
               "path": "~/.zcode/cli/plugins/cache/zcode-plugins-official/",
               "reader_face": "zcode-cli",
               "owner_face": "zcode-cli",
-              "precedence": 1
+              "precedence": 1,
+              "refresh_face": "zcode-cli"
             }
-          ]
+          ],
+          "state_class": "vendor_state"
         },
         {
           "kind": "plugins",
@@ -375,7 +471,11 @@
               "owner_face": "plugin-sync",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "none"
+          }
         }
       ]
     },
@@ -408,7 +508,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         },
         {
           "kind": "skills",
@@ -426,7 +530,11 @@
               "owner_face": "user",
               "precedence": 1
             }
-          ]
+          ],
+          "state_class": "artifact_surface",
+          "version_source": {
+            "kind": "stamp_header"
+          }
         }
       ]
     }

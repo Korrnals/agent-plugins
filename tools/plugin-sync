@@ -153,7 +153,7 @@ def journal_write(path, record):
 # HIM ownership pre-check (ADR-0002, Phase 0)
 # --------------------------------------------------------------------------
 
-SUPPORTED_HIM_SCHEMA_VERSION = 1
+SUPPORTED_HIM_SCHEMA_VERSION = 2  # schema v2: state_class + version_source + refresh_face (owner amendments 2026-12-18)
 HIM_MATRIX_REL = os.path.join("tools", "him", "him.json")
 
 # Ownership verdicts an installer face may claim against a surface:
@@ -1138,7 +1138,7 @@ def cmd_selftest(args):
     him_path = os.path.join(repo, "tools", "him", "him.json")
     os.makedirs(os.path.dirname(him_path), exist_ok=True)
     with open(him_path, "w") as f:
-        json.dump({"schema_version": 1, "revision": "2026-12-18", "harnesses": {
+        json.dump({"schema_version": 2, "revision": "2026-12-18", "harnesses": {
             "selftest-harness": {"display_name": "selftest fixture harness",
                                  "revision": "2026-12-18",
                                  "source": {"url": "https://example.invalid/docs",
@@ -1154,7 +1154,7 @@ def cmd_selftest(args):
           "rc=%d" % p.returncode)
 
     with open(him_path, "w") as f:
-        json.dump({"schema_version": 1, "revision": "2026-12-18", "harnesses": {
+        json.dump({"schema_version": 2, "revision": "2026-12-18", "harnesses": {
             "selftest-harness": {"display_name": "selftest fixture harness",
                                  "revision": "2026-12-18",
                                  "source": {"url": "https://example.invalid/docs",

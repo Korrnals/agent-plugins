@@ -1367,6 +1367,8 @@ HIM_KINDS = {"skills", "agents", "prompts", "rules", "hooks", "commands",
              "mcp", "plugins"}
 HIM_SCOPES = {"user", "workspace"}
 HIM_MUTABILITY = {"read_only", "writable"}
+HIM_STATE_CLASS = {"vendor_state", "artifact_surface"}
+HIM_VS_KIND = {"face_manifest", "stamp_header", "none"}
 HIM_MANAGED_BY = {"integration", "plugin", "external", "user"}
 HIM_PATH_RE = re.compile(r"^(~/|<workspace>/|<settings>)")
 HIM_DOTDOT_RE = re.compile(r"(^|/)\.\.(/|$)")
@@ -1452,7 +1454,8 @@ def check_him_schema_conformance(data: dict) -> None:
                 err(f"him.json: {where}: must be an object")
                 continue
             for key, allowed in (("kind", HIM_KINDS), ("scope", HIM_SCOPES),
-                                 ("mutability", HIM_MUTABILITY)):
+                                 ("mutability", HIM_MUTABILITY),
+                                 ("state_class", HIM_STATE_CLASS)):
                 v = s.get(key)
                 if v not in allowed:
                     err(f"him.json: {where}: '{key}' must be one of {sorted(allowed)}, got {v!r}")
@@ -1461,6 +1464,28 @@ def check_him_schema_conformance(data: dict) -> None:
             if not isinstance(own, dict) or own.get("managed_by") not in HIM_MANAGED_BY:
                 err(f"him.json: {where}: 'ownership.managed_by' must be one of "
                     f"{sorted(HIM_MANAGED_BY)}")
+            vs_rule = s.get("version_source")
+            if vs_rule is not None:
+                if not isinstance(vs_rule, dict) or vs_rule.get("kind") not in HIM_VS_KIND:
+                    err(f"him.json: {where}: version_source.kind must be one of "
+                        f"{sorted(HIM_VS_KIND)}")
+                else:
+                    if vs_rule["kind"] == "face_manifest":
+                        rp = vs_rule.get("path")
+                        if not isinstance(rp, str) or not rp or rp.startswith("/"):
+                            err(f"him.json: {where}: face_manifest version_source needs an "
+                                f"artifact-relative 'path'")
+                        elif (".." in rp.split("/")):
+                            err(f"him.json: {where}: version_source.path must not contain "
+                                f"'..': {rp}")
+                    if vs_rule.get("key") is not None and not isinstance(vs_rule.get("key"), str):
+                        err(f"him.json: {where}: version_source.key must be a string")
+            for didx, dd in enumerate(s.get("discovery", []) or []):
+                if isinstance(dd, dict) and "refresh_face" in dd:
+                    rf = dd["refresh_face"]
+                    if not isinstance(rf, str) or not rf:
+                        err(f"him.json: {where} discovery #{didx}: refresh_face must be "
+                            f"a non-empty string (Phase 1 REDIRECT-REFRESH)")
             _him_check_discovery(s, hname, sidx)
             if s.get("deprecated") is True and not s.get("deprecation_note"):
                 warn(f"him.json: {where}: deprecated=true without deprecation_note")
@@ -1483,6 +1508,23 @@ def check_him_business_rules(data: dict) -> None:
             seen[key] = sidx
             if s.get("path"):
                 paths.setdefault(s.get("path"), []).append((hname, sidx, s))
+
+    # owner amendment 2026-12-18: vendor_state is the closed list with
+    # read_only FOREVER; artifact_surface is never read_only (healability
+    # lives there, Phase 2). Enforced in BOTH directions.
+    for hname, h in harnesses.items():
+        for sidx, s in enumerate(h.get("surfaces", []) if isinstance(h, dict) else []):
+            if not isinstance(s, dict):
+                continue
+            scls, mut = s.get("state_class"), s.get("mutability")
+            if scls == "vendor_state" and mut != "read_only":
+                err(f"him.json: harness {hname} surface #{sidx} ({s.get('path')}): "
+                    f"state_class=vendor_state requires mutability=read_only forever "
+                    f"(closed list, owner amendment)")
+            if scls == "artifact_surface" and mut == "read_only":
+                err(f"him.json: harness {hname} surface #{sidx} ({s.get('path')}): "
+                    f"artifact_surface must not be read_only - read_only is exclusive "
+                    f"to vendor_state (owner amendment)")
 
     # dual-face: a path declared by more than one harness must carry, across
     # the declaring surfaces, a discovery record per declaring harness id
