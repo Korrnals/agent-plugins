@@ -18,6 +18,24 @@ Modes:
                                  per the HIM ownership pre-check (exit 4, ADR-0002);
                                  idempotent (NO-OP at target state).
   selftest                       synthetic end-to-end fixture test in /tmp.
+  heal                           stamped-duplicate self-heal of the plugin
+                                 cache (ADR-0002 Phase 2, SEAM
+                                 him-seam-plugin-sync-heal): dry-run plan by
+                                 default (zero mutations); --apply moves
+                                 stamped standalone skill dirs (dual-proof:
+                                 inline SKILL.md marker or ownership sidecar
+                                 JSON) into <cache>/.plugin-sync-heal-<UTC>/
+                                 via os.rename (mv, never rm), then verifies
+                                 a composite (integrity / rescan / journal /
+                                 stdio MCP probe / presence) and auto-rolls
+                                 the whole batch back on ANY red leg (exit 2);
+                                 vendor_state/read_only surfaces are
+                                 report-only red lines, never touched;
+                                 recurrence of a healed path is a DEFECT
+                                 (exit 1 on dry-run); live gate exit 3;
+                                 ownership pre-check exit 4; A4 TTL purge of
+                                 proved expired backups (heal --apply and
+                                 audit, plan-only in dry-run).
 
 Gate chain (install): G1 pin verify -> G2 fetch+archive pinned tree -> G3
 same-FS staging -> G4 manifest parity -> ownership pre-check (HIM matrix,
@@ -38,12 +56,14 @@ import io
 import json
 import os
 import re
+import select
 import shutil
 import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timezone
 
 HARNESS_PATTERN = "/opt/ZCode/zcode"
@@ -577,6 +597,17 @@ def cmd_audit(args):
     for r in drift:
         print("  DRIFT-INCIDENT %s: %s" % (r[0], "; ".join(r[6])))
 
+    # A4 (archcom amendment, owner-ratified 2026-12-18): every healer/audit
+    # run also TTL-purges proved, expired heal-backup dirs under the cache
+    # root. This is the ONLY rm path in this tool (pattern + journal proof).
+    purged, _, purge_notes = purge_used_and_proved(
+        [os.path.abspath(args.cache_root)], HEAL_TTL_DAYS_DEFAULT,
+        args.journal, dry_run=False)
+    for n in purge_notes:
+        print("  heal-ttl note: %s" % n)
+    if purged:
+        print("heal-ttl: %d proved backup dir(s) past TTL removed" % len(purged))
+
     journal_write(args.journal, {
         "ts": now_iso(),
         "op": "audit",
@@ -990,6 +1021,991 @@ def cmd_install(args):
 
 
 # --------------------------------------------------------------------------
+# heal mode — stamped-duplicate self-heal (ADR-0002 Phase 2, SEAM
+# him-seam-plugin-sync-heal; archcom contract v1.1 §4 + amendment A4)
+#
+# Tier A (healable): the plugin cache. A standalone skill dir (holds
+#   SKILL.md, name from the payload prefix-set) sitting outside an installed
+#   position is a stray; if it carries the dual-proof ownership stamp it is
+#   moved (os.rename, never rm) into <cache>/.plugin-sync-heal-<UTC>/ and the
+#   batch is verified composite (A integrity, B rescan, C journal, D stdio
+#   MCP probe, E presence); ANY red leg auto-rolls the whole batch back.
+# Tier B (report-only): plugins-kind HIM surfaces that are read_only or
+#   state_class=vendor_state. Duplicates there are loud red report lines,
+#   NEVER touched — reclassification is an archcom decision.
+# SEAM#7: MCP/config-bearing dirs are structurally unreachable (mover takes
+#   whole dirs, and a dir holding a settings/config/mcp JSON is not a
+#   candidate). SEAM#13: a healed path that reappears is a writer DEFECT.
+# Dry-run is the default and performs zero mutations (no journal, no dirs).
+# --------------------------------------------------------------------------
+
+HEAL_TTL_DAYS_DEFAULT = 14
+HEAL_BACKUP_PREFIX = ".plugin-sync-heal-"
+HEAL_BACKUP_RE = re.compile(r"^\.plugin-sync-heal-(\d{8}T\d{6}Z)(?:-\d+)?$")
+HEAL_WALK_DEPTH_CAP = 6
+HEAL_PRUNE_DIRS = {"node_modules", "vendor", ".git"}
+HEAL_CONFIG_STEM_DENY = {"settings", "config", "mcp"}  # SEAM#7: never move these
+HEAL_STAMP_SIDECAR = ".plugin-sync-ownership.json"
+HEAL_STAMP_INLINE_RE = re.compile(
+    r"^<!--\s*plugin-sync:\s*managed_by=plugin"
+    r"(?:\s+plugin=([A-Za-z0-9][A-Za-z0-9._-]*))?\s*-->\s*$")
+HEAL_TIER_B_ENUM_CAP = 200    # per-placeholder bounded enumeration
+HEAL_TIER_B_ROOT_CAP = 1000   # total resolved surface roots cap
+HEAL_MCP_PROBE_TIMEOUT = 10.0
+
+
+def heal_prefix_set(repo):
+    """(1) Skill-name prefix set per plugin, derived from the WORKTREE
+    marketplace.json and payload trees (heal resolves the hub repo exactly
+    like install does). Returns (prefix_by_plugin, plugin_names)."""
+    mp_path = marketplace_path(repo)
+    if not os.path.isfile(mp_path):
+        die(EXIT_GATE_FAIL, "FATAL: marketplace.json not found in repo %s "
+            "(heal derives the skill prefix-set from it)" % repo)
+    mp = load_json(mp_path, "marketplace.json")
+    prefix_by_plugin = {}
+    names = set()
+    for entry in mp.get("plugins", []):
+        name = entry.get("name")
+        if not name:
+            continue
+        names.add(name)
+        face = face_from_entry(entry)
+        skills = os.path.join(repo, "plugins", name, face, "skills")
+        found = set()
+        if os.path.isdir(skills):
+            for n in sorted(os.listdir(skills)):
+                full = os.path.join(skills, n)
+                if os.path.isdir(full) and not os.path.islink(full):
+                    found.add(n)
+        if found:
+            prefix_by_plugin[name] = found
+    return prefix_by_plugin, names
+
+
+def stamp_inline_read(skill_md_path):
+    """Inline stamp: strict line match in SKILL.md.
+    Returns (matched, plugin_or_None)."""
+    try:
+        with open(skill_md_path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return False, None
+    for line in text.splitlines():
+        m = HEAL_STAMP_INLINE_RE.match(line)
+        if m:
+            return True, m.group(1)
+    return False, None
+
+
+def stamp_sidecar_read(dir_path):
+    """Sidecar stamp: <dir>/.plugin-sync-ownership.json, valid JSON with
+    managed_by == "plugin" (optional plugin field). Fail-closed: anything
+    else is unstamped. Returns (matched, plugin_or_None, note_or_None)."""
+    p = os.path.join(dir_path, HEAL_STAMP_SIDECAR)
+    if not os.path.isfile(p):
+        return False, None, None
+    try:
+        with open(p, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        return False, None, "sidecar present but unparseable: %s" % e
+    if not isinstance(data, dict) or data.get("managed_by") != "plugin":
+        return False, None, "sidecar managed_by=%r is not 'plugin'" % (
+            data.get("managed_by") if isinstance(data, dict) else data,)
+    return True, data.get("plugin"), None
+
+
+def stamp_read(dir_path):
+    """Dual-proof stamp read (both name-in-prefix and the stamp are checked by
+    the caller): inline SKILL.md marker OR sidecar JSON. Returns
+    {stamped, kind ('inline'|'sidecar'|None), plugin_or_None, note}."""
+    inline_ok, inline_plugin = stamp_inline_read(os.path.join(dir_path, "SKILL.md"))
+    if inline_ok:
+        return {"stamped": True, "kind": "inline", "plugin": inline_plugin,
+                "note": None}
+    side_ok, side_plugin, side_note = stamp_sidecar_read(dir_path)
+    if side_ok:
+        return {"stamped": True, "kind": "sidecar", "plugin": side_plugin,
+                "note": None}
+    return {"stamped": False, "kind": None, "plugin": None, "note": side_note}
+
+
+def heal_walk_skill_dirs(root, prefixes):
+    """Walk one filesystem root (followlinks=False, depth cap 6, prune
+    node_modules/vendor/.git and hidden dirs). Returns sightings: dirs whose
+    basename is in the prefix-set and that hold SKILL.md, plus symlinked
+    dirs with a prefix-set name (islink=True — never descended, never
+    moved). A found skill dir is an atomic unit: no descent into it."""
+    sightings = []
+    if not os.path.isdir(root):
+        return sightings
+    for dirpath, dnames, fnames in os.walk(root, followlinks=False):
+        rel = os.path.relpath(dirpath, root).replace(os.sep, "/")
+        depth = 0 if rel == "." else rel.count("/") + 1
+        base = os.path.basename(rel) if depth else ""
+        if depth >= 1 and not os.path.islink(dirpath) \
+                and base in prefixes and "SKILL.md" in fnames:
+            sightings.append({"abspath": os.path.abspath(dirpath), "name": base,
+                              "rel": rel, "islink": False})
+            dnames[:] = []  # atomic skill unit — no descent
+            continue
+        kept = []
+        for d in sorted(dnames):
+            full = os.path.join(dirpath, d)
+            if os.path.islink(full):
+                if d in prefixes and os.path.isfile(os.path.join(full, "SKILL.md")):
+                    sightings.append({
+                        "abspath": os.path.abspath(full), "name": d,
+                        "rel": (rel + "/" + d) if rel != "." else d,
+                        "islink": True})
+                continue  # never descend into or through a symlink
+            if d.startswith(".") or d in HEAL_PRUNE_DIRS:
+                continue
+            if depth >= HEAL_WALK_DEPTH_CAP:
+                continue
+            kept.append(d)
+        dnames[:] = kept
+    return sightings
+
+
+def _heal_legit_rel(rel, cache_root, plugin_names):
+    """Legit installed position: relpath exactly <plugin>/<version>/skills/<skill>
+    with plugin in the worktree marketplace and the version dir holding a
+    valid manifest (the G4 structural proof of a real install)."""
+    parts = rel.split("/")
+    if len(parts) != 4 or parts[2] != "skills":
+        return False
+    if parts[0] not in plugin_names:
+        return False
+    _, err = read_manifest(os.path.join(cache_root, parts[0], parts[1]))
+    return err is None
+
+
+def heal_classify_tier_a(sighting, cache_root, prefix_by_plugin, plugin_names):
+    """Tier A verdict for one sighting: legit (installed position, skipped) /
+    candidate (stamped stray) / note (symlink, unstamped fail-closed, MCP or
+    config guard)."""
+    abspath, name = sighting["abspath"], sighting["name"]
+    base = {"abspath": abspath, "name": name, "rel": sighting["rel"]}
+    if sighting["islink"]:
+        return dict(base, verdict="note",
+                    note="symlink — не двигаем никогда (fail-closed)")
+    if _heal_legit_rel(sighting["rel"], cache_root, plugin_names):
+        return dict(base, verdict="legit")
+    try:
+        for fn in os.listdir(abspath):
+            low = fn.lower()
+            if low.endswith(".json") and low[:-5] in HEAL_CONFIG_STEM_DENY:
+                return dict(base, verdict="note",
+                            note="MCP/config exclusion (SEAM#7): %s present — "
+                                 "не кандидат" % fn)
+    except OSError as e:
+        return dict(base, verdict="note", note="unreadable dir: %s" % e)
+    stamp = stamp_read(abspath)
+    if not stamp["stamped"]:
+        extra = ": %s" % stamp["note"] if stamp["note"] else ""
+        return dict(base, verdict="note",
+                    note="unstamped — не выбран (fail-closed)%s" % extra)
+    matching = sorted(p for p, ps in prefix_by_plugin.items() if name in ps)
+    want = stamp["plugin"]
+    if want is not None:
+        if want not in matching:
+            return dict(base, verdict="note",
+                        note="stamp plugin=%s does not match prefix plugins %s "
+                             "(fail-closed)" % (want, ",".join(matching) or "-"))
+        plugin = want
+    elif len(matching) == 1:
+        plugin = matching[0]
+    else:
+        return dict(base, verdict="note",
+                    note="ambiguous prefix match (%s) without a stamp plugin "
+                         "field (fail-closed)" % ",".join(matching))
+    return dict(base, verdict="candidate", tier="healable",
+                stamp=stamp["kind"], plugin=plugin)
+
+
+def heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names):
+    """Tier A (healable) scan of the cache root. Returns
+    {'candidates': [...], 'notes': [{'path', 'text'}]}."""
+    prefixes = set()
+    for ps in prefix_by_plugin.values():
+        prefixes |= ps
+    candidates = []
+    notes = []
+    for s in heal_walk_skill_dirs(cache_root, prefixes):
+        v = heal_classify_tier_a(s, cache_root, prefix_by_plugin, plugin_names)
+        if v["verdict"] == "candidate":
+            candidates.append(v)
+        elif v["verdict"] == "note":
+            notes.append({"path": v["abspath"], "text": v["note"]})
+    return {"candidates": candidates, "notes": notes}
+
+
+def _heal_resolve_template(template):
+    """Surface path template -> concrete existing root dirs. '~' is
+    expanduser'd; '<x>' segments enumerate existing non-hidden subdirs
+    (bounded). Non-filesystem templates (<settings>*, <workspace>*) and
+    missing paths resolve to []. Relative (non-~) templates resolve against
+    the cwd — best-effort only; matrix canon uses '~/...' or absolute."""
+    if not isinstance(template, str) or template.startswith("<settings>") \
+            or template.startswith("<workspace>/"):
+        return []
+    expanded = os.path.expanduser(template)
+    segs = [s for s in expanded.rstrip("/").split("/") if s]
+    if not segs:
+        return []
+    frontier = ["/"] if expanded.startswith("/") else [os.getcwd()]
+    for seg in segs:
+        nxt = []
+        for base in frontier:
+            if seg.startswith("<") and seg.endswith(">"):
+                if not os.path.isdir(base):
+                    continue
+                try:
+                    entries = sorted(os.listdir(base))
+                except OSError:
+                    continue
+                for n in entries[:HEAL_TIER_B_ENUM_CAP]:
+                    full = os.path.join(base, n)
+                    if os.path.isdir(full) and not os.path.islink(full) \
+                            and not n.startswith("."):
+                        nxt.append(full)
+            else:
+                full = os.path.join(base, seg)
+                if os.path.isdir(full):
+                    nxt.append(full)
+        frontier = nxt[:HEAL_TIER_B_ROOT_CAP]
+        if not frontier:
+            return []
+    return frontier
+
+
+def heal_scan_tier_b(repo, prefixes):
+    """Tier B (report-only) scan: plugins-kind HIM surfaces that are
+    read_only OR state_class=vendor_state, across all harnesses. Everything
+    found is a red report line; nothing is ever mutated here. Returns
+    (entries, degrade_note_or_None)."""
+    data, note = _him_load(repo)
+    if data is None:
+        return [], note
+    if data.get("schema_version") != SUPPORTED_HIM_SCHEMA_VERSION:
+        return [], ("him matrix schema_version=%r != supported %d — Tier B "
+                    "degraded to no-op (report-only scan skipped)"
+                    % (data.get("schema_version"), SUPPORTED_HIM_SCHEMA_VERSION))
+    entries = []
+    for hid, h in (data.get("harnesses") or {}).items():
+        if not isinstance(h, dict):
+            continue
+        surfaces = h.get("surfaces") if isinstance(h.get("surfaces"), list) else []
+        for s in surfaces:
+            if not isinstance(s, dict) or s.get("kind") != "plugins":
+                continue
+            if s.get("mutability") != "read_only" \
+                    and s.get("state_class") != "vendor_state":
+                continue
+            for root in _heal_resolve_template(s.get("path")):
+                for sight in heal_walk_skill_dirs(root, prefixes):
+                    if sight["islink"]:
+                        stamp_kind = None
+                    else:
+                        st = stamp_read(sight["abspath"])
+                        stamp_kind = st["kind"] if st["stamped"] else None
+                    entries.append({"harness": hid, "surface": s.get("path"),
+                                    "abspath": sight["abspath"],
+                                    "name": sight["name"], "stamp": stamp_kind,
+                                    "islink": sight["islink"]})
+    return entries, None
+
+
+def journal_records(path):
+    """Parse the append-only journal (best-effort: bad lines are skipped).
+    Returns [] when the file is absent/unreadable."""
+    out = []
+    if not os.path.isfile(path):
+        return out
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict):
+                    out.append(rec)
+    except (OSError, UnicodeDecodeError):
+        return out
+    return out
+
+
+def heal_recurrence(jrecords, abspath, basename):
+    """SEAM#13: was this normalized path already healed before? A journal
+    op=heal record with from == this path (or a to-basename match) means the
+    duplicate REAPPEARED after a heal — a writer defect, not an accident."""
+    hits = []
+    for r in jrecords:
+        if r.get("op") != "heal" or r.get("verdict") not in ("HEALED", None):
+            continue
+        frm, to = r.get("from"), r.get("to")
+        if isinstance(frm, str) and os.path.normpath(frm) == abspath:
+            hits.append(r)
+        elif isinstance(to, str) and os.path.basename(to) == basename:
+            hits.append(r)
+    return hits
+
+
+def heal_dir_age_days(full, ts_name):
+    """Age in days from the backup-dir NAME timestamp (fallback mtime)."""
+    try:
+        ts = datetime.strptime(ts_name, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - ts).total_seconds() / 86400.0
+    except ValueError:
+        pass
+    try:
+        mt = os.path.getmtime(full)
+        return (datetime.now(timezone.utc)
+                - datetime.fromtimestamp(mt, timezone.utc)).total_seconds() / 86400.0
+    except OSError:
+        return 0.0
+
+
+def heal_backup_proved(jrecords, backup_dir):
+    """Journal proof for a heal-backup dir: some op=heal / op=heal-rollback
+    record has a from/to path under it, a run-final record declares it as its
+    "backup" dir, or an op=heal-ttl record removed it. No proof -> the dir is
+    never deleted (fail-closed against rm)."""
+    norm = os.path.normpath(backup_dir)
+    for r in jrecords:
+        op = r.get("op")
+        if op in ("heal", "heal-rollback"):
+            for k in ("from", "to"):
+                v = r.get(k)
+                if isinstance(v, str):
+                    v = os.path.normpath(v)
+                    if v == norm or v.startswith(norm + os.sep):
+                        return True
+            v = r.get("backup")
+            if isinstance(v, str) and os.path.normpath(v) == norm:
+                return True
+        elif op == "heal-ttl":
+            v = r.get("removed")
+            if isinstance(v, str) and os.path.normpath(v) == norm:
+                return True
+    return False
+
+
+def purge_used_and_proved(roots, ttl_days, journal_path, dry_run=False):
+    """A4 TTL purge: the only rm path in plugin-sync. Scans the given roots'
+    TOP LEVEL for dirs strictly matching .plugin-sync-heal-<YYYYMMDDTHHMMSSZ>(-N)?
+    older than ttl_days (age from the name ts); deletes one ONLY with a
+    journal proof, and journals the deletion. dry_run reports the plan and
+    deletes nothing. Returns (removed, planned[(dir, age_days)], notes)."""
+    jrecords = journal_records(journal_path)
+    removed, planned, notes = [], [], []
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        try:
+            names = sorted(os.listdir(root))
+        except OSError as e:
+            notes.append("backup scan failed: %s (%s)" % (root, e))
+            continue
+        for name in names:
+            m = HEAL_BACKUP_RE.match(name)
+            if not m:
+                continue
+            full = os.path.join(root, name)
+            if not os.path.isdir(full) or os.path.islink(full):
+                continue
+            age_days = heal_dir_age_days(full, m.group(1))
+            if age_days <= ttl_days:
+                continue
+            if not heal_backup_proved(jrecords, full):
+                notes.append("unproven backup dir — не удалён: %s" % full)
+                continue
+            if dry_run:
+                planned.append((full, age_days))
+                continue
+            shutil.rmtree(full, ignore_errors=True)
+            if os.path.isdir(full):
+                notes.append("purge failed (rmtree): %s" % full)
+                continue
+            journal_write(journal_path, {
+                "ts": now_iso(), "op": "heal-ttl", "mode": "heal-ttl",
+                "plugin": "*", "from": None, "to": None, "checksum": None,
+                "rollback_path": None, "removed": full,
+                "verdict": "TTL-PURGED", "age_days": round(age_days, 2),
+                "installer": installer_id(),
+            })
+            removed.append(full)
+    return removed, planned, notes
+
+
+def _heal_load_registry(registry_path):
+    """Non-dying registry read for the verify legs: returns (data, err).
+    A verify leg must never die() — a failure is a RED leg, not a crash."""
+    if not os.path.isfile(registry_path):
+        return None, None  # absent registry: nothing installed, vacuous legs
+    try:
+        with open(registry_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        return None, str(e)
+    if not isinstance(data, dict):
+        return None, "registry is not a JSON object"
+    return data, None
+
+
+def mcp_probe_one(cwd, command, cmd_args, timeout=HEAL_MCP_PROBE_TIMEOUT):
+    """One stdio JSON-RPC MCP probe: initialize -> notifications/initialized
+    -> tools/list; newline-delimited JSON read via select with a per-server
+    timeout. Returns (ok, detail)."""
+    argv = [command] + [str(a) for a in (cmd_args or [])]
+    try:
+        proc = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        return False, "spawn failed: %s" % e
+    got_init = None
+    got_tools = None
+    try:
+        for req in (
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+             "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                        "clientInfo": {"name": "plugin-sync-heal", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        ):
+            try:
+                proc.stdin.write((json.dumps(req) + "\n").encode("utf-8"))
+            except OSError:
+                break  # server already gone (e.g. instant-exit command)
+        try:
+            proc.stdin.flush()
+            proc.stdin.close()
+        except OSError:
+            pass
+        deadline = time.monotonic() + timeout
+        buf = b""
+        fd = proc.stdout.fileno()
+        while time.monotonic() < deadline and (got_init is None or got_tools is None):
+            remain = deadline - time.monotonic()
+            if remain <= 0:
+                break
+            ready, _, _ = select.select([fd], [], [], remain)
+            if not ready:
+                break  # timeout
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break  # EOF — server died
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line.decode("utf-8", "replace"))
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                mid = msg.get("id")
+                if mid == 1 and isinstance(msg.get("result"), dict) \
+                        and "error" not in msg:
+                    got_init = msg
+                elif mid == 2 and isinstance(msg.get("result"), dict) \
+                        and "error" not in msg:
+                    got_tools = msg
+    finally:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+                proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    if got_init is None:
+        return False, "no valid initialize answer (server exited, timed out or errored)"
+    if got_tools is None or not isinstance(got_tools["result"].get("tools"), list):
+        return False, "no valid tools/list answer"
+    return True, "%d tool(s)" % len(got_tools["result"]["tools"])
+
+
+def mcp_probe_registry(registry_path):
+    """Leg D (§3 composite): probe every registry entry whose install manifest
+    declares mcpServers (stdio JSON-RPC). Manifest flag
+    'expected_degradation': true downgrades a failed probe to a note.
+    Returns (ok, detail, probes_summary, lines)."""
+    probes = {"entries": 0, "servers": 0, "green": 0, "red": 0, "notes": 0}
+    lines = []
+    data, err = _heal_load_registry(registry_path)
+    if err is not None:
+        return False, "registry unparseable: %s" % err, probes, lines
+    if data is None:
+        return True, "registry absent — 0 probes (vacuous green)", probes, lines
+    ok = True
+    for e in (data.get("plugins") or []):
+        ip = e.get("installPath")
+        if not ip or not os.path.isdir(ip):
+            continue  # presence is leg E's job
+        man_path = os.path.join(ip, MANIFEST_REL)
+        try:
+            with open(man_path, "r", encoding="utf-8") as f:
+                man = json.load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+            continue  # manifest validity is leg E's job
+        servers = man.get("mcpServers")
+        if not isinstance(servers, dict) or not servers:
+            continue
+        probes["entries"] += 1
+        expected_deg = man.get("expected_degradation") is True
+        for sname, cfg in sorted(servers.items()):
+            label = "%s/%s" % (e.get("id"), sname)
+            if not isinstance(cfg, dict) or not cfg.get("command"):
+                probes["notes"] += 1
+                lines.append("%s: non-stdio entry skipped (no command)" % label)
+                continue
+            probes["servers"] += 1
+            good, detail = mcp_probe_one(ip, cfg["command"], cfg.get("args") or [])
+            if good:
+                probes["green"] += 1
+                lines.append("%s: initialize+tools_list green (%s)" % (label, detail))
+            elif expected_deg:
+                probes["notes"] += 1
+                lines.append("%s: probe failed — expected_degradation note (%s)"
+                             % (label, detail))
+            else:
+                probes["red"] += 1
+                lines.append("%s: RED (%s)" % (label, detail))
+                ok = False
+    detail = "mcp-probe: %d server(s) green, %d red, %d note(s)" % (
+        probes["green"], probes["red"], probes["notes"])
+    return ok, detail, probes, lines
+
+
+def heal_verify_composite(moves, cache_root, prefix_by_plugin, plugin_names,
+                          journal, registry_path):
+    """(7e) SEAM#10 composite verification after the whole batch:
+      A integrity — backup trees match the pre-move checksums;
+      B rescan   — zero stamped Tier A strays remain (notes allowed);
+      C journal  — every move record persisted complete;
+      D mcp-probe— registry-declared stdio MCP servers answer;
+      E presence — registry entries resolvable with valid manifests.
+    Every leg is exception-guarded: a leg that cannot run is RED, never a
+    crash (the batch must reach its rollback decision). Returns
+    (legs[(name, ok, detail)], probes, present_count, probe_lines)."""
+    legs = []
+
+    # A — integrity
+    try:
+        bad = []
+        for m in moves:
+            if tree_checksum(sha256_tree(m["to"])) != m["checksum"]:
+                bad.append(m["to"])
+        legs.append(("A", not bad,
+                     "integrity %d/%d tree checksums match" % (len(moves), len(moves))
+                     if not bad else "checksum mismatch: %s" % ", ".join(bad)))
+    except OSError as e:
+        legs.append(("A", False, "integrity unreadable: %s" % e))
+
+    # B — rescan
+    try:
+        rescan = heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names)
+        n = len(rescan["candidates"])
+        legs.append(("B", n == 0, "rescan clean (%d stamped stray(s) remain)" % n))
+    except OSError as e:
+        legs.append(("B", False, "rescan failed: %s" % e))
+
+    # C — journal completeness
+    try:
+        persisted = {os.path.normpath(r["from"]) for r in journal_records(journal)
+                     if r.get("op") == "heal" and r.get("verdict") == "HEALED"
+                     and r.get("from") and r.get("to") and r.get("checksum")
+                     and r.get("rollback_path")}
+        missing = [m["from"] for m in moves
+                   if os.path.normpath(m["from"]) not in persisted]
+        legs.append(("C", not missing,
+                     "journal records complete %d/%d" % (len(moves), len(moves))
+                     if not missing else "records missing/incomplete: %s"
+                     % ", ".join(missing)))
+    except OSError as e:
+        legs.append(("C", False, "journal unreadable: %s" % e))
+
+    # D — stdio MCP probe (registry-driven; independent of the moves)
+    try:
+        d_ok, d_detail, probes, d_lines = mcp_probe_registry(registry_path)
+        legs.append(("D", d_ok, d_detail))
+    except OSError as e:
+        probes, d_lines = {"green": 0, "red": 0, "notes": 0}, []
+        legs.append(("D", False, "mcp-probe failed: %s" % e))
+
+    # E — presence
+    present = 0
+    try:
+        data, err = _heal_load_registry(registry_path)
+        if err is not None:
+            legs.append(("E", False, "registry unparseable: %s" % err))
+        elif data is None:
+            legs.append(("E", True, "registry absent — 0 entries (vacuous green)"))
+        else:
+            entries = data.get("plugins") or []
+            broken = []
+            for e in entries:
+                ip = e.get("installPath")
+                if not ip or not os.path.isdir(ip):
+                    broken.append("%s (installPath missing)" % e.get("id"))
+                    continue
+                _, merr = read_manifest(ip)
+                if merr:
+                    broken.append("%s (%s)" % (e.get("id"), merr))
+                    continue
+                present += 1
+            legs.append(("E", not broken,
+                         "presence %d/%d registry entries" % (present, len(entries))
+                         if not broken else "presence broken: %s" % "; ".join(broken)))
+    except OSError as e:
+        legs.append(("E", False, "presence failed: %s" % e))
+
+    return legs, probes, present, d_lines
+
+
+def heal_verify_red(moves, backup_root, journal, reason, legs=None):
+    """(7f) AUTO-ROLLBACK: reverse-order os.rename of every move back to its
+    original path. A re-occupied original path (race) is restored ALONGSIDE
+    as <orig>.heal-rollback-<ts> — foreign content is never overwritten.
+    Journals each rollback and the final ROLLED-BACK-VERIFY-RED record, then
+    gate-fails with exit 2. A half-healed surface is not permitted."""
+    ts = now_compact()
+    print("[GATE-FAIL] heal: verify red — batch auto-rolled-back (%s)" % reason)
+    for m in reversed(moves):
+        src, orig = m["to"], m["from"]
+        rollback_verdict = "ROLLED-BACK"
+        to_path = orig
+        note = None
+        if os.path.lexists(orig):
+            alt = "%s.heal-rollback-%s" % (orig, ts)
+            try:
+                os.rename(src, alt)
+            except OSError as e:
+                print("[rollback]       FAIL    %s stays at %s (%s)" % (orig, src, e))
+                journal_write(journal, {
+                    "ts": now_iso(), "op": "heal-rollback", "mode": "heal",
+                    "plugin": m["plugin"], "from": src, "to": orig,
+                    "checksum": m["checksum"], "rollback_path": src,
+                    "verdict": "ROLLBACK-FAILED", "installer": installer_id(),
+                })
+                continue
+            to_path = alt
+            note = ("original path occupied; restored alongside, foreign "
+                    "content untouched")
+            print("[rollback]       CONFLICT %s occupied — restored alongside: %s"
+                  % (orig, alt))
+        else:
+            try:
+                os.rename(src, orig)
+            except OSError as e:
+                print("[rollback]       FAIL    %s stays at %s (%s)" % (orig, src, e))
+                journal_write(journal, {
+                    "ts": now_iso(), "op": "heal-rollback", "mode": "heal",
+                    "plugin": m["plugin"], "from": src, "to": orig,
+                    "checksum": m["checksum"], "rollback_path": src,
+                    "verdict": "ROLLBACK-FAILED", "installer": installer_id(),
+                })
+                continue
+            print("[rollback]       restored %s" % orig)
+        journal_write(journal, {
+            "ts": now_iso(), "op": "heal-rollback", "mode": "heal",
+            "plugin": m["plugin"], "from": src, "to": to_path,
+            "checksum": m["checksum"], "rollback_path": src,
+            "verdict": rollback_verdict, "note": note,
+            "installer": installer_id(),
+        })
+    journal_write(journal, {
+        "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": "*",
+        "from": None, "to": None, "checksum": None, "rollback_path": None,
+        "moved": len(moves), "reason": reason, "backup": backup_root,
+        "legs": {name: ("pass" if ok else "red") for name, ok, _ in (legs or [])},
+        "verdict": "ROLLED-BACK-VERIFY-RED", "installer": installer_id(),
+    })
+    die(EXIT_GATE_FAIL,
+        "[GATE-FAIL] heal: verify red — batch auto-rolled-back",
+        "expected: all composite verify legs green (A integrity / B rescan / "
+        "C journal / D mcp-probe / E presence)",
+        "actual:   %s" % reason)
+
+
+def cmd_heal(args):
+    apply_mode = bool(args.apply)
+    cache_root = os.path.abspath(args.cache_root)
+    journal = args.journal
+    ttl_days = args.backup_ttl_days
+    if ttl_days < 0:
+        die(EXIT_GATE_FAIL, "FATAL: --backup-ttl-days must be >= 0")
+
+    # ---- (1) skill prefix-set from the worktree marketplace ----------------
+    repo = resolve_repo(args.repo)
+    prefix_by_plugin, plugin_names = heal_prefix_set(repo)
+
+    print("plugin-sync heal%s" % (" --apply" if apply_mode else " (dry-run)"))
+    print("  repo:      %s" % repo)
+    print("  cache:     %s" % cache_root)
+    print("  registry:  %s" % args.registry)
+    print("  ttl:       %d day(s) for proved heal-backup dirs" % ttl_days)
+    if not os.path.isdir(cache_root):
+        print("NOTE: cache root not found (%s)" % cache_root)
+
+    # ---- (2) HIM ownership pre-check on the cache root (ADR-0002) ----------
+    ownership = him_ownership_precheck(repo, [
+        {"what": "cache root", "path": cache_root},
+    ])
+    if ownership["status"] == "refused":
+        print("[ownership]     REFUSED  %s" % ownership["note"])
+        if apply_mode:
+            journal_write(journal, {
+                "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": "*",
+                "from": None, "to": None, "checksum": None,
+                "rollback_path": None, "ownership": ownership["status"],
+                "verdict": "SKIP-OWNERSHIP", "installer": installer_id(),
+            })
+            print("verdict: SKIP-OWNERSHIP (exit 4; nothing written; recorded "
+                  "in the journal)")
+        else:
+            print("[dry-run] would REFUSE exit 4; no writes performed "
+                  "(journal untouched)")
+        return EXIT_OWNERSHIP
+    if ownership.get("note"):
+        print("[ownership]     note    %s" % ownership["note"])
+
+    # ---- (3) two-tier scan --------------------------------------------------
+    scan = heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names)
+    prefixes = set()
+    for ps in prefix_by_plugin.values():
+        prefixes |= ps
+    tier_b, tier_b_note = heal_scan_tier_b(repo, prefixes)
+
+    # honest notes (both modes; report-only by definition)
+    for n in scan["notes"]:
+        print("NOTE %s: %s" % (n["path"], n["text"]))
+    for e in sorted(tier_b, key=lambda x: x["abspath"]):
+        stamp = e["stamp"] or ("symlink" if e["islink"] else "unstamped")
+        print("TIER-B report-only [%s %s] %s (%s, %s) — vendor_state/read_only — "
+              "лечить запрещено; переклассификация = архком"
+              % (e["harness"], e["surface"], e["abspath"], e["name"], stamp))
+    if tier_b_note:
+        print("NOTE Tier B degraded: %s" % tier_b_note)
+
+    # ---- (5) recurrence (SEAM#13) --------------------------------------------
+    jrecords = journal_records(journal)
+    for c in scan["candidates"]:
+        c["recurrence"] = bool(heal_recurrence(jrecords, c["abspath"], c["name"]))
+    recurring = [c for c in scan["candidates"] if c["recurrence"]]
+    for c in recurring:
+        print("DEFECT: duplicate reappeared after heal — писец пересоздаёт: %s"
+              % c["abspath"])
+
+    # ---- (6) dry-run: plan only, zero mutations ------------------------------
+    if not apply_mode:
+        cands = sorted(scan["candidates"], key=lambda x: x["abspath"])
+        print("")
+        print("heal plan (dry-run — zero mutations):")
+        print("  candidates: %d; notes: %d; report-only Tier B: %d"
+              % (len(cands), len(scan["notes"]), len(tier_b)))
+        if cands:
+            print("  %-9s %-12s %-8s %-9s %-9s %-14s %s"
+                  % ("TIER", "NAME", "STAMP", "PLUGIN", "RECUR", "REASON", "PATH"))
+            for c in cands:
+                print("  %-9s %-12s %-8s %-9s %-9s %-14s %s"
+                      % (c["tier"], c["name"], c["stamp"], c["plugin"],
+                         "DEFECT" if c["recurrence"] else "-",
+                         "stamped stray", c["abspath"]))
+        # A4 TTL purge: plan only in dry-run
+        _, planned, purge_notes = purge_used_and_proved(
+            [cache_root], ttl_days, journal, dry_run=True)
+        for full, age in planned:
+            print("  WOULD-PURGE age %.1fd > ttl %dd: %s" % (age, ttl_days, full))
+        for n in purge_notes:
+            print("  NOTE %s" % n)
+        print("")
+        print("verdict: PLAN-ONLY (%d would move, %d would purge), exit %d"
+              % (len(cands), len(planned), EXIT_DRIFT if recurring else EXIT_OK))
+        return EXIT_DRIFT if recurring else EXIT_OK
+
+    # ---- (7a) live gate FIRST (before any mutation) --------------------------
+    enforce_live_gate(args.allow_live)
+
+    # ---- (7b) TTL purge before the batch (A4) --------------------------------
+    purged, _, purge_notes = purge_used_and_proved(
+        [cache_root], ttl_days, journal, dry_run=False)
+    for n in purge_notes:
+        print("[purge]          note    %s" % n)
+    if purged:
+        print("[purge]          pass    %d proved backup dir(s) past TTL removed"
+              % len(purged))
+
+    cands = sorted(scan["candidates"], key=lambda x: x["abspath"])
+    if not cands:
+        print("verdict: NOTHING-TO-HEAL (0 stamped stray candidates), exit 0")
+        return EXIT_OK
+
+    # ---- (7c) backup dir: <cache>/.plugin-sync-heal-<UTC-compact>(-N)? -------
+    backup_root = os.path.join(cache_root, HEAL_BACKUP_PREFIX + now_compact())
+    suffix = 1
+    while os.path.exists(backup_root):
+        suffix += 1
+        backup_root = os.path.join(cache_root, "%s%s-%d"
+                                   % (HEAL_BACKUP_PREFIX, now_compact(), suffix))
+    os.makedirs(backup_root)
+
+    # ---- (7d) TOCTOU-guarded moves (sorted, atomic same-FS, journal each) ----
+    moves = []
+    skipped = []
+    for c in cands:
+        src = c["abspath"]
+        # TOCTOU discipline: re-read link/dir state, stamp and SKILL.md just
+        # before the rename; anything changed -> SKIP with a note, the batch
+        # does not die here.
+        if os.path.islink(src) or not os.path.isdir(src):
+            skipped.append((src, "path state changed before move (link/dir)"))
+            continue
+        st = stamp_read(src)
+        if not st["stamped"]:
+            skipped.append((src, "stamp disappeared before move (fail-closed)"))
+            continue
+        matching = sorted(p for p, ps in prefix_by_plugin.items()
+                          if c["name"] in ps)
+        want = st["plugin"]
+        if want is not None and want not in matching:
+            skipped.append((src, "stamp plugin=%s no longer matches the prefix "
+                                 "set (fail-closed)" % want))
+            continue
+        plugin = want if want is not None \
+            else (matching[0] if len(matching) == 1 else None)
+        if plugin is None:
+            skipped.append((src, "ambiguous plugin attribution (fail-closed)"))
+            continue
+        if not os.path.isfile(os.path.join(src, "SKILL.md")):
+            skipped.append((src, "SKILL.md disappeared before move"))
+            continue
+        checksum = tree_checksum(sha256_tree(src))
+        dst = os.path.join(backup_root, c["name"])
+        k = 1
+        while os.path.lexists(dst):
+            k += 1
+            dst = os.path.join(backup_root, "%s-%d" % (c["name"], k))
+        try:
+            os.rename(src, dst)  # atomic same-FS (backup sits inside the cache)
+        except OSError as e:
+            return heal_verify_red(moves, backup_root, journal,
+                                   "move failed: %s -> %s (%s)" % (src, dst, e))
+        rec = {
+            "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": plugin,
+            "from": src, "to": dst, "checksum": checksum,
+            "rollback_path": dst, "stamp": st["kind"], "tier": "healable",
+            "recurrence": bool(c["recurrence"]), "verdict": "HEALED",
+            "installer": installer_id(),
+        }
+        journal_write(journal, rec)
+        moves.append(rec)
+        print("[heal]           moved   %s -> %s" % (src, dst))
+    for path, why in skipped:
+        print("[heal]           SKIP    %s (%s)" % (path, why))
+
+    # ---- (7e) composite verification (SEAM#10, §3) ---------------------------
+    legs, probes, present, d_lines = heal_verify_composite(
+        moves, cache_root, prefix_by_plugin, plugin_names, journal,
+        args.registry)
+    for ln in d_lines:
+        print("[verify D]       ...     %s" % ln)
+    red = [name for name, ok, _ in legs if not ok]
+    for name, ok, detail in legs:
+        print("[verify %s]      %s  %s" % (name, "pass" if ok else "RED", detail))
+
+    if red:
+        # ---- (7f) ANY red leg -> auto-rollback of the WHOLE batch ------------
+        return heal_verify_red(moves, backup_root, journal,
+                               "verify red: %s" % ", ".join(red), legs=legs)
+
+    # ---- (7g) all green: final journal record + action report ---------------
+    journal_write(journal, {
+        "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": "*",
+        "from": None, "to": None, "checksum": None, "rollback_path": None,
+        "moved": len(moves), "probes": probes, "present": present,
+        "backup": backup_root,
+        "legs": {name: ("pass" if ok else "red") for name, ok, _ in legs},
+        "verdict": "HEALED", "installer": installer_id(),
+    })
+    print("")
+    print("heal action report (§4):")
+    for m in moves:
+        print("  moved %s -> %s" % (m["from"], m["to"]))
+    for name, ok, detail in legs:
+        print("  verify %s: %s (%s)" % (name, "pass" if ok else "red", detail))
+    print("verdict: HEALED (moved %d, probes %d green / %d red, presence %d), "
+          "exit 0" % (len(moves), probes.get("green", 0), probes.get("red", 0),
+                      present))
+    if args.allow_live:
+        print("verify after restart: поверхность кэширована живым процессом — "
+              "верь после рестарта харнеса")
+    return EXIT_OK
+
+
+# Fixture stdio MCP server for the selftest green-probe leg (step 17):
+# answers initialize and tools/list over newline-delimited JSON, then naps
+# until the probe terminates it.
+FAKE_MCP_SERVER_SRC = '''#!/usr/bin/env python3
+import json
+import sys
+import time
+
+
+def main():
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(msg, dict):
+            continue
+        method = msg.get("method")
+        mid = msg.get("id")
+        if method == "initialize" and mid is not None:
+            sys.stdout.write(json.dumps({
+                "jsonrpc": "2.0", "id": mid,
+                "result": {"protocolVersion": "2024-11-05",
+                           "capabilities": {},
+                           "serverInfo": {"name": "fake", "version": "1"}}}) + "\\n")
+            sys.stdout.flush()
+        elif method == "tools/list" and mid is not None:
+            sys.stdout.write(json.dumps({
+                "jsonrpc": "2.0", "id": mid,
+                "result": {"tools": [{"name": "t1"}]}}) + "\\n")
+            sys.stdout.flush()
+    time.sleep(30)  # probe terminates us once both answers are collected
+
+
+main()
+'''
+
+
+# --------------------------------------------------------------------------
 # selftest — synthetic fixture, end-to-end, in /tmp
 # --------------------------------------------------------------------------
 
@@ -1003,8 +2019,12 @@ def cmd_selftest(args):
     script = os.path.abspath(__file__)
     print("selftest fixture: %s" % root)
 
+    # hermetic HOME: HIM surface templates are '~/...' — expanduser inside the
+    # subprocesses must resolve into the fixture, not the real box home
+    env = dict(os.environ, HOME=root)
+
     def sh(cmd):
-        p = subprocess.run(cmd, capture_output=True, text=True)
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env)
         return p
 
     # --- mini hub repo ------------------------------------------------------
@@ -1020,6 +2040,12 @@ def cmd_selftest(args):
     with open(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo",
                            "SKILL.md"), "w") as f:
         f.write("# fake demo skill v1\n")
+    # heal fixture (steps 13+): a SECOND payload skill so the prefix-set has
+    # two names (demo + demo2); present in both commits' trees (sha1/sha2).
+    os.makedirs(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo2"))
+    with open(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo2",
+                           "SKILL.md"), "w") as f:
+        f.write("# fake demo2 skill v1\n")
     sh(["git", "-C", repo, "init", "-b", "main"])
     sh(["git", "-C", repo, "add", "-A"])
     sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
@@ -1204,6 +2230,270 @@ def cmd_selftest(args):
           "rc=%d" % p.returncode)
     os.rename(him_path, him_path + ".final-state")
 
+    # ------------------------------------------------------------------------
+    # heal (steps 13-19) — stamped-duplicate self-heal (ADR-0002 Phase 2)
+    # ------------------------------------------------------------------------
+
+    # HIM matrix for the heal legs: the cache stays a writable plugin-owned
+    # artifact surface (Tier A target), plus a read_only vendor_state store
+    # (Tier B report-only target). '~' resolves via the hermetic HOME=root.
+    with open(him_path, "w") as f:
+        json.dump({"schema_version": 2, "revision": "2026-12-20", "harnesses": {
+            "selftest-harness": {"display_name": "selftest fixture harness",
+                                 "revision": "2026-12-20",
+                                 "source": {"url": "https://example.invalid/docs",
+                                            "verified": "2026-12-20"},
+                                 "surfaces": [
+                                     {"kind": "plugins", "scope": "user",
+                                      "path": "~/box/cache/<marketplace>/",
+                                      "mutability": "writable",
+                                      "state_class": "artifact_surface",
+                                      "ownership": {"managed_by": "plugin"}},
+                                     {"kind": "plugins", "scope": "user",
+                                      "path": "~/box/vendorstore/",
+                                      "mutability": "read_only",
+                                      "state_class": "vendor_state",
+                                      "ownership": {"managed_by": "external",
+                                                    "note": "fixture vendor "
+                                                            "store"}}]}}}, f)
+
+    STRAY_A = os.path.join(cache_root, "fake", "old-staging", "demo")
+    STRAY_B = os.path.join(cache_root, "fake", "stray-inline", "demo")
+    STRAY_C = os.path.join(cache_root, "demo2")
+
+    def make_strays():
+        """(Re)create the three Tier A stray fixtures: A unstamped (note-only,
+        fail-closed), B inline-stamped (selected), C sidecar-stamped (selected)."""
+        for d in (STRAY_A, STRAY_B):
+            os.makedirs(d, exist_ok=True)
+        with open(os.path.join(STRAY_A, "SKILL.md"), "w") as f:
+            f.write("# stray demo (unstamped copy)\n")
+        with open(os.path.join(STRAY_B, "SKILL.md"), "w") as f:
+            f.write("# stray demo\n"
+                    "<!-- plugin-sync: managed_by=plugin plugin=fake -->\n")
+        os.makedirs(STRAY_C, exist_ok=True)
+        with open(os.path.join(STRAY_C, "SKILL.md"), "w") as f:
+            f.write("# stray demo2\n")
+        with open(os.path.join(STRAY_C, ".plugin-sync-ownership.json"), "w") as f:
+            json.dump({"managed_by": "plugin", "plugin": "fake"}, f)
+
+    # symlink stray: name in the prefix-set, target OUTSIDE the cache —
+    # selected-by-name but never moved (fail-closed), report note only
+    link_target = os.path.join(root, "outside-target")
+    os.makedirs(link_target, exist_ok=True)
+    with open(os.path.join(link_target, "SKILL.md"), "w") as f:
+        f.write("# symlink target body\n")
+    demo_link = os.path.join(cache_root, "demo")
+    if not os.path.lexists(demo_link):
+        os.symlink(link_target, demo_link)
+
+    # Tier B fixture: stamped stray inside the read_only vendor store
+    vendor_demo = os.path.join(root, "box", "vendorstore", "x", "demo")
+    os.makedirs(vendor_demo, exist_ok=True)
+    with open(os.path.join(vendor_demo, "SKILL.md"), "w") as f:
+        f.write("# vendored stray\n"
+                "<!-- plugin-sync: managed_by=plugin plugin=fake -->\n")
+
+    def journal_tail(path):
+        return [json.loads(l) for l in open(path) if l.strip()]
+
+    # 13. heal dry-run: exactly B and C selected; A and the symlink are notes;
+    #     Tier B is report-only; exit 0; ZERO mutations proven
+    make_strays()
+    j_snap = open(journal, "rb").read()
+    reg_snap = open(registry, "rb").read()
+    p = invoke(["heal"])
+    heal_rows = [ln for ln in p.stdout.splitlines() if ln.startswith("  healable")]
+    check("heal dry-run: B+C selected, A/symlink notes, Tier B report-only, "
+          "zero mutations",
+          p.returncode == 0
+          and len(heal_rows) == 2
+          and STRAY_B in p.stdout and STRAY_C in p.stdout
+          and "unstamped" in p.stdout and STRAY_A in p.stdout
+          and "symlink" in p.stdout and demo_link in p.stdout
+          and vendor_demo in p.stdout and "report-only" in p.stdout
+          and open(journal, "rb").read() == j_snap
+          and open(registry, "rb").read() == reg_snap
+          and not [n for n in os.listdir(cache_root)
+                   if n.startswith(".plugin-sync-heal-")]
+          and os.path.isdir(STRAY_A),
+          "rc=%d; plan rows=%d; journal/registry byte-identical; no backup dirs"
+          % (p.returncode, len(heal_rows)))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 14. heal --apply green: fixture manifest has NO mcpServers -> vacuous probe
+    p = invoke(["heal", "--apply"])
+    bdirs = sorted(n for n in os.listdir(cache_root)
+                   if n.startswith(".plugin-sync-heal-"))
+    moved_ok = False
+    moved_recs = []
+    final_rec = None
+    if p.returncode == 0 and len(bdirs) == 1:
+        bdir = os.path.join(cache_root, bdirs[0])
+        entries = sorted(os.listdir(bdir))
+        moved_ok = entries == ["demo", "demo2"] and all(
+            os.path.isdir(os.path.join(bdir, n)) for n in entries)
+        jl = journal_tail(journal)
+        moved_recs = [r for r in jl if r.get("op") == "heal"
+                      and r.get("verdict") == "HEALED" and r.get("from")]
+        final_rec = next((r for r in reversed(jl) if r.get("op") == "heal"
+                          and r.get("verdict") == "HEALED"
+                          and r.get("moved") == 2), None)
+    verify_lines = [ln for ln in p.stdout.splitlines() if "[verify" in ln]
+    check("heal --apply green: backup holds exactly demo+demo2, strays gone, "
+          "legit intact, legs pass, journal HEALED",
+          p.returncode == 0
+          and moved_ok
+          and not os.path.isdir(STRAY_B) and not os.path.isdir(STRAY_C)
+          and os.path.isdir(STRAY_A) and os.path.lexists(demo_link)
+          and os.path.isfile(os.path.join(cache_root, "fake", "1.1.0", "skills",
+                                          "demo", "SKILL.md"))
+          and len(moved_recs) == 2 and final_rec is not None
+          and bool(verify_lines) and all(" pass " in ln for ln in verify_lines),
+          "rc=%d; backup=%s; moved recs=%d; final HEALED=%s; verify lines=%d"
+          % (p.returncode, ",".join(bdirs), len(moved_recs),
+             bool(final_rec), len(verify_lines)))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 15. recurrence (SEAM#13): stray B recreated at the same path -> dry-run
+    #     exit 1 with the loud DEFECT line
+    make_strays()
+    p = invoke(["heal"])
+    check("recurrence: recreated stray B -> dry-run exit 1 + DEFECT",
+          p.returncode == 1 and "DEFECT" in p.stdout and STRAY_B in p.stdout,
+          "rc=%d" % p.returncode)
+    if p.returncode != 1:
+        print(p.stdout, p.stderr)
+
+    # 16. MCP probe RED (command `false` dies instantly) -> AUTO-ROLLBACK:
+    #     gate-fail exit 2, every moved dir back byte-identical
+    with open(os.path.join(repo, "marketplace.json"), "w") as f:
+        json.dump({"name": "agent-plugins", "plugins": [
+            {"name": "fake", "source": "./plugins/fake/zcode", "version": "1.2.0",
+             "description": "selftest fixture plugin"}]}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", ".zcode-plugin",
+                           "plugin.json"), "w") as f:
+        json.dump({"name": "fake", "version": "1.2.0",
+                   "mcpServers": {"cmd": {"command": "false", "args": []}}}, f)
+    sh(["git", "-C", repo, "add", "-A"])
+    sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
+        "-c", "user.name=plugin-sync-selftest", "commit", "-m", "fake 1.2.0"])
+    sha3 = sh(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.strip()
+    p = invoke(["install", "fake", "1.2.0", sha3])
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+    make_strays()
+    snap_b = sha256_tree(STRAY_B)
+    snap_c = sha256_tree(STRAY_C)
+    p = invoke(["heal", "--apply"])
+    jl = journal_tail(journal)
+    rolled = [r for r in jl if r.get("op") == "heal-rollback"
+              and r.get("verdict") == "ROLLED-BACK"]
+    final_red = next((r for r in reversed(jl) if r.get("op") == "heal"
+                      and r.get("verdict") == "ROLLED-BACK-VERIFY-RED"), None)
+    restored = (os.path.isdir(STRAY_B) and sha256_tree(STRAY_B) == snap_b
+                and os.path.isdir(STRAY_C) and sha256_tree(STRAY_C) == snap_c)
+    check("MCP probe RED -> auto-rollback: exit 2, trees byte-identical, "
+          "ROLLED-BACK journal",
+          p.returncode == 2
+          and "auto-rolled-back" in p.stderr
+          and restored
+          and len(rolled) >= 2
+          and final_red is not None,
+          "rc=%d; rolled recs=%d; final ROLLED-BACK-VERIFY-RED=%s; "
+          "trees identical=%s" % (p.returncode, len(rolled), bool(final_red),
+                                  restored))
+    if p.returncode != 2:
+        print(p.stdout, p.stderr)
+
+    # 17. MCP probe GREEN against a fixture stdio JSON-RPC server
+    fake_server = os.path.join(root, "fakeserver.py")
+    with open(fake_server, "w") as f:
+        f.write(FAKE_MCP_SERVER_SRC)
+    with open(os.path.join(repo, "marketplace.json"), "w") as f:
+        json.dump({"name": "agent-plugins", "plugins": [
+            {"name": "fake", "source": "./plugins/fake/zcode", "version": "1.3.0",
+             "description": "selftest fixture plugin"}]}, f)
+    with open(os.path.join(repo, "plugins", "fake", "zcode", ".zcode-plugin",
+                           "plugin.json"), "w") as f:
+        json.dump({"name": "fake", "version": "1.3.0",
+                   "mcpServers": {"fakesrv": {"command": sys.executable,
+                                              "args": [fake_server]}}}, f)
+    sh(["git", "-C", repo, "add", "-A"])
+    sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
+        "-c", "user.name=plugin-sync-selftest", "commit", "-m", "fake 1.3.0"])
+    sha4 = sh(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.strip()
+    p = invoke(["install", "fake", "1.3.0", sha4])
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+    make_strays()
+    p = invoke(["heal", "--apply"])
+    check("MCP probe green: exit 0, HEALED, fakesrv probe green in stdout",
+          p.returncode == 0 and "HEALED" in p.stdout
+          and "fakesrv" in p.stdout and "green" in p.stdout,
+          "rc=%d" % p.returncode)
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 18. A4 TTL purge: unproven old backup dir survives; proved one is removed;
+    #     the current run's fresh backup dir stays alive
+    old_dir = os.path.join(cache_root, ".plugin-sync-heal-20251101T000000Z")
+    os.makedirs(old_dir, exist_ok=True)
+    with open(os.path.join(old_dir, "junk"), "w") as f:
+        f.write("stale backup junk\n")
+    make_strays()
+    p = invoke(["heal", "--apply"])
+    check("TTL purge: unproven old backup dir survives with a note",
+          p.returncode == 0 and os.path.isdir(old_dir) and "unproven" in p.stdout,
+          "rc=%d; old dir alive=%s" % (p.returncode, os.path.isdir(old_dir)))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+    with open(journal, "a") as f:
+        f.write(json.dumps({
+            "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": "fake",
+            "from": os.path.join(old_dir, "demo"),
+            "to": os.path.join(old_dir, "demo"),
+            "checksum": "0" * 64, "rollback_path": os.path.join(old_dir, "demo"),
+            "stamp": "inline", "tier": "healable", "recurrence": False,
+            "verdict": "HEALED", "installer": "selftest-proof-writer"}) + "\n")
+    make_strays()
+    p = invoke(["heal", "--apply"])
+    jl = journal_tail(journal)
+    ttl_rec = next((r for r in jl if r.get("op") == "heal-ttl"
+                    and r.get("verdict") == "TTL-PURGED"
+                    and r.get("removed") == old_dir), None)
+    fresh = [n for n in os.listdir(cache_root) if n.startswith(".plugin-sync-heal-")]
+    check("TTL purge: proved old dir removed (heal-ttl record), fresh backup alive",
+          p.returncode == 0 and not os.path.isdir(old_dir)
+          and ttl_rec is not None and len(fresh) >= 1,
+          "rc=%d; old dir gone=%s; heal-ttl rec=%s; fresh dirs=%d"
+          % (p.returncode, not os.path.isdir(old_dir), bool(ttl_rec), len(fresh)))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 19. dry-run prints the purge plan and touches nothing
+    old2 = os.path.join(cache_root, ".plugin-sync-heal-20251201T000000Z")
+    os.makedirs(os.path.join(old2, "stuff"), exist_ok=True)
+    with open(os.path.join(old2, "stuff", "junk"), "w") as f:
+        f.write("stale\n")
+    with open(journal, "a") as f:
+        f.write(json.dumps({
+            "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": "fake",
+            "from": os.path.join(old2, "demo"), "to": os.path.join(old2, "demo"),
+            "checksum": "0" * 64, "rollback_path": os.path.join(old2, "demo"),
+            "verdict": "HEALED", "installer": "selftest-proof-writer"}) + "\n")
+    j_snap = open(journal, "rb").read()
+    p = invoke(["heal"])
+    check("dry-run purge plan: WOULD-PURGE printed, dir alive, journal untouched",
+          p.returncode == 0 and "WOULD-PURGE" in p.stdout and old2 in p.stdout
+          and os.path.isdir(old2)
+          and open(journal, "rb").read() == j_snap,
+          "rc=%d" % p.returncode)
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
     failed = [r for r in results if not r[1]]
     print("")
     print("selftest summary: %d/%d passed%s" %
@@ -1241,7 +2531,7 @@ def _common_args(suppress_defaults):
     c.add_argument("--marketplace", default=d(DEFAULT_MARKETPLACE),
         help="marketplace name for registry ids (default: agent-plugins)")
     c.add_argument("--allow-live", action="store_true",
-        help="override the live-harness-session refusal (install)")
+        help="override the live-harness-session refusal (install, heal)")
     c.add_argument("--keep-old", action="store_true",
         help="forbid G7 sweep of old version dirs (install)")
     return c
@@ -1261,6 +2551,14 @@ def build_parser():
     ins.add_argument("sha", help="pinned hub commit sha (from the release object)")
     ins.add_argument("--dry-run", action="store_true",
                      help="run G1..G4 without any persistent writes")
+    hea = sub.add_parser("heal", parents=[_common_args(suppress_defaults=True)],
+                         help="stamped-duplicate self-heal (dry-run default; "
+                              "--apply to move; ADR-0002 Phase 2)")
+    hea.add_argument("--apply", action="store_true",
+                     help="execute the heal batch (default: dry-run plan only)")
+    hea.add_argument("--backup-ttl-days", type=int,
+                     default=HEAL_TTL_DAYS_DEFAULT,
+                     help="TTL in days for proved heal-backup dirs (default: 14)")
     sub.add_parser("selftest", parents=[_common_args(suppress_defaults=True)],
                    help="synthetic end-to-end fixture test in /tmp")
     return ap
@@ -1273,6 +2571,8 @@ def main(argv):
         return cmd_audit(args)
     if args.mode == "install":
         return cmd_install(args)
+    if args.mode == "heal":
+        return cmd_heal(args)
     if args.mode == "selftest":
         return cmd_selftest(args)
     ap.print_usage()
