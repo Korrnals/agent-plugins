@@ -1234,12 +1234,12 @@ def _common_args(suppress_defaults):
         help="hub repo checkout (default: git toplevel of cwd, "
              "fallback: repo containing this script)")
     c.add_argument("--quarantine-root", default=d(DEFAULT_QUARANTINE),
-        help="sweep quarantine dir (default: %(default)s)")
+        help="sweep quarantine dir (default: /tmp/plugin-sync-quarantine)")
     c.add_argument("--journal", default=d(os.path.expanduser(
         "~/.local/share/plugin-sync/journal.jsonl")),
         help="append-only JSONL journal (default: ~/.local/share/plugin-sync/journal.jsonl)")
     c.add_argument("--marketplace", default=d(DEFAULT_MARKETPLACE),
-        help="marketplace name for registry ids (default: %(default)s)")
+        help="marketplace name for registry ids (default: agent-plugins)")
     c.add_argument("--allow-live", action="store_true",
         help="override the live-harness-session refusal (install)")
     c.add_argument("--keep-old", action="store_true",
