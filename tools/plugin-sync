@@ -8,9 +8,13 @@ the quarantine dir and its own append-only journal.
 
 Modes:
   audit                          4-point ownership-aware parity audit (hub vs
-                                 box; exit 1 on drift) plus the A4 TTL purge
-                                 of proved expired heal-backup dirs (the
-                                 audit's only mutation, journaled op=heal-ttl).
+                                 box; exit 1 on drift), the R2 collision
+                                 section (private carrier vs shared layers:
+                                 SHADOWED / DUPLICATE / STAMP-DRIFT report,
+                                 ADR-0003 §2, read-only, exit-neutral) and
+                                 the A4 TTL purge of proved expired
+                                 heal-backup dirs (the audit's only mutation,
+                                 journaled op=heal-ttl).
   install <plugin> <version> <commit-sha>
                                  gated install chain G1..G7 (fail-loud, exit 2);
                                  refuses on live harness sessions (exit 3) unless
@@ -618,6 +622,29 @@ def cmd_audit(args):
     for r in drift:
         print("  DRIFT-INCIDENT %s: %s" % (r[0], "; ".join(r[6])))
 
+    # R2 collision section (ADR-0003 §2): private carrier entities vs shared
+    # generic layers, from HIM artifact_surface rows. Report-only; audit's
+    # exit code stays a sync-plane verdict (SHADOWED/DUPLICATE are surface
+    # defects, not hub<->box drift — heal selection is the mutator's call).
+    crows, ccounts, cnotes = collide_scan(
+        repo, mp, registry, args.marketplace, args.cache_root)
+    print("")
+    print("collisions (private carrier vs shared layers, ADR-0003 §2):")
+    for n in cnotes:
+        print("  note: %s" % n)
+    if crows:
+        cw = ("%-10s  %-8s  %-22s  %-9s  %s" %
+              ("PLUGIN", "KIND", "NAME", "VERDICT", "SHARED -> NOTE"))
+        print(cw)
+        print("-" * len(cw))
+        for c in crows:
+            print("%-10s  %-8s  %-22s  %-9s  %s (%s)" %
+                  (c["plugin"], c["kind"], c["name"], c["verdict"],
+                   c["shared"], c["note"]))
+    elif not cnotes:
+        print("  0 collision(s) — shared layers clean against live carriers")
+    ctotal = sum(ccounts.values())
+
     # A4 (archcom amendment, owner-ratified 2026-12-18): every healer/audit
     # run also TTL-purges proved, expired heal-backup dirs under the cache
     # root. This is the ONLY rm path in this tool (pattern + journal proof).
@@ -644,12 +671,291 @@ def cmd_audit(args):
         "gates": {},
         "verdicts": {r[0]: r[5] for r in rows},
         "verdict": summary,
+        "collisions": ccounts,
         "ownership": him_ownership_precheck(repo, [
             {"what": "cache root", "path": os.path.abspath(args.cache_root)},
         ])["status"],
         "installer": installer_id(),
     })
     return EXIT_DRIFT if drift else EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# R2 collision detector (ADR-0003 §2): private carrier vs shared-generic layers
+# Read-only — audit reports, it never mutates; heal selection stays with the
+# stamping rules (SEAM#5). rc semantics of audit are unchanged by this
+# section: collisions are a defect report, not a sync-plane verdict.
+# --------------------------------------------------------------------------
+
+COLLIDE_ENTITY_KINDS = ("skills", "agents", "commands")
+
+
+def _collide_private_names(install_dir):
+    """Installed plugin version dir -> {kind: {name: abspath}}.
+    skills: subdirectories holding SKILL.md; agents/commands: top-level
+    *.md files keyed by basename-minus-extension (the harness entity name)."""
+    out = {}
+    sd = os.path.join(install_dir, "skills")
+    if os.path.isdir(sd):
+        names = {}
+        try:
+            for n in sorted(os.listdir(sd)):
+                full = os.path.join(sd, n)
+                if os.path.isdir(full) and not os.path.islink(full) \
+                        and os.path.isfile(os.path.join(full, "SKILL.md")):
+                    names[n] = full
+        except OSError:
+            return out
+        if names:
+            out["skills"] = names
+    for kind in ("agents", "commands"):
+        kd = os.path.join(install_dir, kind)
+        if not os.path.isdir(kd):
+            continue
+        names = {}
+        try:
+            for f in sorted(os.listdir(kd)):
+                full = os.path.join(kd, f)
+                if f.endswith(".md") and os.path.isfile(full) \
+                        and not os.path.islink(full):
+                    names[f[:-3]] = full
+        except OSError:
+            continue
+        if names:
+            out[kind] = names
+    return out
+
+
+def _collide_shared_entities(root, kind):
+    """Shared surface root -> {name: abspath} for one kind. skills:
+    immediate subdirectories with SKILL.md; other kinds: the same
+    subdirectory shape plus flat top-level *.md files (the flat instructions
+    layer shape — a collision class proven 23.12: 37 GCW files under
+    ~/.copilot/instructions). Symlinked entries are listed but flagged
+    (never followed, Tier A discipline)."""
+    out = {}
+    if not os.path.isdir(root):
+        return out
+    try:
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return out
+    for n in entries[:HEAL_TIER_B_ENUM_CAP]:
+        if n.startswith("."):
+            continue
+        full = os.path.join(root, n)
+        if kind == "skills":
+            if os.path.islink(full):
+                out[n] = full  # listed, never followed (report-only side)
+                continue
+            if os.path.isdir(full) \
+                    and os.path.isfile(os.path.join(full, "SKILL.md")):
+                out[n] = full
+        else:
+            stem = n[:-3] if n.endswith(".md") else n
+            if os.path.isfile(full) and n.endswith(".md"):
+                out[stem] = full
+            elif os.path.isdir(full) and not os.path.islink(full) \
+                    and any(f.endswith(".md") for f in _collide_listdir_safe(full)):
+                out[stem] = full
+    return out
+
+
+def _collide_listdir_safe(p):
+    try:
+        return os.listdir(p)
+    except OSError:
+        return []
+
+
+def _collide_stamp(abspath, kind):
+    """Stamp evidence for a shared artifact: dir-shaped artifacts use the
+    dual-proof stamp_read; flat .md files use the inline marker line scan.
+    Returns 'inline'|'sidecar'|'file-inline'|None."""
+    if os.path.isdir(abspath):
+        st = stamp_read(abspath)
+        return st["kind"] if st["stamped"] else None
+    if kind != "skills" and abspath.endswith(".md"):
+        try:
+            with open(abspath, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if HEAL_STAMP_INLINE_RE.match(line.rstrip()):
+                        return "file-inline"
+        except OSError:
+            return None
+    return None
+
+
+def _collide_content_same(private_path, shared_path, kind):
+    """Byte comparison of the comparable payload: skills -> SKILL.md files;
+    flat artifacts -> the .md files themselves. Unreadable anything -> None
+    (unknown, never guessed)."""
+    if kind == "skills":
+        a, b = (os.path.join(private_path, "SKILL.md"),
+                os.path.join(shared_path, "SKILL.md"))
+    else:
+        a = private_path
+        b = shared_path if shared_path.endswith(".md") else None
+        if b is None:
+            files = [os.path.join(shared_path, f)
+                     for f in _collide_listdir_safe(shared_path)
+                     if f.endswith(".md")]
+            if len(files) != 1:
+                return None
+            b = files[0]
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return None
+
+
+def collide_scan(repo, mp, registry, marketplace_name, cache_root):
+    """The R2 collision scan. Private side: entity sets of the installed
+    version dir of every hub plugin (registry truth). Shared side: HIM rows
+    of the entity kinds, scope user, state_class=artifact_surface — rows
+    with unknown enum values are skipped with a loud note (fail-closed,
+    Tier B precedent); the resolved carrier cache root itself is excluded
+    (never collide a plugin with itself). Verdicts per ADR-0003 §2:
+    SHADOWED — matrix reader evidence shows the shared copy winning a
+    reader that also reads the carrier (precedence number wins);
+    STAMP-DRIFT — our stamp on the shared copy with content diverging from
+    the carrier; DUPLICATE — shared copy of a live-carrier entity (prune
+    candidate; unstamped copies are report-only for any healer).
+    Returns (rows, counts, notes); rows is [] with a note when the matrix
+    or registry is unavailable (honest degrade — the 23.12 blind-detector
+    bug-pattern is the reason silence is never acceptable here)."""
+    rows, notes = [], []
+    counts = {"SHADOWED": 0, "DUPLICATE": 0, "STAMP-DRIFT": 0}
+    data, him_note = _him_load(repo)
+    if registry is None:
+        notes.append("collisions skipped: registry not found — no installed "
+                     "carrier set to compare against")
+        return rows, counts, notes
+    if him_note:
+        notes.append("collisions skipped: %s" % him_note)
+        return rows, counts, notes
+    if data.get("schema_version") != SUPPORTED_HIM_SCHEMA_VERSION:
+        notes.append("collisions skipped: him matrix schema_version=%r != "
+                     "supported %d (fail-closed)"
+                     % (data.get("schema_version"), SUPPORTED_HIM_SCHEMA_VERSION))
+        return rows, counts, notes
+
+    want_id_suffix = "@%s" % marketplace_name
+    carrier_dir_by_plugin = {}
+    for entry in mp.get("plugins", []):
+        name = entry.get("name")
+        if not name:
+            continue
+        for e in registry.get("plugins", []):
+            if e.get("id") and e["id"].endswith(want_id_suffix) \
+                    and e["id"].split("@")[0] == name:
+                d = os.path.join(cache_root, name, str(e.get("version")))
+                if os.path.isdir(d):
+                    carrier_dir_by_plugin[name] = d
+                break
+
+    shared_surfaces = []   # [{kind, template, roots, readers{face:prec}, owner}]
+    carrier_readers = {}   # face -> best (min) precedence
+    cache_abs = os.path.abspath(cache_root)
+    for hid, h in (data.get("harnesses") or {}).items():
+        if not isinstance(h, dict):
+            continue
+        surfaces = h.get("surfaces") if isinstance(h.get("surfaces"), list) else []
+        for s in surfaces:
+            if not isinstance(s, dict):
+                continue
+            kind = s.get("kind")
+            sc, mut = s.get("state_class"), s.get("mutability")
+            if kind == "plugins":
+                for root in _heal_resolve_template(s.get("path")):
+                    if os.path.abspath(root) == cache_abs or \
+                            os.path.abspath(root).startswith(cache_abs + os.sep):
+                        for d in s.get("discovery") or []:
+                            face, prec = d.get("reader_face"), d.get("precedence")
+                            if isinstance(face, str) and isinstance(prec, int):
+                                prev = carrier_readers.get(face)
+                                if prev is None or prec < prev:
+                                    carrier_readers[face] = prec
+                continue
+            if kind not in COLLIDE_ENTITY_KINDS or s.get("scope") != "user":
+                continue
+            if sc is None:
+                notes.append("surface %s [harness %s]: state_class absent — "
+                             "skipped (carrier proof unavailable, ADR-0002 §5)"
+                             % (s.get("path"), hid))
+                continue
+            if sc not in HIM_STATE_CLASS_KNOWN or (mut is not None
+                                                   and mut not in HIM_MUTABILITY_KNOWN):
+                notes.append("surface %s [harness %s]: unknown enum — skipped "
+                             "(fail-closed)" % (s.get("path"), hid))
+                continue
+            if sc != "artifact_surface":
+                continue  # vendor_state: report surface of its own class, not a collision target
+            roots = [r for r in _heal_resolve_template(s.get("path"))
+                     if os.path.abspath(r) != cache_abs
+                     and not os.path.abspath(r).startswith(cache_abs + os.sep)]
+            if not roots:
+                continue  # absent shared layer — legitimate zero, not a defect
+            readers = {}
+            for d in s.get("discovery") or []:
+                face, prec = d.get("reader_face"), d.get("precedence")
+                if isinstance(face, str) and isinstance(prec, int):
+                    prev = readers.get(face)
+                    if prev is None or prec < prev:
+                        readers[face] = prec
+            shared_surfaces.append({
+                "kind": kind, "template": s.get("path"), "roots": roots,
+                "readers": readers,
+                "owner": (s.get("ownership") or {}).get("managed_by")})
+
+    if not shared_surfaces:
+        notes.append("no artifact_surface shared rows resolved to existing "
+                     "roots — collisions: 0 (honest zero)")
+
+    for plugin, install_dir in sorted(carrier_dir_by_plugin.items()):
+        entities = _collide_private_names(install_dir)
+        for kind, names in entities.items():
+            for surf in shared_surfaces:
+                if surf["kind"] != kind:
+                    continue
+                for sroot in surf["roots"]:
+                    shared = _collide_shared_entities(sroot, kind)
+                    for name, abspath in sorted(shared.items()):
+                        if name not in names:
+                            continue
+                        shadowed = None
+                        for face, prec in surf["readers"].items():
+                            cprec = carrier_readers.get(face)
+                            if cprec is not None and prec < cprec:
+                                shadowed = (face, prec, cprec)
+                                break
+                        stamp = _collide_stamp(abspath, kind)
+                        same = _collide_content_same(names[name], abspath, kind)
+                        note_bits = []
+                        if stamp:
+                            note_bits.append("stamped=%s" % stamp)
+                        else:
+                            note_bits.append("unstamped — never heal-selected")
+                        if same is False:
+                            note_bits.append("content-divergent")
+                        elif same is True:
+                            note_bits.append("content-identical")
+                        if shadowed:
+                            verdict = "SHADOWED"
+                            note_bits.append(
+                                "reader %s: shared rank %d beats carrier rank %d "
+                                "(resolver-against-doctrine, VG class)"
+                                % shadowed)
+                        elif stamp and same is False:
+                            verdict = "STAMP-DRIFT"
+                        else:
+                            verdict = "DUPLICATE"
+                        counts[verdict] += 1
+                        rows.append({"plugin": plugin, "kind": kind, "name": name,
+                                     "shared": abspath, "verdict": verdict,
+                                     "note": "; ".join(note_bits)})
+    return rows, counts, notes
 
 
 # --------------------------------------------------------------------------
@@ -2729,6 +3035,93 @@ def cmd_selftest(args):
              os.path.isdir(STRAY_B) and os.path.isdir(STRAY_C)))
     if p.returncode != 4:
         print(p.stdout, p.stderr)
+
+    # 27-30. R2 collision detector (ADR-0003 §2): synthetic shared layer
+    def write_him_collide(shared_prec):
+        with open(him_path, "w") as f:
+            json.dump({"schema_version": 2, "revision": "2026-12-23",
+                       "harnesses": {
+                           "selftest-harness": {
+                               "display_name": "selftest fixture harness",
+                               "revision": "2026-12-23",
+                               "source": {"url": "https://example.invalid/docs",
+                                          "verified": "2026-12-23"},
+                               "surfaces": [
+                                   {"kind": "plugins", "scope": "user",
+                                    "path": "~/box/cache/<marketplace>/",
+                                    "mutability": "writable",
+                                    "state_class": "vendor_state",
+                                    "ownership": {"managed_by": "plugin"},
+                                    "discovery": [
+                                        {"path": "~/box/cache/<marketplace>/",
+                                         "reader_face": "selftest-ui",
+                                         "owner_face": "selftest-installer",
+                                         "precedence": 2}]},
+                                   {"kind": "skills", "scope": "user",
+                                    "path": "~/shared/skills/",
+                                    "mutability": "writable",
+                                    "state_class": "artifact_surface",
+                                    "ownership": {"managed_by": "user"},
+                                    "discovery": [
+                                        {"path": "~/shared/skills/",
+                                         "reader_face": "selftest-ui",
+                                         "owner_face": "selftest-ui",
+                                         "precedence": shared_prec}]}]}}}, f)
+
+    reg_now = json.load(open(registry))
+    fake_ver = next(e["version"] for e in reg_now.get("plugins", [])
+                    if str(e.get("id", "")).startswith("fake@"))
+    carrier_skills = os.path.join(cache_root, "fake", str(fake_ver), "skills")
+    shared = os.path.join(root, "shared", "skills")
+    for sname in ("demo", "demo2"):
+        d = os.path.join(shared, sname)
+        os.makedirs(d, exist_ok=True)
+        src = os.path.join(carrier_skills, sname, "SKILL.md")
+        body = open(src, "rb").read()
+        if sname == "demo2":
+            body += b"\nDIVERGENT COPY\n"
+        with open(os.path.join(d, "SKILL.md"), "wb") as f:
+            f.write(body)
+        with open(os.path.join(d, ".plugin-sync-ownership.json"), "w") as f:
+            json.dump({"managed_by": "plugin", "plugin": "fake"}, f)
+    write_him_collide(3)  # shared layer loses to the carrier — doctrine order
+    snap = {n: open(os.path.join(shared, n, "SKILL.md"), "rb").read()
+            for n in ("demo", "demo2")}
+    p = invoke(["audit"])
+    jrec = next((r for r in reversed(journal_tail(journal))
+                 if r.get("op") == "audit"
+                 and isinstance(r.get("collisions"), dict)), None)
+    check("collision: stamped identical -> DUPLICATE, stamped divergent -> "
+          "STAMP-DRIFT, journaled counts, rc unchanged, shared bytes untouched",
+          " DUPLICATE" in p.stdout and "STAMP-DRIFT" in p.stdout
+          and p.returncode == 0
+          and jrec is not None and jrec["collisions"] == {
+              "SHADOWED": 0, "DUPLICATE": 1, "STAMP-DRIFT": 1}
+          and all(open(os.path.join(shared, n, "SKILL.md"), "rb").read() == b
+                  for n, b in snap.items()),
+          "rc=%d; counts=%s; read-only verified" % (
+              p.returncode, (jrec or {}).get("collisions")))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 28. shared rank wins the common reader -> SHADOWED (resolver-against-doctrine)
+    write_him_collide(1)
+    p = invoke(["audit"])
+    shadow_lines = [ln for ln in p.stdout.splitlines() if " SHADOWED" in ln]
+    check("collision: shared precedence 1 < carrier 2 -> SHADOWED rows for both",
+          len(shadow_lines) == 2 and "reader selftest-ui" in p.stdout
+          and "STAMP-DRIFT" not in p.stdout,
+          "shadowed lines=%d; rc=%d" % (len(shadow_lines), p.returncode))
+
+    # 29. absent shared layer -> honest zero, no verdicts
+    os.rename(os.path.join(root, "shared"), os.path.join(root, "shared.away"))
+    p = invoke(["audit"])
+    check("collision: shared roots absent -> 0 collisions / honest note, clean rc",
+          ("0 collision(s)" in p.stdout or "no artifact_surface shared rows" in p.stdout)
+          and "DUPLICATE" not in p.stdout and "SHADOWED" not in p.stdout
+          and p.returncode == 0,
+          "rc=%d" % p.returncode)
+    os.rename(os.path.join(root, "shared.away"), os.path.join(root, "shared"))
 
     failed = [r for r in results if not r[1]]
     print("")
