@@ -87,23 +87,56 @@ def arr(z, m):
     (z / "extra-skills" ).mkdir(exist_ok=True)
     m["skills"] = ["./skills"]
 run_case("array-ok", arr, [])
-# 12. hooks: declared + valid hooks.json -> clean; present but undeclared -> error
+# 12. hooks declared at the standard file -> clean (redundant per docs, passes)
 def hooks_ok(z, m):
     mk_skill(z)
     d = z / "hooks"; d.mkdir()
     (d / "hooks.json").write_text(json.dumps({"hooks": {"Stop": []}}))
     m["hooks"] = "./hooks/hooks.json"
-run_case("hooks-ok", hooks_ok, [])
-def hooks_undeclared(z, m):
+run_case("hooks-declared-standard", hooks_ok, [])
+# 12b. hooks auto-discovery: undeclared hooks/ with valid standard payload -> clean
+def hooks_auto(z, m):
     mk_skill(z)
     d = z / "hooks"; d.mkdir()
     (d / "hooks.json").write_text(json.dumps({"hooks": {}}))
-run_case("hooks-undeclared", hooks_undeclared,
-         ["'hooks/' directory present but not declared"])
+run_case("hooks-auto-discovery-ok", hooks_auto, [])
+# 12c. undeclared hooks/ without the standard payload -> content error
+def hooks_dead_dir(z, m):
+    mk_skill(z)
+    d = z / "hooks"; d.mkdir()
+    (d / "run.sh").write_text("#!/bin/sh\n")
+run_case("hooks-no-standard-payload", hooks_dead_dir,
+         ["hooks/hooks.json is missing"])
+# 12d. declaration to a missing hooks file -> dead declaration
 def hooks_dead(z, m):
     mk_skill(z)
     m["hooks"] = "./hooks/hooks.json"
 run_case("hooks-dead", hooks_dead, ["does not exist"])
+# 12e. custom hooks declaration covers the dir (scripts-only hooks/ is legal)
+def hooks_custom(z, m):
+    mk_skill(z)
+    (z / "hooks").mkdir()
+    (z / "hooks" / "run.sh").write_text("#!/bin/sh\n")
+    (z / "other-hooks.json").write_text(json.dumps({"hooks": {}}))
+    m["hooks"] = "./other-hooks.json"
+run_case("hooks-custom-covers-dir", hooks_custom, [])
+# 12f. N-1 cross-key suppression: skills declared at './agents' must NOT
+#      license an undeclared agents/ directory
+def crosskey(z, m):
+    mk_skill(z); mk_agents(z)
+    m["skills"] = "./agents"
+run_case("cross-key-suppression", crosskey,
+         ["'agents/' directory present but not declared"])
+# 12g. N-4 child coverage: ./agents/sub declared, stray agents/other -> error
+def partial_children(z, m):
+    mk_skill(z)
+    (z / "agents" / "sub").mkdir(parents=True)
+    (z / "agents" / "sub" / "a.md").write_text("x\n")
+    (z / "agents" / "other").mkdir()
+    (z / "agents" / "other" / "b.md").write_text("y\n")
+    m["agents"] = "./agents/sub"
+run_case("partial-children-drift", partial_children,
+         ["children not covered"])
 # 13. agents declared + populated -> clean
 def both(z, m):
     m["agents"] = "./agents"
