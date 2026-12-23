@@ -655,7 +655,6 @@ def cmd_audit(args):
                    c["shared"], c["note"]))
     elif not cnotes:
         print("  0 collision(s) — shared layers clean against live carriers")
-    ctotal = sum(ccounts.values())
 
     # A4 (archcom amendment, owner-ratified 2026-12-18): every healer/audit
     # run also TTL-purges proved, expired heal-backup dirs under the cache
@@ -783,7 +782,10 @@ def _collide_listdir_safe(p):
 def _collide_stamp(abspath, kind):
     """Stamp evidence for a shared artifact: dir-shaped artifacts use the
     dual-proof stamp_read; flat .md files use the inline marker line scan.
+    Symlinked artifacts answer None (Q-2: listed, never followed).
     Returns 'inline'|'sidecar'|'file-inline'|None."""
+    if os.path.islink(abspath):
+        return None
     if os.path.isdir(abspath):
         st = stamp_read(abspath)
         return st["kind"] if st["stamped"] else None
@@ -798,10 +800,14 @@ def _collide_stamp(abspath, kind):
     return None
 
 
+COLLIDE_READ_MAX_BYTES = 10 << 20  # Q-1: same 10 MiB probe cap the heal side uses
+
+
 def _collide_content_same(private_path, shared_path, kind):
     """Byte comparison of the comparable payload: skills -> SKILL.md files;
-    flat artifacts -> the .md files themselves. Unreadable anything -> None
-    (unknown, never guessed)."""
+    flat artifacts -> the .md files themselves. Symlinked shared components
+    are NOT followed (Q-2, Tier A discipline) and oversized payloads stay
+    unread (Q-1) — both answer None (unknown, never guessed)."""
     if kind == "skills":
         a, b = (os.path.join(private_path, "SKILL.md"),
                 os.path.join(shared_path, "SKILL.md"))
@@ -815,7 +821,11 @@ def _collide_content_same(private_path, shared_path, kind):
             if len(files) != 1:
                 return None
             b = files[0]
+    if os.path.islink(b):
+        return None
     try:
+        if os.path.getsize(b) > COLLIDE_READ_MAX_BYTES:
+            return None
         with open(a, "rb") as fa, open(b, "rb") as fb:
             return fa.read() == fb.read()
     except OSError:
@@ -1843,11 +1853,15 @@ def journal_records(path):
     return out
 
 
-def heal_recurrence(jrecords, abspath, basename, plugin):
+def heal_recurrence(jrecords, abspath, basename, plugin, is_file=None):
     """SEAM#13: was THIS ARTIFACT already healed before? Same normalized path
     in a journal op=heal record, or the same plugin+basename in a backup path
     (same skill of the same plugin reappearing). A matching basename of a
-    DIFFERENT plugin is not a recurrence — it is somebody else's artifact."""
+    DIFFERENT plugin is not a recurrence — it is somebody else's artifact.
+    Q-3: when the candidate class is known (is_file) and the record carries
+    entity_kind, the classes must match — a healed `demo.md` file does not
+    make a fresh `demo/` skill dir a recurrence (and vice versa); pre-kind
+    records keep the R4 loose comparison."""
     hits = []
     for r in jrecords:
         if r.get("op") != "heal" or r.get("verdict") not in ("HEALED", None):
@@ -1857,8 +1871,12 @@ def heal_recurrence(jrecords, abspath, basename, plugin):
             hits.append(r)
         elif isinstance(to, str) and os.path.basename(to) in (
                 basename, basename + ".md") and r.get("plugin") == plugin:
-            # entity files live in the backup as <name>.md — the artifact key
-            # for recurrence is the entity name, with or without extension
+            ek = r.get("entity_kind")
+            if is_file is not None and ek is not None:
+                if ek == "file" and not is_file:
+                    continue
+                if ek == "skill-dir" and is_file:
+                    continue
             hits.append(r)
     return hits
 
@@ -2347,7 +2365,8 @@ def cmd_heal(args):
     jrecords = journal_records(journal)
     for c in scan["candidates"]:
         c["recurrence"] = bool(heal_recurrence(jrecords, c["abspath"], c["name"],
-                                               c["plugin"]))
+                                               c["plugin"],
+                                               is_file=(c["kind"] == "file")))
     recurring = [c for c in scan["candidates"] if c["recurrence"]]
     for c in recurring:
         print("DEFECT: duplicate reappeared after heal — writer recreates "
@@ -3402,6 +3421,34 @@ def cmd_selftest(args):
           and " commands" in p.stdout,
           "rc=%d" % p.returncode)
 
+    # 33. stamp containment is resolved-path (S-1): a symlinked ancestor whose
+    #     target escapes the owned surfaces, and a symlinked SKILL.md inside an
+    #     owned directory, are both refused — no write lands outside
+    outside = os.path.join(root, "outside")
+    os.makedirs(os.path.join(outside, "victim"), exist_ok=True)
+    with open(os.path.join(outside, "victim", "SKILL.md"), "w") as f:
+        f.write("# victim\n")
+    link_ancestor = os.path.join(cache_root, "link-dir")
+    os.symlink(outside, link_ancestor)
+    p = invoke(["stamp", os.path.join(link_ancestor, "victim"),
+                "--plugin", "fake", "--apply"])
+    ancestor_clean = ("managed_by=plugin" not in
+                      open(os.path.join(outside, "victim", "SKILL.md")).read())
+    link_payload = os.path.join(cache_root, "link-payload")
+    os.makedirs(link_payload, exist_ok=True)
+    os.symlink(os.path.join(outside, "victim", "SKILL.md"),
+               os.path.join(link_payload, "SKILL.md"))
+    p2 = invoke(["stamp", link_payload, "--plugin", "fake", "--apply"])
+    payload_clean = ("managed_by=plugin" not in
+                     open(os.path.join(outside, "victim", "SKILL.md")).read())
+    check("stamp S-1: symlinked ancestor (realpath escape) and symlinked "
+          "SKILL.md refused, foreign target untouched",
+          p.returncode == 2 and "resolves outside" in p.stdout and ancestor_clean
+          and p2.returncode == 2 and "SKILL.md is a symlink" in p2.stdout
+          and payload_clean,
+          "rc=%d/%d; targets clean=%s/%s" % (p.returncode, p2.returncode,
+                                             ancestor_clean, payload_clean))
+
     failed = [r for r in results if not r[1]]
     print("")
     print("selftest summary: %d/%d passed%s" %
@@ -3447,12 +3494,19 @@ def cmd_stamp(args):
     print("  hub:       %s" % repo)
     print("")
     stamped, skipped, refused = [], [], []
+    # containment is resolved-path (S-1): a lexical abspath check would let a
+    # symlinked ancestor or payload component redirect the write outside the
+    # owned surface the stamp claims
+    cache_real = os.path.realpath(cache_root)
+    hub_real = os.path.realpath(os.path.join(repo, "plugins"))
     for raw in args.paths:
         p = os.path.abspath(raw)
-        if not (p == cache_root or p.startswith(cache_root + os.sep)
-                or _under_hub_payload(repo, p)):
-            refused.append((p, "outside the cache root and hub payload trees — "
-                               "a stamp may only claim owned surface"))
+        pr = os.path.realpath(p)
+        if not (pr == cache_real or pr.startswith(cache_real + os.sep)
+                or pr == hub_real or pr.startswith(hub_real + os.sep)):
+            refused.append((p, "resolves outside the cache root and hub payload "
+                               "trees (realpath) — a stamp may only claim owned "
+                               "surface"))
             continue
         if os.path.islink(p):
             refused.append((p, "symlink — never stamped (fail-closed)"))
@@ -3464,12 +3518,19 @@ def cmd_stamp(args):
             continue
         if os.path.isdir(p):
             skill_md = os.path.join(p, "SKILL.md")
+            if os.path.islink(skill_md):
+                refused.append((p, "SKILL.md is a symlink — payload component "
+                                   "not owned, refusing (S-1)"))
+                continue
             if os.path.isfile(skill_md):
                 form, dest = "inline-SKILL.md", skill_md
                 already = stamp_inline_read(dest)[0]
             else:
                 form = "sidecar"
                 dest = os.path.join(p, HEAL_STAMP_SIDECAR)
+                if os.path.islink(dest):
+                    refused.append((p, "sidecar path is a symlink — refusing"))
+                    continue
                 ok, _, _ = stamp_sidecar_read(p)
                 already = ok
         elif base.endswith(".md"):
