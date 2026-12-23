@@ -1,11 +1,12 @@
 # Vesma Agent Memory
 
-**Long-term memory for your coding agent** via a self-hosted [Vesma](https://github.com/vesmaro/vesma) server - plus the full `vesma-*` skill set (19) for memory discipline. The bundled MCP connector (`mcp.json`) provides the MCP contour: on every connect it ensures the `vesma` CLI is installed and current, starts the local server plane when it is down, and bridges stdio to it.
+**Long-term memory for your coding agent** via a self-hosted [Vesma](https://github.com/vesmaro/vesma) server - plus the full `vesma-*` skill set (19) for memory discipline and two memory-hygiene subagents. The bundled MCP connector (`mcp.json`) provides the MCP contour: on every connect it ensures the `vesma` CLI is installed and current, starts the local server plane when it is down, and bridges stdio to it.
 
 ## What you get
 
 - **Bundled MCP connector**: `vesma_*` tools - long-term memory with semantic search, session checkpoints (goals / progress / decisions), project code graph, awareness across parallel sessions, lossless context compression (CCR).
 - **19 `vesma-*` skills**: tag contract, recall-before-reread, checkpoint discipline, housekeeping, canon records and more.
+- **2 memory-hygiene subagents** (`com.github.copilot/agents/`): `vesma-curator` (curate / rollup / audit the store) and `vesma-processor` (queue status / process / backlog).
 
 ## Setup (2 minutes)
 
