@@ -85,6 +85,23 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      mcp__<server>[__<tool>] only — anything else fails (unknown-name
      runtime behavior is undocumented); agents without name or description
      fail too (skip semantics undocumented — strict by design).
+ 20. zcode composition integrity (ADR-0003 §1, gate 20; loader model per the
+     official docs zcode.z.ai/en/docs/plugin + /docs/hooks, verified
+     2026-12-23: the standard layout auto-loads, manifest keys add/redirect
+     paths). House-style rule: the entity composition ships as one whole,
+     explicit in .zcode-plugin/plugin.json — every skills/agents/commands
+     directory (and every child of a partially declared one) must be intent-
+     declared (undeclared payload is composition drift: shipped content the
+     review never saw declared), and every declaration (string or array of
+     paths) must resolve to loadable content (skills: SKILL.md subdirectories
+     at the documented depth; agents/commands: markdown files; hooks:
+     hooks.json payload) — the layout-gate's exists-only check sharpened with
+     content evidence. hooks is auto-discovered at hooks/hooks.json (docs):
+     undeclared hooks/ passes iff the standard payload parses; an explicit
+     declaration covers the dir outright. Inline-object declarations (a
+     documented third form) fail closed here — deferred board item.
+     'instructions' has no documented zcode loader form: it stays outside the
+     instance whitelist until the vendor answers VG-4 (ADR-0003 §4).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -538,6 +555,156 @@ def check_zcode_commands(zdir: Path) -> None:
             err(f"{rel}: empty tools: list in zcode commands — drop the key entirely")
             continue
         check_tools_whitelist(rel, tools, "zcode commands")
+
+
+# zcode component model per the official docs (zcode.z.ai/en/docs/plugin and
+# /docs/hooks, verified 2026-12-23): the STANDARD layout (commands/, skills/,
+# agents/, hooks/hooks.json) is the discovery form — a minimal manifest needs
+# only 'name'; the commands/skills/agents/hooks/mcpServers keys accept a
+# directory path string, an array of paths, or an inline object and are used
+# to ADD custom paths (e.g. ["skills", "extra-skills"]) or redirect them.
+# Skills load at the documented depth (skills/<name>/SKILL.md), so the content
+# evidence below is the documented shape, not a heuristic. Gate 20's
+# present->declared side is therefore HUB HOUSE STYLE (ADR-0003 §1: the shipped
+# composition must be explicit in the manifest — every payload dir intent-
+# declared), not a loader-quirk claim. 'mcpServers' is launch-path-gated
+# (gate 12); 'instructions' has no documented zcode form and stays outside the
+# instance whitelist (VG-4, ADR-0003 §4).
+ZCODE_ENTITY_KEYS = ("skills", "agents", "commands", "hooks")
+
+
+def _zcode_paths_of(val) -> tuple[list[str], bool]:
+    """Normalize a zcode component declaration value (string | array of
+    strings) to relative path strings. Returns (paths, had_defect) — the
+    defect is reported by the caller with the raw value in evidence. Inline
+    objects (a documented third form) are DEFERRED: board item, until an
+    instance uses them (fail-closed here, declared paths are all we route)."""
+    items = val if isinstance(val, list) else [val]
+    out = []
+    for it in items:
+        if not isinstance(it, str) or not it.strip():
+            return out, True
+        raw = it.strip().removeprefix("./").rstrip("/")
+        norm = str(Path(raw)) if raw else ""
+        if not norm or norm == "." or ".." in Path(norm).parts or Path(raw).is_absolute() \
+                or it.strip().startswith("/"):
+            return out, True
+        out.append(norm)
+    return out, False
+
+
+def _zcode_hooks_payload(path: Path) -> bool:
+    """hooks.json evidence: a JSON object/array under the 'hooks' key."""
+    if not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("hooks"), (dict, list))
+
+
+def _zcode_entity_populated(key: str, rpath: Path) -> bool:
+    """Loadable-content evidence for a declared zcode entity path: skills are
+    subdirectories carrying SKILL.md at the documented depth; commands/agents
+    as markdown files; hooks as a hooks.json (file target, or hooks/hooks.json
+    under a directory target)."""
+    if key == "skills":
+        if not rpath.is_dir():
+            return False
+        return any(p.is_dir() and (p / "SKILL.md").is_file() for p in rpath.iterdir())
+    if key in ("commands", "agents"):
+        return rpath.is_dir() and any(rpath.glob("**/*.md"))
+    if key == "hooks":
+        cand = rpath if rpath.suffix == ".json" else rpath / "hooks.json"
+        return _zcode_hooks_payload(cand)
+    return False
+
+
+def check_zcode_composition(zdir: Path) -> None:
+    """Gate 20 (ADR-0003 §1): the zcode instance ships its entity composition
+    as one whole, explicit in the manifest.
+    declared->populated: every declared path resolves to loadable content
+    (the layout gate's exists-only check sharpened with content evidence).
+    present->declared (house style, see the loader-model note above): a
+    standard entity directory — or any of its children — that the manifest
+    does not intent-declare is composition drift: the instance ships payload
+    the hub review never saw declared (the 23.12 shadowing defect family,
+    bug-pattern 6df91ce3, caught at build time). hooks is special-cased to
+    the documented auto-discovery (hooks/hooks.json loads from the standard
+    location without a declaration); there the rule degrades to content
+    evidence instead of a declaration demand. 'instructions' cannot land at
+    all — outside the instance whitelist (VG-4)."""
+    mpath = zdir / ".zcode-plugin" / "plugin.json"
+    if not mpath.is_file():
+        return  # missing manifest is reported once, by check_instance_layout
+    d = load_json(mpath)
+    if d is None:
+        return  # unparseable manifest is reported by the JSON gate
+    rel = str(mpath.relative_to(ROOT))
+    declared: dict[str, list[str]] = {}
+    for key in ZCODE_ENTITY_KEYS:
+        if key not in d:
+            continue
+        val = d[key]
+        paths, bad = _zcode_paths_of(val)
+        if bad:
+            err(f"{rel}: '{key}: {val!r}' must be a relative path inside the "
+                f"instance or an array of them (no '..' segments, no absolute form, no '.')")
+            continue
+        declared[key] = paths
+        for norm in paths:
+            rpath = zdir / norm
+            if not rpath.exists():
+                err(f"{rel}: '{key}: {norm}' declared but the path does not exist — dead declaration (ADR-0003 gate 20)")
+                continue
+            if not _zcode_entity_populated(key, rpath):
+                err(f"{rel}: '{key}: {norm}' declared but the path carries no loadable content — dead declaration (ADR-0003 gate 20)")
+    # present->declared, per-key: the first segment of a declaration for THIS
+    # key covers the standard directory; children of a partially declared
+    # directory must be covered individually (nested declaration ./agents/sub
+    # does not license agents/other).
+    firsts: dict[str, set] = {}
+    full: dict[str, bool] = {}
+    for key, paths in declared.items():
+        for norm in paths:
+            segs = norm.split("/")
+            if segs[0] != key:
+                continue
+            if len(segs) == 1:
+                full[key] = True
+            else:
+                firsts.setdefault(key, set()).add(segs[1])
+    inst_rel = str(zdir.relative_to(ROOT))
+    for key in ZCODE_ENTITY_KEYS:
+        ed = zdir / key
+        if not ed.is_dir():
+            continue
+        if key == "hooks":
+            # an explicit hooks declaration covers the directory: scripts may
+            # live under hooks/ beside a payload file at another path
+            if declared.get("hooks"):
+                continue
+            if not _zcode_hooks_payload(ed / "hooks.json"):
+                err(f"{inst_rel}: 'hooks/' present but hooks/hooks.json is missing or "
+                    f"carries no 'hooks' payload — the standard location is what auto-loads "
+                    f"(docs 2026-12-23); the directory ships nothing (ADR-0003 gate 20)")
+            continue
+        if full.get(key):
+            continue
+        covered = firsts.get(key, set())
+        try:
+            children = sorted(p.name for p in ed.iterdir() if p.is_dir())
+        except OSError:
+            continue
+        if not covered:
+            err(f"{inst_rel}: '{key}/' directory present but not declared in the instance manifest — "
+                f"undeclared composition (house style: shipped payload must be intent-declared, ADR-0003 §1, gate 20)")
+            continue
+        uncovered = [c for c in children if c not in covered]
+        if uncovered:
+            err(f"{inst_rel}: '{key}/' children not covered by any '{key}' declaration: "
+                f"{uncovered} (declared: {sorted(covered)}) — composition drift (ADR-0003 gate 20)")
 
 
 # --- pi and hermes channels (phase 1 verified 2026-12-15, owner directive 15.12) ---
@@ -1065,7 +1232,11 @@ def instance_version(instance: Path, zcode: bool = True) -> str | None:
 # README.old or LICENSE.suspect.sh.
 README_LICENSE_EXTRA = {"readme.md", "readme", "license", "license.md", "license.txt", "notice"}
 KNOWN_CHANNELS = ("zcode", "vscode", "pi", "hermes", "qwen")
-ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
+# 'hooks' joins the whitelist on the strength of the official zcode plugin
+# docs (zcode.z.ai/en/docs/plugin, verified 2026-12-23: hooks/hooks.json is a
+# documented component, declared via the manifest 'hooks' key; gate 20 demands
+# the declaration). 'instructions' stays out — no documented zcode form (VG-4).
+ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "hooks", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
 VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
 # pi: npm-publishable package (owner revision 15.12) — agents/prompts/extensions
 # are already whitelisted so the agent-conversion wave needs no whitelist change;
@@ -1733,6 +1904,7 @@ def main() -> int:
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
                 check_zcode_purity(inst)
                 check_zcode_commands(inst)
+                check_zcode_composition(inst)
                 check_cross_channel_references(inst / ".zcode-plugin" / "plugin.json", pack.name, inst_name)
                 check_cross_channel_references(inst / "mcp.json", pack.name, inst_name)
             elif inst_name == "vscode":
