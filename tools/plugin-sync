@@ -23,13 +23,16 @@ Modes:
                                  idempotent (NO-OP at target state).
   selftest                       synthetic end-to-end fixture test in /tmp.
   heal                           stamped-duplicate self-heal of the plugin
-                                 cache (ADR-0002 Phase 2, SEAM
+                                 cache, ALL entity kinds (ADR-0002 Phase 2 +
+                                 ADR-0003 §3 generalization, SEAM
                                  him-seam-plugin-sync-heal): dry-run plan by
                                  default (zero mutations); --apply moves
-                                 stamped standalone skill dirs (dual-proof:
-                                 inline SKILL.md marker or ownership sidecar
-                                 JSON) into <cache>/.plugin-sync-heal-<UTC>/
-                                 via os.rename (mv, never rm), then verifies
+                                 stamped skill dirs (dual-proof: inline
+                                 SKILL.md marker or ownership sidecar JSON)
+                                 and stamped agents/commands entity files
+                                 (inline marker; sidecar is dir-shaped) into
+                                 <cache>/.plugin-sync-heal-<UTC>/ via
+                                 os.rename (mv, never rm), then verifies
                                  a composite (integrity / rescan / journal /
                                  stdio MCP probe / presence) and auto-rolls
                                  the whole batch back on ANY red leg (exit 2);
@@ -37,6 +40,15 @@ Modes:
                                  report-only red lines, never touched;
                                  recurrence of a healed path is a DEFECT
                                  (exit 1 on dry-run); live gate exit 3;
+  stamp <path>...                ownership-stamp helper (ADR-0003 §3): marks
+                                 an artifact ours (inline marker for .md /
+                                 SKILL.md, sidecar JSON for directories) so
+                                 the healer can select it; dry-run by default,
+                                 --apply to write, journaled (op=stamp);
+                                 refuses config/mcp deny targets and paths
+                                 outside the cache root or hub payload trees
+                                 (a stamp is an ownership claim, never
+                                 issued over foreign surface);
                                  ownership pre-check exit 4; A4 TTL purge of
                                  proved expired backups (heal --apply and
                                  audit, plan-only in dry-run). The SEAM#7
@@ -1412,7 +1424,8 @@ def heal_prefix_set(repo):
 
 
 def stamp_inline_read(skill_md_path):
-    """Inline stamp: strict line match in SKILL.md.
+    """Inline stamp: strict line match in SKILL.md (or any stamped .md —
+    ADR-0003 §3: agents/commands entities are stamped the same way).
     Returns (matched, plugin_or_None)."""
     try:
         with open(skill_md_path, "r", encoding="utf-8", errors="replace") as f:
@@ -1424,6 +1437,50 @@ def stamp_inline_read(skill_md_path):
         if m:
             return True, m.group(1)
     return False, None
+
+
+def heal_entity_sets(repo, prefix_by_plugin):
+    """Per-plugin entity name sets for every healable kind (ADR-0003 §3).
+    skills reuse the prefix set; agents/commands are enumerated as *.md stems
+    of the same worktree marketplace face (the harness entity naming). Returns
+    {plugin: {kind: set}} — a plugin with no directory of a kind gets an
+    empty set, never a missing key."""
+    mp_path = marketplace_path(repo)
+    if not os.path.isfile(mp_path):
+        return {}
+    mp = load_json(mp_path, "marketplace.json")
+    ent = {}
+    for entry in mp.get("plugins", []):
+        name = entry.get("name")
+        if not name:
+            continue
+        face = face_from_entry(entry)
+        kinds = {"skills": set(prefix_by_plugin.get(name, ()))}
+        for kind in ("agents", "commands"):
+            d = os.path.join(repo, "plugins", name, face, kind)
+            s = set()
+            if os.path.isdir(d):
+                try:
+                    for f in sorted(os.listdir(d)):
+                        if f.endswith(".md") and os.path.isfile(os.path.join(d, f)):
+                            s.add(f[:-3])
+                except OSError:
+                    pass
+            kinds[kind] = s
+        ent[name] = kinds
+    return ent
+
+
+def artifact_checksum(path):
+    """Journal checksum for a move unit: directory -> tree checksum (R4
+    shape); file -> sha256 of its bytes. The verify leg A recomputes the
+    same function, so dir/file artifacts stay comparable."""
+    if os.path.isdir(path):
+        return tree_checksum(sha256_tree(path))
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        h.update(f.read())
+    return h.hexdigest()
 
 
 def stamp_sidecar_read(dir_path):
@@ -1504,9 +1561,10 @@ def heal_walk_skill_dirs(root, prefixes):
 
 
 def _heal_legit_rel(rel, cache_root, plugin_names):
-    """Legit installed position: relpath exactly <plugin>/<version>/skills/<skill>
-    with plugin in the worktree marketplace and the version dir holding a
-    valid manifest (the G4 structural proof of a real install)."""
+    """Legit installed position for a skills directory sighting: relpath exactly
+    <plugin>/<version>/skills/<skill> with plugin in the worktree marketplace
+    and the version dir holding a valid manifest (the G4 structural proof of a
+    real install)."""
     parts = rel.split("/")
     if len(parts) != 4 or parts[2] != "skills":
         return False
@@ -1516,59 +1574,159 @@ def _heal_legit_rel(rel, cache_root, plugin_names):
     return err is None
 
 
-def heal_classify_tier_a(sighting, cache_root, prefix_by_plugin, plugin_names):
-    """Tier A verdict for one sighting: legit (installed position, skipped) /
-    candidate (stamped stray) / note (symlink, unstamped fail-closed, MCP or
-    config guard)."""
+def _heal_legit_file_rel(rel, cache_root, plugin_names, name, file_kinds):
+    """Legit installed position for an entity file: exactly
+    <plugin>/<version>/<kind>/<name>.md with kind one of the declared kinds
+    for this name and a valid manifest in the version dir (ADR-0003 §3 —
+    the same G4 structural proof as skills dirs)."""
+    parts = rel.split("/")
+    if len(parts) != 4 or parts[3] != name + ".md":
+        return False
+    if parts[2] not in file_kinds:
+        return False
+    if parts[0] not in plugin_names:
+        return False
+    _, err = read_manifest(os.path.join(cache_root, parts[0], parts[1]))
+    return err is None
+
+
+def heal_walk_artifacts(root, entity_by_name):
+    """Unified Tier A walk (ADR-0003 §3): skill-directory sightings plus
+    agents/commands FILE sightings over one traversal. entity_by_name maps an
+    entity name to the sorted list of kinds it is declared under across all
+    hub plugins. Directory rule is the R4 shape (name-set dir holding
+    SKILL.md, atomic — no descent; symlinked dirs sighted, never followed).
+    File rule: top-level *.md whose stem is a declared agents/commands name;
+    symlinked files sighted (never moved); descent pruned exactly as
+    heal_walk_skill_dirs (hidden/vendor/node_modules/.git, depth cap)."""
+    sights = []
+    if not os.path.isdir(root):
+        return sights
+    dir_names = {n for n, ks in entity_by_name.items() if "skills" in ks}
+    file_names = {n for n, ks in entity_by_name.items()
+                  if set(ks) & {"agents", "commands"}}
+    for dirpath, dnames, fnames in os.walk(root, followlinks=False):
+        rel = os.path.relpath(dirpath, root).replace(os.sep, "/")
+        depth = 0 if rel == "." else rel.count("/") + 1
+        base = os.path.basename(rel) if depth else ""
+        if depth >= 1 and not os.path.islink(dirpath) \
+                and base in dir_names and "SKILL.md" in fnames:
+            sights.append({"abspath": os.path.abspath(dirpath), "name": base,
+                           "rel": rel, "islink": False, "kind": "skills",
+                           "file_kinds": None})
+            dnames[:] = []  # atomic skill unit — no descent, no file scan inside
+            continue
+        for d in sorted(dnames):
+            full = os.path.join(dirpath, d)
+            if os.path.islink(full) and d in dir_names:
+                sights.append({
+                    "abspath": os.path.abspath(full), "name": d,
+                    "rel": (rel + "/" + d) if rel != "." else d,
+                    "islink": True, "kind": "skills", "file_kinds": None})
+        kept = []
+        for d in sorted(dnames):
+            full = os.path.join(dirpath, d)
+            if os.path.islink(full):
+                continue  # never descend into or through a symlink
+            if d.startswith(".") or d in HEAL_PRUNE_DIRS:
+                continue
+            if depth >= HEAL_WALK_DEPTH_CAP:
+                continue
+            kept.append(d)
+        dnames[:] = kept
+        for fn in sorted(fnames):
+            if not fn.endswith(".md"):
+                continue
+            stem = fn[:-3]
+            if stem not in file_names:
+                continue
+            full = os.path.join(dirpath, fn)
+            sights.append({
+                "abspath": os.path.abspath(full), "name": stem,
+                "rel": (rel + "/" + fn) if rel != "." else fn,
+                "islink": os.path.islink(full), "kind": "file",
+                "file_kinds": [k for k in entity_by_name[stem]
+                               if k in ("agents", "commands")]})
+    return sights
+
+
+def heal_classify_tier_a(sighting, cache_root, entity_by_plugin, plugin_names,
+                         entity_by_name):
+    """Tier A verdict for one sighting (directory skills artifact or entity
+    file, ADR-0003 §3): legit (installed position, skipped) / candidate
+    (stamped stray) / note (symlink, unstamped fail-closed, MCP or config
+    guard). File artifacts stamp inline-only (marker line inside the .md);
+    directory artifacts keep the dual-proof stamp_read and the SEAM#7 config
+    deny re-check. Plugin attribution matches the name inside the sighting's
+    declared kinds only — an agents file can no longer borrow a command
+    plugin of the same name."""
     abspath, name = sighting["abspath"], sighting["name"]
-    base = {"abspath": abspath, "name": name, "rel": sighting["rel"]}
+    is_file = sighting["kind"] == "file"
+    kinds = sighting["file_kinds"] if is_file else ["skills"]
+    base = {"abspath": abspath, "name": name, "rel": sighting["rel"],
+            "kind": sighting["kind"], "file_kinds": kinds}
     if sighting["islink"]:
         return dict(base, verdict="note",
                     note="symlink — never moved (fail-closed)")
-    if _heal_legit_rel(sighting["rel"], cache_root, plugin_names):
+    legit = (_heal_legit_file_rel(sighting["rel"], cache_root, plugin_names,
+                                  name, kinds) if is_file
+             else _heal_legit_rel(sighting["rel"], cache_root, plugin_names))
+    if legit:
         return dict(base, verdict="legit")
-    try:
-        for fn in os.listdir(abspath):
-            low = fn.lower()
-            if low.endswith(".json") and low[:-5] in HEAL_CONFIG_STEM_DENY:
-                return dict(base, verdict="note",
-                            note="MCP/config exclusion (SEAM#7): %s present — "
-                                 "not a candidate" % fn)
-    except OSError as e:
-        return dict(base, verdict="note", note="unreadable dir: %s" % e)
-    stamp = stamp_read(abspath)
+    if not is_file:
+        try:
+            for fn in os.listdir(abspath):
+                low = fn.lower()
+                if low.endswith(".json") and low[:-5] in HEAL_CONFIG_STEM_DENY:
+                    return dict(base, verdict="note",
+                                note="MCP/config exclusion (SEAM#7): %s present — "
+                                     "not a candidate" % fn)
+        except OSError:
+            return dict(base, verdict="note", note="unreadable dir: <err>")
+    if is_file:
+        matched, plug = stamp_inline_read(abspath)
+        stamp = {"stamped": matched, "kind": "inline" if matched else None,
+                 "plugin": plug, "note": None}
+    else:
+        stamp = stamp_read(abspath)
     if not stamp["stamped"]:
         extra = ": %s" % stamp["note"] if stamp["note"] else ""
         return dict(base, verdict="note",
                     note="unstamped — not selected (fail-closed)%s" % extra)
-    matching = sorted(p for p, ps in prefix_by_plugin.items() if name in ps)
+    matching = sorted(
+        p for p, kinds_map in entity_by_plugin.items()
+        if any(name in kinds_map.get(k, ()) for k in kinds))
     want = stamp["plugin"]
     if want is not None:
         if want not in matching:
             return dict(base, verdict="note",
-                        note="stamp plugin=%s does not match prefix plugins %s "
+                        note="stamp plugin=%s does not match entity plugins %s "
                              "(fail-closed)" % (want, ",".join(matching) or "-"))
         plugin = want
     elif len(matching) == 1:
         plugin = matching[0]
     else:
         return dict(base, verdict="note",
-                    note="ambiguous prefix match (%s) without a stamp plugin "
+                    note="ambiguous entity match (%s) without a stamp plugin "
                          "field (fail-closed)" % ",".join(matching))
     return dict(base, verdict="candidate", tier="healable",
                 stamp=stamp["kind"], plugin=plugin)
 
 
-def heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names):
-    """Tier A (healable) scan of the cache root. Returns
-    {'candidates': [...], 'notes': [{'path', 'text'}]}."""
-    prefixes = set()
-    for ps in prefix_by_plugin.values():
-        prefixes |= ps
+def heal_scan_tier_a(cache_root, entity_by_plugin, plugin_names):
+    """Tier A (healable) scan of the cache root — all entity kinds
+    (ADR-0003 §3). Returns {'candidates': [...], 'notes': [{'path','text'}]}."""
+    entity_by_name = {}
+    for kinds_map in entity_by_plugin.values():
+        for kind, names in kinds_map.items():
+            for n in names:
+                entity_by_name.setdefault(n, set()).add(kind)
+    entity_by_name = {n: sorted(ks) for n, ks in entity_by_name.items()}
     candidates = []
     notes = []
-    for s in heal_walk_skill_dirs(cache_root, prefixes):
-        v = heal_classify_tier_a(s, cache_root, prefix_by_plugin, plugin_names)
+    for s in heal_walk_artifacts(cache_root, entity_by_name):
+        v = heal_classify_tier_a(s, cache_root, entity_by_plugin,
+                                 plugin_names, entity_by_name)
         if v["verdict"] == "candidate":
             candidates.append(v)
         elif v["verdict"] == "note":
@@ -1697,8 +1855,10 @@ def heal_recurrence(jrecords, abspath, basename, plugin):
         frm, to = r.get("from"), r.get("to")
         if isinstance(frm, str) and os.path.normpath(frm) == abspath:
             hits.append(r)
-        elif isinstance(to, str) and os.path.basename(to) == basename \
-                and r.get("plugin") == plugin:
+        elif isinstance(to, str) and os.path.basename(to) in (
+                basename, basename + ".md") and r.get("plugin") == plugin:
+            # entity files live in the backup as <name>.md — the artifact key
+            # for recurrence is the entity name, with or without extension
             hits.append(r)
     return hits
 
@@ -1943,10 +2103,11 @@ def mcp_probe_registry(registry_path):
     return ok, detail, probes, lines
 
 
-def heal_verify_composite(moves, cache_root, prefix_by_plugin, plugin_names,
+def heal_verify_composite(moves, cache_root, entity_by_plugin, plugin_names,
                           journal, registry_path):
     """(7e) SEAM#10 composite verification after the whole batch:
-      A integrity — backup trees match the pre-move checksums;
+      A integrity — backup artifacts match the pre-move checksums (dir tree
+                  checksums and file sha256 alike, artifact_checksum);
       B rescan   — zero stamped Tier A strays remain (notes allowed);
       C journal  — every move record persisted complete;
       D mcp-probe— registry-declared stdio MCP servers answer;
@@ -1960,17 +2121,17 @@ def heal_verify_composite(moves, cache_root, prefix_by_plugin, plugin_names,
     try:
         bad = []
         for m in moves:
-            if tree_checksum(sha256_tree(m["to"])) != m["checksum"]:
+            if artifact_checksum(m["to"]) != m["checksum"]:
                 bad.append(m["to"])
         legs.append(("A", not bad,
-                     "integrity %d/%d tree checksums match" % (len(moves), len(moves))
+                     "integrity %d/%d checksums match" % (len(moves), len(moves))
                      if not bad else "checksum mismatch: %s" % ", ".join(bad)))
     except OSError as e:
         legs.append(("A", False, "integrity unreadable: %s" % e))
 
     # B — rescan
     try:
-        rescan = heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names)
+        rescan = heal_scan_tier_a(cache_root, entity_by_plugin, plugin_names)
         n = len(rescan["candidates"])
         legs.append(("B", n == 0, "rescan clean (%d stamped stray(s) remain)" % n))
     except OSError as e:
@@ -2105,6 +2266,9 @@ def cmd_heal(args):
     # ---- (1) skill prefix-set from the worktree marketplace ----------------
     repo = resolve_repo(args.repo)
     prefix_by_plugin, plugin_names = heal_prefix_set(repo)
+    # ADR-0003 §3: the healer selects all entity kinds — skills directories plus
+    # agents/commands files; the skills prefix set feeds Tier B unchanged.
+    entity_by_plugin = heal_entity_sets(repo, prefix_by_plugin)
 
     print("plugin-sync heal%s" % (" --apply" if apply_mode else " (dry-run)"))
     print("  repo:      %s" % repo)
@@ -2160,7 +2324,7 @@ def cmd_heal(args):
         print("[ownership]     note    %s" % ownership["note"])
 
     # ---- (3) two-tier scan --------------------------------------------------
-    scan = heal_scan_tier_a(cache_root, prefix_by_plugin, plugin_names)
+    scan = heal_scan_tier_a(cache_root, entity_by_plugin, plugin_names)
     prefixes = set()
     for ps in prefix_by_plugin.values():
         prefixes |= ps
@@ -2197,11 +2361,15 @@ def cmd_heal(args):
         print("  candidates: %d; notes: %d; report-only Tier B: %d"
               % (len(cands), len(scan["notes"]), len(tier_b)))
         if cands:
-            print("  %-9s %-12s %-8s %-9s %-9s %-14s %s"
-                  % ("TIER", "NAME", "STAMP", "PLUGIN", "RECUR", "REASON", "PATH"))
+            print("  %-9s %-9s %-14s %-8s %-9s %-9s %-14s %s"
+                  % ("TIER", "KIND", "NAME", "STAMP", "PLUGIN", "RECUR",
+                     "REASON", "PATH"))
             for c in cands:
-                print("  %-9s %-12s %-8s %-9s %-9s %-14s %s"
-                      % (c["tier"], c["name"], c["stamp"], c["plugin"],
+                print("  %-9s %-9s %-14s %-8s %-9s %-9s %-14s %s"
+                      % (c["tier"],
+                         "skill-dir" if c["kind"] == "skills"
+                         else "+".join(c["file_kinds"]),
+                         c["name"], c["stamp"], c["plugin"],
                          "DEFECT" if c["recurrence"] else "-",
                          "stamped stray", c["abspath"]))
         # A4 TTL purge: plan only in dry-run
@@ -2252,48 +2420,65 @@ def cmd_heal(args):
     skipped = []
     for c in cands:
         src = c["abspath"]
-        # TOCTOU discipline: re-read link/dir state, stamp and SKILL.md just
-        # before the rename; anything changed -> SKIP with a note, the batch
-        # does not die here.
-        if os.path.islink(src) or not os.path.isdir(src):
-            skipped.append((src, "path state changed before move (link/dir)"))
+        is_file = c["kind"] == "file"
+        # TOCTOU discipline: re-read link/dir/file state, stamp and payload
+        # just before the rename; anything changed -> SKIP with a note, the
+        # batch does not die here.
+        if os.path.islink(src):
+            skipped.append((src, "path state changed before move (link)"))
             continue
-        st = stamp_read(src)
+        if is_file and not os.path.isfile(src):
+            skipped.append((src, "path state changed before move (file gone)"))
+            continue
+        if not is_file and not os.path.isdir(src):
+            skipped.append((src, "path state changed before move (dir gone)"))
+            continue
+        if is_file:
+            matched, plug = stamp_inline_read(src)
+            st = {"stamped": matched, "kind": "inline" if matched else None,
+                  "plugin": plug}
+        else:
+            st = stamp_read(src)
         if not st["stamped"]:
             skipped.append((src, "stamp disappeared before move (fail-closed)"))
             continue
-        matching = sorted(p for p, ps in prefix_by_plugin.items()
-                          if c["name"] in ps)
+        matching = sorted(
+            p for p, kinds_map in entity_by_plugin.items()
+            if any(c["name"] in kinds_map.get(k, ()) for k in c["file_kinds"]))
         want = st["plugin"]
         if want is not None and want not in matching:
-            skipped.append((src, "stamp plugin=%s no longer matches the prefix "
-                                 "set (fail-closed)" % want))
+            skipped.append((src, "stamp plugin=%s no longer matches the entity "
+                                 "sets (fail-closed)" % want))
             continue
         plugin = want if want is not None \
             else (matching[0] if len(matching) == 1 else None)
         if plugin is None:
             skipped.append((src, "ambiguous plugin attribution (fail-closed)"))
             continue
-        if not os.path.isfile(os.path.join(src, "SKILL.md")):
-            skipped.append((src, "SKILL.md disappeared before move"))
-            continue
-        # re-check the SEAM#7 config deny-list just before the rename too
-        try:
-            deny_hit = [fn for fn in os.listdir(src)
-                        if fn.lower().endswith(".json")
-                        and fn.lower()[:-5] in HEAL_CONFIG_STEM_DENY]
-        except OSError:
-            deny_hit = ["<unreadable dir>"]
-        if deny_hit:
-            skipped.append((src, "config deny-list appeared before move "
-                                 "(SEAM#7): %s" % ", ".join(deny_hit)))
-            continue
-        checksum = tree_checksum(sha256_tree(src))
-        dst = os.path.join(backup_root, c["name"])
+        if not is_file:
+            if not os.path.isfile(os.path.join(src, "SKILL.md")):
+                skipped.append((src, "SKILL.md disappeared before move"))
+                continue
+            # re-check the SEAM#7 config deny-list just before the rename too
+            # (files: a .md cannot host a config sibling — the guard is dir-side)
+            try:
+                deny_hit = [fn for fn in os.listdir(src)
+                            if fn.lower().endswith(".json")
+                            and fn.lower()[:-5] in HEAL_CONFIG_STEM_DENY]
+            except OSError:
+                deny_hit = ["<unreadable dir>"]
+            if deny_hit:
+                skipped.append((src, "config deny-list appeared before move "
+                                     "(SEAM#7): %s" % ", ".join(deny_hit)))
+                continue
+        checksum = artifact_checksum(src)
+        art = c["name"] + ".md" if is_file else c["name"]
+        dst = os.path.join(backup_root, art)
         k = 1
         while os.path.lexists(dst):
             k += 1
-            dst = os.path.join(backup_root, "%s-%d" % (c["name"], k))
+            dst = os.path.join(backup_root, "%s-%d%s"
+                               % (c["name"], k, ".md" if is_file else ""))
         try:
             os.rename(src, dst)  # atomic same-FS (backup sits inside the cache)
         except OSError as e:
@@ -2303,6 +2488,7 @@ def cmd_heal(args):
             "ts": now_iso(), "op": "heal", "mode": "heal", "plugin": plugin,
             "from": src, "to": dst, "checksum": checksum,
             "rollback_path": dst, "stamp": st["kind"], "tier": "healable",
+            "entity_kind": "file" if is_file else "skill-dir",
             "recurrence": bool(c["recurrence"]), "verdict": "HEALED",
             "installer": installer_id(),
         }
@@ -2340,7 +2526,7 @@ def cmd_heal(args):
 
     # ---- (7e) composite verification (SEAM#10, §3) ---------------------------
     legs, probes, present, d_lines = heal_verify_composite(
-        moves, cache_root, prefix_by_plugin, plugin_names, journal,
+        moves, cache_root, entity_by_plugin, plugin_names, journal,
         args.registry)
     for ln in d_lines:
         print("[verify D]       ...     %s" % ln)
@@ -2466,6 +2652,17 @@ def cmd_selftest(args):
     with open(os.path.join(repo, "plugins", "fake", "zcode", "skills", "demo2",
                            "SKILL.md"), "w") as f:
         f.write("# fake demo2 skill v1\n")
+    # ADR-0003 §3 file-entity fixture (steps 30+): agents/commands names a1/c1
+    # enter the per-plugin entity sets; installed copies sit at the legit
+    # positions, stray copies are created in the late steps.
+    os.makedirs(os.path.join(repo, "plugins", "fake", "zcode", "agents"))
+    with open(os.path.join(repo, "plugins", "fake", "zcode", "agents",
+                           "a1.md"), "w") as f:
+        f.write("---\nname: a1\ndescription: fake agent\n---\n# a1 body v1\n")
+    os.makedirs(os.path.join(repo, "plugins", "fake", "zcode", "commands"))
+    with open(os.path.join(repo, "plugins", "fake", "zcode", "commands",
+                           "c1.md"), "w") as f:
+        f.write("---\nname: c1\ndescription: fake command\n---\n# c1 body v1\n")
     sh(["git", "-C", repo, "init", "-b", "main"])
     sh(["git", "-C", repo, "add", "-A"])
     sh(["git", "-C", repo, "-c", "user.email=selftest@invalid",
@@ -3123,6 +3320,88 @@ def cmd_selftest(args):
           "rc=%d" % p.returncode)
     os.rename(os.path.join(root, "shared.away"), os.path.join(root, "shared"))
 
+    # 30-32. ADR-0003 §3: heal selects ALL entity kinds — stamped entity FILES
+    # move like skill dirs, unstamped files stay notes; the stamp helper turns
+    # them ours.
+    FSTRAY_STAMPED = os.path.join(cache_root, "fake", "stray-agents", "a1.md")
+    FSTRAY_PLAIN = os.path.join(cache_root, "c1.md")
+    os.makedirs(os.path.dirname(FSTRAY_STAMPED), exist_ok=True)
+    with open(FSTRAY_STAMPED, "w") as f:
+        f.write("# stray a1 agent\n"
+                "<!-- plugin-sync: managed_by=plugin plugin=fake -->\n")
+    with open(FSTRAY_PLAIN, "w") as f:
+        f.write("# stray c1 command (unstamped)\n")
+    p = invoke(["heal"])
+    check("heal all-kinds dry-run: stamped agent file selected (KIND agents), "
+          "unstamped command file note-only (rc may carry the demo recurrence "
+          "DEFECT exit 1 from earlier batches)",
+          p.returncode in (0, 1) and " agents" in p.stdout
+          and FSTRAY_STAMPED in p.stdout
+          and ("NOTE %s: unstamped" % FSTRAY_PLAIN) in p.stdout,
+          "rc=%d" % p.returncode)
+    jlines_before_files = len(journal_tail(journal))
+    p = invoke(["heal", "--apply"])
+    bdirs_files = sorted(n for n in os.listdir(cache_root)
+                         if n.startswith(".plugin-sync-heal-"))
+    new_backup = [b for b in bdirs_files
+                  if any(r.get("backup") and os.path.basename(
+                             str(r.get("backup"))) == b
+                         for r in journal_tail(journal)[jlines_before_files:]
+                         if r.get("op") == "heal" and r.get("verdict") == "HEALED")]
+    entries_files = (sorted(os.listdir(os.path.join(cache_root, new_backup[0])))
+                     if len(new_backup) == 1 else [])
+    file_rec = next((r for r in reversed(journal_tail(journal))
+                     if r.get("op") == "heal" and r.get("verdict") == "HEALED"
+                     and r.get("entity_kind") == "file"), None)
+    check("heal all-kinds apply: a1.md + demo + demo2 moved, c1.md stayed, "
+          "legit positions intact, file checksum leg green, journal entity_kind",
+          p.returncode == 0 and "verdict: HEALED" in p.stdout
+          and entries_files == ["a1.md", "demo", "demo2"]
+          and os.path.isfile(FSTRAY_PLAIN)
+          and not os.path.exists(FSTRAY_STAMPED)
+          and os.path.isfile(os.path.join(cache_root, "fake", str(fake_ver),
+                                          "agents", "a1.md"))
+          and os.path.isfile(os.path.join(cache_root, "fake", str(fake_ver),
+                                          "skills", "demo", "SKILL.md"))
+          and file_rec is not None and len(file_rec.get("checksum", "")) == 64,
+          "rc=%d; backup entries=%s; file rec=%s" % (
+              p.returncode, ",".join(entries_files), bool(file_rec)))
+    if p.returncode != 0:
+        print(p.stdout, p.stderr)
+
+    # 31. stamp helper: dry-run plan, apply writes the inline marker, re-run
+    #     SKIPs (idempotent); config/foreign targets refuse with exit 2
+    p = invoke(["stamp", FSTRAY_PLAIN, "--plugin", "fake"])
+    check("stamp dry-run: plan printed, file bytes untouched, journal untouched",
+          p.returncode == 0 and "would write" in p.stdout
+          and "stray c1 command (unstamped)" in open(FSTRAY_PLAIN).read()
+          and not any(r.get("op") == "stamp" for r in journal_tail(journal)),
+          "rc=%d" % p.returncode)
+    p = invoke(["stamp", FSTRAY_PLAIN, "--plugin", "fake", "--apply"])
+    stamped_now = "managed_by=plugin plugin=fake" in open(FSTRAY_PLAIN).read()
+    p2 = invoke(["stamp", FSTRAY_PLAIN, "--plugin", "fake", "--apply"])
+    srec = next((r for r in reversed(journal_tail(journal))
+                 if r.get("op") == "stamp"), None)
+    p3 = invoke(["stamp", os.path.join(cache_root, "mcp.json"),
+                 "/etc/hostname", "--plugin", "fake", "--apply"])
+    check("stamp apply: marker written, re-run SKIPs, op=stamp journaled; "
+          "config and foreign paths refused (exit 2)",
+          p.returncode == 0 and stamped_now and p2.returncode == 0
+          and "already stamped" in p2.stdout and srec is not None
+          and p3.returncode == 2 and "MCP/config exclusion" in p3.stdout
+          and "outside the cache root" in p3.stdout,
+          "rc=%d; marker=%s; skip=%s; refuse rc=%d" % (
+              p.returncode, stamped_now, "already stamped" in p2.stdout,
+              p3.returncode))
+
+    # 32. the freshly stamped file is now healer-selectable (predicate closure:
+    #     stamp -> candidate), and the entity-name attribution is kind-scoped
+    p = invoke(["heal"])
+    check("stamped file becomes candidate in the next plan (stamp predicate)",
+          p.returncode in (0, 1) and FSTRAY_PLAIN in p.stdout
+          and " commands" in p.stdout,
+          "rc=%d" % p.returncode)
+
     failed = [r for r in results if not r[1]]
     print("")
     print("selftest summary: %d/%d passed%s" %
@@ -3130,6 +3409,113 @@ def cmd_selftest(args):
            "" if not failed else "; FAILED: " + ", ".join(r[0] for r in failed)))
     print("journal lines: %d; fixture kept at %s" % (len(jlines), root))
     return EXIT_GATE_FAIL if failed else EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# stamp mode (ADR-0003 §3): ownership-stamp helper for bundled/new artifacts
+# --------------------------------------------------------------------------
+
+def _under_hub_payload(repo, path):
+    base = os.path.join(os.path.abspath(repo), "plugins") + os.sep
+    return path.startswith(base)
+
+
+def cmd_stamp(args):
+    """Issue ownership stamps so the healer can select an artifact (dual proof,
+    ADR-0002 §3): inline marker for .md entities and SKILL.md, sidecar JSON for
+    directories without one. Explicit invocation, dry-run default, --apply to
+    write, journal op=stamp. A stamp is an ownership CLAIM: it is issued only
+    on surfaces the hub controls — the plugin cache root and the hub payload
+    trees — never on foreign or generic-flat paths (that would forge the
+    healer's selection predicate); MCP/config deny names are refused (SEAM#7);
+    symlinks are refused; already-stamped targets are SKIPped (idempotent).
+    Refusals never abort the batch — the run ends exit 2 if anything refused,
+    0 otherwise."""
+    repo = resolve_repo(args.repo)
+    if not RE_PLUGIN.match(args.plugin):
+        die(EXIT_GATE_FAIL, "FATAL: --plugin %r is not a valid plugin name" % (args.plugin,))
+    _, plugin_names = heal_prefix_set(repo)
+    if args.plugin not in plugin_names:
+        die(EXIT_GATE_FAIL, "FATAL: --plugin '%s' is not a hub marketplace plugin (%s)"
+            % (args.plugin, ", ".join(sorted(plugin_names)) or "-"))
+    cache_root = os.path.abspath(args.cache_root)
+    apply_mode = bool(args.apply)
+    marker = "<!-- plugin-sync: managed_by=plugin plugin=%s -->" % args.plugin
+    print("plugin-sync stamp%s" % (" --apply" if apply_mode else " (dry-run)"))
+    print("  plugin:    %s" % args.plugin)
+    print("  cache:     %s" % cache_root)
+    print("  hub:       %s" % repo)
+    print("")
+    stamped, skipped, refused = [], [], []
+    for raw in args.paths:
+        p = os.path.abspath(raw)
+        if not (p == cache_root or p.startswith(cache_root + os.sep)
+                or _under_hub_payload(repo, p)):
+            refused.append((p, "outside the cache root and hub payload trees — "
+                               "a stamp may only claim owned surface"))
+            continue
+        if os.path.islink(p):
+            refused.append((p, "symlink — never stamped (fail-closed)"))
+            continue
+        base = os.path.basename(p).lower()
+        stem = base[:-3] if base.endswith(".md") else (base[:-5] if base.endswith(".json") else base)
+        if stem in HEAL_CONFIG_STEM_DENY:
+            refused.append((p, "MCP/config exclusion (SEAM#7): %s" % base))
+            continue
+        if os.path.isdir(p):
+            skill_md = os.path.join(p, "SKILL.md")
+            if os.path.isfile(skill_md):
+                form, dest = "inline-SKILL.md", skill_md
+                already = stamp_inline_read(dest)[0]
+            else:
+                form = "sidecar"
+                dest = os.path.join(p, HEAL_STAMP_SIDECAR)
+                ok, _, _ = stamp_sidecar_read(p)
+                already = ok
+        elif base.endswith(".md"):
+            form, dest = "inline-md", p
+            already = stamp_inline_read(dest)[0]
+        else:
+            refused.append((p, "not a .md file or a directory — no stamp form"))
+            continue
+        if already:
+            skipped.append((p, "already stamped (%s)" % form))
+            continue
+        if not apply_mode:
+            print("[stamp-plan]     would %s -> %s (%s)"
+                  % ("write" if form != "sidecar" else "create", dest, form))
+            stamped.append((p, form, dest))
+            continue
+        try:
+            if form == "sidecar":
+                tmp = dest + ".tmp-%d" % os.getpid()
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump({"managed_by": "plugin", "plugin": args.plugin,
+                               "stamped": now_iso(), "stamper": installer_id()}, f)
+                    f.write("\n")
+                os.replace(tmp, dest)
+            else:
+                with open(dest, "a", encoding="utf-8") as f:
+                    f.write("\n%s\n" % marker)
+        except OSError as e:
+            refused.append((p, "write failed: %s" % e))
+            continue
+        journal_write(args.journal, {
+            "ts": now_iso(), "op": "stamp", "mode": "stamp",
+            "plugin": args.plugin, "from": None, "to": dest,
+            "checksum": None, "rollback_path": None,
+            "form": form, "verdict": "STAMPED", "installer": installer_id(),
+        })
+        print("[stamp]          wrote   %s (%s)" % (dest, form))
+        stamped.append((p, form, dest))
+    for p, why in skipped:
+        print("[stamp]          SKIP    %s (%s)" % (p, why))
+    for p, why in refused:
+        print("RED %s: %s" % (p, why))
+    print("verdict: %s %d, skipped %d, refused %d"
+          % ("stamped" if apply_mode else "planned", len(stamped),
+             len(skipped), len(refused)))
+    return EXIT_GATE_FAIL if refused else EXIT_OK
 
 
 # --------------------------------------------------------------------------
@@ -3190,6 +3576,14 @@ def build_parser():
                      help="TTL in days for proved heal-backup dirs (default: 14)")
     sub.add_parser("selftest", parents=[_common_args(suppress_defaults=True)],
                    help="synthetic end-to-end fixture test in /tmp")
+    stm = sub.add_parser("stamp", parents=[_common_args(suppress_defaults=True)],
+                         help="ownership-stamp helper for bundle/new artifacts "
+                              "(dry-run default; --apply to write; ADR-0003 §3)")
+    stm.add_argument("paths", nargs="+", help="artifact file or directory to stamp")
+    stm.add_argument("--plugin", required=True,
+                     help="plugin the stamp claims (must be a hub marketplace name)")
+    stm.add_argument("--apply", action="store_true",
+                     help="write the stamp (default: dry-run plan only)")
     return ap
 
 
@@ -3202,6 +3596,8 @@ def main(argv):
         return cmd_install(args)
     if args.mode == "heal":
         return cmd_heal(args)
+    if args.mode == "stamp":
+        return cmd_stamp(args)
     if args.mode == "selftest":
         return cmd_selftest(args)
     ap.print_usage()
