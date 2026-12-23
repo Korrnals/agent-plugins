@@ -85,6 +85,17 @@ Fails closed on the defect classes that broke real installs (2026-12-11,
      mcp__<server>[__<tool>] only — anything else fails (unknown-name
      runtime behavior is undocumented); agents without name or description
      fail too (skip semantics undocumented — strict by design).
+ 20. zcode composition integrity (ADR-0003 §1, gate 20): the entity composition
+     of a zcode instance ships as one whole — every skills/agents/commands
+     directory present in the instance must be declared in
+     .zcode-plugin/plugin.json (an undeclared directory installs with the
+     payload but is never routed: composition drift), and every declaration
+     must resolve to a directory carrying loadable content (skills: a
+     subdirectory with SKILL.md; agents/commands: at least one markdown
+     file) — the layout-gate's exists-only check sharpened with content
+     evidence. Kinds the zcode loader is not documented to read
+     (hooks/, instructions/) cannot land at all: they stay outside the
+     instance whitelist until the vendor answers VG-4 (ADR-0003 §4).
 
 Usage: python3 tools/validate.py
 Requires PyYAML for check 2.
@@ -538,6 +549,63 @@ def check_zcode_commands(zdir: Path) -> None:
             err(f"{rel}: empty tools: list in zcode commands — drop the key entirely")
             continue
         check_tools_whitelist(rel, tools, "zcode commands")
+
+
+ZCODE_ENTITY_KEYS = ("skills", "agents", "commands")
+
+
+def _zcode_entity_populated(key: str, rdir: Path) -> bool:
+    """Loadable-content evidence for a declared zcode entity directory:
+    skills are discovered as subdirectories carrying SKILL.md (harness
+    contract, gate-19 parity); agents/commands as markdown files."""
+    if key == "skills":
+        return any(p.is_dir() and (p / "SKILL.md").is_file() for p in rdir.iterdir())
+    return any(rdir.glob("**/*.md"))
+
+
+def check_zcode_composition(zdir: Path) -> None:
+    """Gate 20 (ADR-0003 §1): the zcode instance ships its entity composition
+    as one whole. present->declared: a skills/agents/commands directory that
+    exists in the instance without the matching manifest declaration installs
+    with the payload but is never routed (composition drift — the twin class
+    of the 17.12 shadowing incident, caught at build time instead of in the
+    panel). declared->populated: a declaration must resolve to a directory
+    carrying loadable content, sharpening the layout-gate's exists-only check.
+    Non-entity directories (mcp/, vendor/, assets/) stay outside the rule;
+    kinds the loader is not documented to read (hooks/, instructions/) cannot
+    land at all — they remain outside ZCODE_INSTANCE_ALLOWED (VG-4 stance,
+    ADR-0003 §4), so this gate never has to see them."""
+    mpath = zdir / ".zcode-plugin" / "plugin.json"
+    d = load_json(mpath)
+    if d is None:
+        return  # missing/unparseable manifest is reported upstream
+    rel = str(mpath.relative_to(ROOT))
+    declared: dict[str, str] = {}
+    for key in ZCODE_ENTITY_KEYS:
+        if key not in d:
+            continue
+        val = d[key]
+        if not isinstance(val, str) or not val.strip():
+            err(f"{rel}: '{key}' must be a relative directory path string (got {val!r})")
+            continue
+        norm = val.strip().removeprefix("./").rstrip("/")
+        # relative path inside the instance; nesting is legal (google-workspace
+        # ships commands under ./.zcode-plugin/commands) — escape forms are not
+        if not norm or ".." in Path(norm).parts or Path(norm).is_absolute() or val.strip().startswith("/"):
+            err(f"{rel}: '{key}: {val}' must be a relative path inside the instance (no '..' segments, no absolute form)")
+            continue
+        declared[key] = norm
+        rdir = zdir / norm
+        if not rdir.is_dir():
+            err(f"{rel}: '{key}: {val}' declared but the directory does not exist — dead declaration (ADR-0003 gate 20)")
+            continue
+        if not _zcode_entity_populated(key, rdir):
+            err(f"{rel}: '{key}: {val}' declared but the directory carries no loadable content — dead declaration (ADR-0003 gate 20)")
+    inst_rel = str(zdir.relative_to(ROOT))
+    for key in ZCODE_ENTITY_KEYS:
+        if (zdir / key).is_dir() and declared.get(key) != key:
+            err(f"{inst_rel}: '{key}/' directory present but not declared in the instance manifest "
+                f"(declared: {declared.get(key, 'none')}) — undeclared composition, the loader never routes it (ADR-0003 gate 20)")
 
 
 # --- pi and hermes channels (phase 1 verified 2026-12-15, owner directive 15.12) ---
@@ -1733,6 +1801,7 @@ def main() -> int:
                 check_mcp_manifest(inst / "mcp.json", forbid_commands_dir=False, token=None)
                 check_zcode_purity(inst)
                 check_zcode_commands(inst)
+                check_zcode_composition(inst)
                 check_cross_channel_references(inst / ".zcode-plugin" / "plugin.json", pack.name, inst_name)
                 check_cross_channel_references(inst / "mcp.json", pack.name, inst_name)
             elif inst_name == "vscode":
