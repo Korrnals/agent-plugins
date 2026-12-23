@@ -3462,11 +3462,6 @@ def cmd_selftest(args):
 # stamp mode (ADR-0003 §3): ownership-stamp helper for bundled/new artifacts
 # --------------------------------------------------------------------------
 
-def _under_hub_payload(repo, path):
-    base = os.path.join(os.path.abspath(repo), "plugins") + os.sep
-    return path.startswith(base)
-
-
 def cmd_stamp(args):
     """Issue ownership stamps so the healer can select an artifact (dual proof,
     ADR-0002 §3): inline marker for .md entities and SKILL.md, sidecar JSON for
