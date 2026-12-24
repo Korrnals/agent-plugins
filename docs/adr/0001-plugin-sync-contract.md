@@ -35,7 +35,20 @@ Plugin synchronization is a mandatory leg of the release train, gated by a **pin
 
 - **Source of record:** `tools/plugin-sync` in this repository (next to `tools/validate.py`) — reviewed and versioned here, **never executed** from the hub or the cache.
 - **Executing copy:** box-local at `~/.local/share/plugin-sync/plugin-sync` — outside the synchronized channel, its sha256 pinned in this ADR and in every release object that carries a sync leg. Updating the copy happens only by explicit re-installation against the pin. A verifier mutable by the repo it verifies would be self-referential trust.
-- **Pin (Ф0 landing):** source-of-record and executing copy ship identical bytes — `sha256(tools/plugin-sync) = 443434e4e523df031d13d2ee58e4d941022e38778f6052fa0d0226f49fbe31a6`. A copy whose hash differs from the latest pin must not execute installs.
+- **Pin (current — re-pinned by the vesma 6.24.0 sync train, ADR-0004 rule 6):**
+  the bytes of `tools/plugin-sync` at hub commit
+  `19cd2a90a9a2555f76a92afe8ddc823164eab2c5` (blob
+  `0c38ef1d94e8fadc52ae4503a8ac74f35c1e6b24`) — `sha256(tools/plugin-sync) =
+  4d1c0aa594ea7d449cda201db26c2ed8b9c47d61da291b5cfd8ddd291badeb3c`. That is
+  the only operative pin: a copy whose hash differs from the latest pin must
+  not execute installs. History: Ф0 landed at
+  `443434e4e523df031d13d2ee58e4d941022e38778f6052fa0d0226f49fbe31a6`
+  (source-of-record and executing copy shipped identical bytes; the build is
+  broken on Python 3.14.4 by the argparse `SUPPRESS` behavior change — a
+  stale pin, never silently skipped), re-pinned to
+  `edd11ff70fb6d7bf2fa984dbc415f4d503d68fc2` (`82dbb018…c5fb`) by the vesma
+  6.23.6 train, re-pinned to `19cd2a9` (`4d1c0aa5…b3c`, the `v0.1.0` state
+  carrying ADR-0003 waves R1–R3) by the 6.24.0 train.
 - **Modes:** `audit` (read-only; parity check + cache-tree check against the hub; verdicts `OK` / `update-available` / `not-installed` / `drift-incident`) and `install <plugin> <version> <commit-sha>` (the gate chain below).
 - **Mechanics:** extraction into a same-filesystem staging directory, atomic `rename` into place; write order **payload → registry → sweep**; every gate is named and fails loud (expected/actual on stderr, exit ≠ 0); an append-only journal (`~/.local/share/plugin-sync/journal.jsonl`: mode, plugin, versions, gates, hashes, verdict) makes desync auditable.
 - **Idempotency:** every run executes the full gate chain ("version matches" ≠ "version is valid" — the 2026-12-17 lesson), skips steps already at target state, and converges to one state on re-run.
