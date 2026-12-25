@@ -15,6 +15,11 @@
 
 ## Setup (2 minutes)
 
+> **Шаг после установки плагина** (сборки VS Code, где инсталлятор сносит
+> точечный `.mcp.json`, а discovery читает только его):
+> `python3 ~/.copilot/installed-plugins/agent-plugins/a2a-orchestrator/mcp/vscode-mcp-bridge.py sync`
+> → перезагрузить окно. Снятие: та же команда с `remove` вместо `sync`.
+
 1. Install a2a-orchestrator with the official installer (creates the venv `~/.a2a-orchestrator/venv`, installs the package from GitHub):
 
    ```bash

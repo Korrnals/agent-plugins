@@ -16,6 +16,11 @@
 
 ## Setup (5 minutes)
 
+> **Шаг после установки плагина** (сборки VS Code, где инсталлятор сносит
+> точечный `.mcp.json`, а discovery читает только его):
+> `python3 ~/.copilot/installed-plugins/agent-plugins/jira-tempo-mcp/mcp/vscode-mcp-bridge.py sync`
+> → перезагрузить окно. Снятие: та же команда с `remove` вместо `sync`.
+
 1. Install the server:
 
    ```bash
