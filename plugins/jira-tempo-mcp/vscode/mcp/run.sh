@@ -5,17 +5,57 @@
 #
 # Плагин самодостаточен: при отсутствии бинаря устанавливает
 # jira-tempo-mcp==0.10.1 в $HOME/.local/share/jira-tempo-mcp/.venv
-# (первый запуск 10–30 с). Лаунчер ресолвит установленную версию:
+# (первый запуск 10–30 с), а сломанную установку (лаунчер заспавнен,
+# пока pip ещё не доехал) — пересобирает на месте (--clear + точный пин).
+# Лаунчер ресолвит установленную версию:
 #   1. JTM_BIN (env-переопределение) — явный путь;
 #   2. pipx-установка: ~/.local/pipx/venvs/jira-tempo-mcp/bin/jira-tempo-mcp;
 #   3. официальный curl-инсталлер: ~/.local/share/jira-tempo-mcp/.venv/bin/jira-tempo-mcp;
 #   4. PATH (pip install jira-tempo-mcp и т.п.).
 # Если и автозагрузка не удалась — понятная ошибка и отсылка к скиллу jira-tempo-setup.
+# Секреты можно передавать файлами: JIRA_PAT_FILE / TEMPO_API_TOKEN_FILE — пути к
+# файлам 0600; значения читаются в переменные процесса и никогда не попадают в argv/логи.
+# Личный конфиг (переживает обновления плагина, в отличие от файлов payload):
+#   ~/.config/jira-tempo-mcp/mcp.env — строки KEY=VALUE, #комментарии, значения в кавычках;
+#   парсится без eval/source, экспортируется в окружение до проверки кредов.
 set -euo pipefail
 
 # Переменная окружения называется PLUGIN_DIR, чтобы не затирать PLUGIN_ROOT,
 # который VS Code может передавать серверному процессу.
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# --- личный env-файл: ~/.config/jira-tempo-mcp/mcp.env — конфиг, ПЕРЕЖИВАЮЩИЙ обновления
+# плагина (файлы payload перезаписываются при обновлении, личный конфиг живёт вне payload).
+# Формат: строки KEY=VALUE; пустые строки и #комментарии пропускаются; VALUE может быть
+# в двойных/одинарных кавычках; неизвестные ключи просто экспортируются дальше.
+# Парс вручную (while read), БЕЗ eval и БЕЗ source — файл не может исполнить код.
+PERSONAL_ENV="${HOME:-}/.config/jira-tempo-mcp/mcp.env"
+if [ -e "$PERSONAL_ENV" ]; then
+  if [ ! -r "$PERSONAL_ENV" ]; then
+    echo "jira-tempo-mcp: личный env-файл существует, но нечитаем: $PERSONAL_ENV — проверь права доступа." >&2
+    exit 1
+  fi
+  while IFS='=' read -r pkey pvalue; do
+    pkey="${pkey#"${pkey%%[![:space:]]*}"}"
+    pkey="${pkey%"${pkey##*[![:space:]]}"}"
+    case "$pkey" in
+      ''|'#'*) continue ;;              # пустая строка или комментарий
+      [0-9]*) continue ;;               # не валидный идентификатор bash
+      *[![:alnum:]_]*) continue ;;      # KEY=VALUE-формат не соблюдён — строка пропускается
+    esac
+    if [ -n "$pvalue" ]; then
+      pvalue="${pvalue#"${pvalue%%[![:space:]]*}"}"
+      pvalue="${pvalue%"${pvalue##*[![:space:]]}"}"
+      if [ "${#pvalue}" -ge 2 ]; then
+        case "$pvalue" in
+          \"*\") pvalue="${pvalue#\"}"; pvalue="${pvalue%\"}" ;;
+          \'*\') pvalue="${pvalue#\'}"; pvalue="${pvalue%\'}" ;;
+        esac
+      fi
+    fi
+    export "$pkey=$pvalue"
+  done < "$PERSONAL_ENV"
+fi
 
 # --- ресолв бинаря: JTM_BIN → pipx → curl-инсталлер → PATH
 BIN=""
@@ -31,20 +71,77 @@ if [ -z "$BIN" ]; then
   BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
 fi
 
-# --- мягкая проверка версии найденного бинаря: работает и с другой версией, автообновления нет
-if [ -n "$BIN" ]; then
-  BIN_VER="$( "$BIN" --version 2>/dev/null || true )"
-  case "$BIN_VER" in
-    *'0.10.1'*) ;;
-    *) echo "jira-tempo-mcp: версия найденного бинаря (${BIN_VER:-неизвестна}) отличается от закреплённой 0.10.1 — работает, но при проблемах обнови установку (pipx upgrade jira-tempo-mcp / переустановка)." >&2 ;;
+# --- пин и venv-каталог: нужны и проверке версии, и само-лечению, и автозагрузке ниже
+PIN="0.10.1"
+DEST="${HOME:-}/.local/share/jira-tempo-mcp/.venv"
+
+# --- громкая ошибка с ручной инструкцией: единый путь выхода при неустранимой поломке
+manual_install_error() {
+  {
+    echo "jira-tempo-mcp: не найден работающий бинарь jira-tempo-mcp — плагин не вендорит сервер."
+    echo "Установка: pipx install jira-tempo-mcp   (или pip install jira-tempo-mcp),"
+    echo "либо официальный инсталлер:"
+    echo "  curl -fsSL https://raw.githubusercontent.com/Korrnals/jira-tempo-mcp/main/scripts/install.sh | bash"
+    echo "Пошагово — скилл jira-tempo-setup. Явное переопределение пути — env-переменная JTM_BIN."
+  } >&2
+  exit 1
+}
+
+# --- мягкая проверка версии: работает и с другой версией, автообновления нет
+warn_version_mismatch() {
+  case "$1" in
+    *"$PIN"*) ;;
+    *) echo "jira-tempo-mcp: версия найденного бинаря (${1:-неизвестна}) отличается от закреплённой $PIN — работает, но при проблемах обнови установку (pipx upgrade jira-tempo-mcp / переустановка)." >&2 ;;
   esac
+}
+
+# --- здоровье найденного бинаря: `--version` должен отработать с rc 0 и непустой строкой.
+# Сломанная установка (например, VS Code заспавнил лаунчер, пока pip ещё доустанавливал
+# пакет: console-script на месте, а модули — нет) даёт ненулевой rc или пустой вывод.
+if [ -n "$BIN" ]; then
+  BIN_RC=0
+  BIN_VER="$( "$BIN" --version 2>/dev/null )" || BIN_RC=$?
+  if [ "$BIN_RC" -eq 0 ] && [ -n "$BIN_VER" ]; then
+    # здоровый бинарь — мягкая проверка версии, как раньше
+    warn_version_mismatch "$BIN_VER"
+  else
+    case "$BIN" in
+      "$DEST"/*)
+        # Наш venv — лечим на месте: --clear пересоздаёт venv, точный пин ставит пакет заново.
+        echo "jira-tempo-mcp: найденный бинарь сломан — пересобираю venv…" >&2
+        if command -v flock >/dev/null 2>&1; then
+          exec 9>"${DEST}.lock"
+          flock 9 || :
+        fi
+        # Пока ждали блокировку, параллельный запуск мог уже вылечить venv — перепроверяем.
+        BIN_RC=0
+        BIN_VER="$( "$BIN" --version 2>/dev/null )" || BIN_RC=$?
+        if [ "$BIN_RC" -eq 0 ] && [ -n "$BIN_VER" ]; then
+          warn_version_mismatch "$BIN_VER"
+        elif python3 -m venv --clear "$DEST" \
+           && "$DEST/bin/python" -m pip install --quiet --disable-pip-version-check "jira-tempo-mcp==$PIN" \
+           && [ -x "$DEST/bin/jira-tempo-mcp" ] \
+           && BIN_VER="$( "$DEST/bin/jira-tempo-mcp" --version 2>/dev/null )" && [ -n "$BIN_VER" ]; then
+          # само-лечение удалось — продолжаем к exec
+          BIN="$DEST/bin/jira-tempo-mcp"
+          echo "jira-tempo-mcp: venv пересобран — само-лечение удалось (jira-tempo-mcp $PIN)." >&2
+          warn_version_mismatch "$BIN_VER"
+        else
+          manual_install_error
+        fi
+        ;;
+      *)
+        # Чужая установка (pipx/system/user) — не трогаем то, чем не владеем:
+        # лечить может только владелец установки; бинарь сломан — loud-ошибка.
+        echo "jira-tempo-mcp: найденный бинарь ($BIN) сломан, а установка чужая — лаунчер её не лечит." >&2
+        manual_install_error
+        ;;
+    esac
+  fi
 fi
 
 if [ -z "$BIN" ]; then
   # --- автозагрузка: бинарь не найден → устанавливаем сервер сами (плагин самодостаточен)
-  # Точный пин = версия сервера на PyPI; бампается вместе с релизом плагина при выходе новой версии сервера.
-  PIN="0.10.1"
-  DEST="${HOME:-}/.local/share/jira-tempo-mcp/.venv"
   mkdir -p "$(dirname "$DEST")"
   # Сериализация параллельных стартов лаунчера (flock есть не везде — отсутствие просто не блокирует).
   if command -v flock >/dev/null 2>&1; then
@@ -82,15 +179,40 @@ if [ -z "$BIN" ]; then
 fi
 
 if [ -z "$BIN" ]; then
-  {
-    echo "jira-tempo-mcp: не найден бинарь jira-tempo-mcp — плагин не вендорит сервер."
-    echo "Установка: pipx install jira-tempo-mcp   (или pip install jira-tempo-mcp),"
-    echo "либо официальный инсталлер:"
-    echo "  curl -fsSL https://raw.githubusercontent.com/Korrnals/jira-tempo-mcp/main/scripts/install.sh | bash"
-    echo "Пошагово — скилл jira-tempo-setup. Явное переопределение пути — env-переменная JTM_BIN."
-  } >&2
-  exit 1
+  manual_install_error
 fi
+
+# --- секреты через файлы (_FILE-паттерн): JIRA_PAT_FILE / TEMPO_API_TOKEN_FILE — пути
+# к файлам 0600 с сырым значением токена; значение читается cat прямо в переменную
+# процесса и никогда не попадает в argv или логи. Явное env-значение имеет приоритет.
+load_token_file() {  # $1 = базовая переменная, $2 = соответствующая _FILE переменная
+  local base_name="$1" file_name="$2"
+  local base_val="${!base_name:-}"
+  local file_val="${!file_name:-}"
+  if [ -z "$file_val" ]; then
+    return 0  # _FILE не задан — работает базовая переменная (или creds-gate отловит пустоту)
+  fi
+  if [ -n "$base_val" ]; then
+    echo "jira-tempo-mcp: заданы и $base_name, и $file_name — используется значение из $base_name (токен-файл проигнорирован)." >&2
+    return 0
+  fi
+  if [ ! -r "$file_val" ]; then
+    echo "jira-tempo-mcp: токен-файл $file_name указывает на несуществующий/нечитаемый путь: $file_val — проверь путь и права (0600)." >&2
+    exit 1
+  fi
+  local token=""
+  token="$( { cat "$file_val" 2>/dev/null || true; } | tr -d '\r\n' )"
+  # обрезать ведущие/хвостовые пробелы
+  token="${token#"${token%%[![:space:]]*}"}"
+  token="${token%"${token##*[![:space:]]}"}"
+  if [ -z "$token" ]; then
+    echo "jira-tempo-mcp: токен-файл $file_val пуст после обрезки переводов строк/пробелов — ожидается непустое значение." >&2
+    exit 1
+  fi
+  export "$base_name=$token"
+}
+load_token_file JIRA_PAT JIRA_PAT_FILE
+load_token_file TEMPO_API_TOKEN TEMPO_API_TOKEN_FILE
 
 # --- креды обязательны (приходят из окружения VS Code): fail-fast до старта сервера
 [ -n "${JIRA_BASE_URL:-}" ] && [ -n "${JIRA_USER:-}" ] && [ -n "${JIRA_PAT:-}" ] || {
