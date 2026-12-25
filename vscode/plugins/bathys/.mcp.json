@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "bathys": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/bathys}/mcp/run.sh\""
+      ]
+    }
+  }
+}

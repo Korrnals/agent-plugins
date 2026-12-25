@@ -1314,7 +1314,7 @@ KNOWN_CHANNELS = ("zcode", "vscode", "pi", "hermes", "qwen")
 # documented component, declared via the manifest 'hooks' key; gate 20 demands
 # the declaration). 'instructions' stays out — no documented zcode form (VG-4).
 ZCODE_INSTANCE_ALLOWED = {"agents", "commands", "skills", "hooks", "mcp", "mcp.json", "vendor", "assets", ".zcode-plugin"}
-VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", "plugin.json", "vendor"}
+VSCODE_INSTANCE_ALLOWED = {"com.github.copilot", "skills", "mcp", "mcp.json", ".mcp.json", "plugin.json", "vendor"}
 # pi: npm-publishable package (owner revision 15.12) — agents/prompts/extensions
 # are already whitelisted so the agent-conversion wave needs no whitelist change;
 # the pi grammar gate polices them instead. CHANGELOG.md feeds Pi's optional
