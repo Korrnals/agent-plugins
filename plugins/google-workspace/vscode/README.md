@@ -23,6 +23,11 @@ The bridge runs on **your machine** and listens on `http://localhost:3334/oauth/
 
 Install from the VS Code marketplace binding of this repo: Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins** → **Configure Marketplaces** → **Add Marketplace** → `https://github.com/Korrnals/agent-plugins`, then **Install** next to Google Workspace MCP and open a new chat.
 
+> **Шаг после установки плагина** (сборки VS Code, где инсталлятор сносит
+> точечный `.mcp.json`, а discovery читает только его):
+> `python3 ~/.copilot/installed-plugins/agent-plugins/google-workspace/mcp/vscode-mcp-bridge.py sync`
+> → перезагрузить окно. Снятие: та же команда с `remove` вместо `sync`.
+
 ## Requirements
 
 - bash + any Node.js runtime on `PATH` (or point `GW_NODE` at one).

@@ -10,6 +10,11 @@
 
 ## Setup (2 minutes)
 
+> **Шаг после установки плагина** (сборки VS Code, где инсталлятор сносит
+> точечный `.mcp.json`, а discovery читает только его):
+> `python3 ~/.copilot/installed-plugins/agent-plugins/vesma/mcp/vscode-mcp-bridge.py sync`
+> → перезагрузить окно. Снятие: та же команда с `remove` вместо `sync`.
+
 1. Point the plugin at your Vesma server (the local server plane is handled automatically by the bundled connector; for remote hosts, see the project docs).
 2. **Plugin Management → vesma → Configuration**:
    - `vesmaUrl` - the MCP endpoint (default `http://127.0.0.1:8789/mcp/`; use HTTPS for remote hosts);

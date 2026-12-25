@@ -67,6 +67,12 @@ Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** →
 `https://github.com/Korrnals/agent-plugins`.
 Затем **Install** у нужного плагина и новый чат.
 
+Если после установки плагина его MCP-серверы не появились (известная
+нестыковка сборки VS Code: инсталлятор плагинов сносит точечный
+`.mcp.json`, а discovery читает только его) — выполни шаг из README
+плагина: `python3 ~/.copilot/installed-plugins/agent-plugins/<плагин>/mcp/vscode-mcp-bridge.py sync`
+и перезагрузи окно (снятие — та же команда с `remove`).
+
 ### Pi
 
 Канал есть у **sculta** и **vesma** (skills + MCP, без агентов). Из клона
