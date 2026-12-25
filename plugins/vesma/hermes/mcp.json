@@ -3,7 +3,11 @@
   "mcpServers": {
     "vesma": {
       "type": "stdio",
-      "command": "./mcp/vesma-connector.sh",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/vesma\" \"$HOME/.hermes/agent-plugins/vesma\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/vesma-connector.sh\" ] && exec \"$d/mcp/vesma-connector.sh\"; done; echo \"vesma: vesma-connector.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/vesma, ~/.hermes/agent-plugins/vesma) — install the vesma plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
       "timeoutMs": 30000
     }
   }

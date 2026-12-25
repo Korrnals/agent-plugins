@@ -349,6 +349,34 @@ def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, to
         err(f"{rel}: server '{sname}' {what} '{val}': is not an existing file inside the root")
 
 
+# Shell-program launch form (MCP command portability doctrine): a server may
+# declare command="bash" with args=["-c", <program>] so a naive host that does
+# not resolve relative command paths from the plugin root still launches the
+# plugin's own launcher at runtime. The -c program is a shell program, NOT a
+# packaging path: its launcher path is variable-rooted by doctrine
+# (${PLUGIN_ROOT:-fallback} / $HOME/...), so the static file-existence check
+# does not apply; what is policed statically: no '..' traversal, and every
+# ${...} token must be PLUGIN_ROOT-rooted (bare token or bash :-default).
+# The runtime gate for this form is the naive-host spawn probe.
+SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{(PLUGIN_ROOT(?::-[^}]*)?)\}")
+
+
+def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str | None) -> bool:
+    """True (and validated) when this server is the bash -c shell-program form:
+    command == "bash", args == ["-c", <program string>]. Any other shape
+    returns False and the ordinary per-arg launch-path gate applies."""
+    if cmd.strip() != "bash" or len(args) != 2 or args[0] != "-c" or not isinstance(args[1], str):
+        return False
+    program = args[1]
+    if ".." in program:
+        err(f"{rel}: server '{sname}': '..' traversal in bash -c program is forbidden")
+    for tok in re.findall(r"\$\{[^}]*\}", program):
+        if SHELL_PROGRAM_TOKEN_RE.fullmatch(tok) is None:
+            err(f"{rel}: server '{sname}': foreign ${{...}} token '{tok}' in bash -c program — "
+                f"allowed: ${{PLUGIN_ROOT}} / ${{PLUGIN_ROOT:-default}}")
+    return True
+
+
 def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
     """Launch-path gate over mcpServers[*].command and args[] of one manifest."""
     if not manifest.exists():
@@ -379,6 +407,8 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
         args = srv.get("args")
         if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None and isinstance(cmd, str) and check_bash_c_program(rel, sname, cmd, args, token):
+            pass  # bash -c shell-program form — validated above, not as packaging paths
         elif args is not None:
             for i, arg in enumerate(args):
                 if isinstance(arg, str):
@@ -707,6 +737,51 @@ def check_zcode_composition(zdir: Path) -> None:
                 f"{uncovered} (declared: {sorted(covered)}) — composition drift (ADR-0003 gate 20)")
 
 
+# --- MCP command portability gate (never-again guard, ADR-0004) ---
+# A naive host spawns mcp.json 'command' as a bare PATH/cwd token and does NOT
+# resolve relative paths from the plugin root (VS Code Copilot log evidence:
+# {"program":"run.sh","error":"entity not found"}). The portable doctrine is
+# command="bash" + args=["-c", <self-locating program>]; PATH-looked-up bare
+# names (npx, bash, node) and the zcode channel's ${ZCODE_PLUGIN_ROOT} token
+# stay legal. This gate bans bare relative/absolute launch paths on every
+# harness surface so the VS Code regression class cannot return silently.
+PORTABLE_SURFACES = (
+    ("vscode/mcp.json", "mcpServers"),
+    ("pi/mcp.json", "mcpServers"),
+    ("hermes/mcp.json", "mcpServers"),
+    ("qwen/qwen-extension.json", "mcpServers"),
+    ("zcode/.zcode-plugin/plugin.json", "mcpServers"),
+)
+
+
+def check_mcp_command_portability(pack: Path) -> None:
+    for rel, key in PORTABLE_SURFACES:
+        manifest = pack / rel
+        if not manifest.is_file():
+            continue
+        d = load_json(manifest)
+        servers = (d or {}).get(key)
+        if not isinstance(servers, dict):
+            continue
+        base = f"plugins/{pack.name}/{rel}"
+        for sname, srv in servers.items():
+            if not isinstance(srv, dict):
+                continue
+            cmd = srv.get("command")
+            if isinstance(cmd, str) and (cmd.startswith("./") or cmd.startswith("../") or cmd.startswith("/")):
+                err(f"mcp-command-portability: {base} {sname} command {cmd}")
+            args = srv.get("args")
+            if not isinstance(args, list):
+                continue
+            for a in args:
+                if not isinstance(a, str):
+                    continue
+                if a.startswith("./") or a.startswith("../") or (
+                    a.endswith(".sh") and "/" in a and not a.startswith("$")
+                ):
+                    err(f"mcp-command-portability: {base} {sname} args {a}")
+
+
 # --- pi and hermes channels (phase 1 verified 2026-12-15, owner directive 15.12) ---
 
 ENV_PASSTHROUGH_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
@@ -796,6 +871,8 @@ def check_channel_launch_paths(manifest: Path, root: Path, token: str | None = N
         args = srv.get("args")
         if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None and isinstance(cmd, str) and check_bash_c_program(rel, sname, cmd, args, token):
+            pass  # bash -c shell-program form — validated above, not as packaging paths
         elif args is not None:
             for i, arg in enumerate(args):
                 if isinstance(arg, str):
@@ -1886,6 +1963,7 @@ def main() -> int:
         if not pack.is_dir():
             continue
         check_instance_layout(pack)
+        check_mcp_command_portability(pack)
         for inst_name in KNOWN_CHANNELS:
             inst = pack / inst_name
             if not inst.is_dir():

@@ -19,31 +19,31 @@
       "name": "bathys",
       "source": "bathys",
       "description": "Bathys deep research for VS Code Copilot: a local MCP search server that runs the whole deep-research pipeline itself - metasearch with dedup, two-tier extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the bathys-researcher agent and the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
-      "version": "0.15.0"
+      "version": "0.15.1"
     },
     {
       "name": "jira-tempo-mcp",
       "source": "jira-tempo-mcp",
       "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets in VS Code Copilot: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed (environment variables, see README).",
-      "version": "0.10.2"
+      "version": "0.10.3"
     },
     {
       "name": "google-workspace",
       "source": "google-workspace",
       "description": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) via Google's official remote MCP servers. OAuth handled by a bundled mcp-remote bridge; destructive tools disabled by default; per-tool toggles via GW_DISABLED_TOOLS in the env-file.",
-      "version": "0.1.5"
+      "version": "0.1.6"
     },
     {
       "name": "a2a-orchestrator",
       "source": "a2a-orchestrator",
       "description": "A2A agent-to-agent orchestration MCP server for VS Code Copilot: routes tasks between AI agents with structured handoff messages instead of full transcript forwarding. Enforces 6 routing checks (R1-R6: whitelist, loop prevention, depth/budget caps, Ed25519 signature verification, destructive-action consent), saga pattern for multi-chain dialogs, signed messages, multi-tenant isolation, WebSocket streaming, REST API wrapper and message search. Carries 11 MCP tools (send_a2a, create_saga, load_context, get_chain_status, get_saga_status, search_messages, external agent registration and more). Requires the a2a-orchestrator package installed on this machine (one-liner installer, see README).",
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "name": "vesma",
       "source": "vesma",
       "description": "Vesma agent memory: the full vesma-* memory-operations discipline set (checkpoints, recall-before-reread, tag contract, lossless compression, project code graph) synced from the canonical Vesma integration pack, plus the bundled MCP connector (mcp.json): on every connect it ensures the vesma CLI is installed and current, starts the local server plane when it is down, and bridges stdio to it. No plaintext tokens in harness configs — the CLI resolves authentication from its own store or the house token file.",
-      "version": "6.23.6"
+      "version": "6.23.7"
     },
     {
       "name": "sculta",

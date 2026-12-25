@@ -1,9 +1,13 @@
 {
   "name": "vesma",
-  "version": "6.23.6",
+  "version": "6.23.7",
   "mcpServers": {
     "vesma": {
-      "command": "./mcp/vesma-connector.sh",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.qwen/extensions/vesma\" \"$HOME/.qwen/extensions/installed/vesma\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/vesma-connector.sh\" ] && exec \"$d/mcp/vesma-connector.sh\"; done; echo \"vesma: vesma-connector.sh not found (tried PLUGIN_ROOT, ~/.qwen/extensions/vesma, ~/.qwen/extensions/installed/vesma) — install the vesma extension or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
       "discoveryTimeoutMs": 120000
     }
   },

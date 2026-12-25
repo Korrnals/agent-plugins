@@ -3,7 +3,11 @@
   "mcpServers": {
     "jira-tempo": {
       "type": "stdio",
-      "command": "./mcp/run.sh"
+      "command": "bash",
+      "args": [
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/jira-tempo-mcp}/mcp/run.sh\""
+      ]
     }
   }
 }

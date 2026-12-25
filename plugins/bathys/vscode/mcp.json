@@ -3,7 +3,11 @@
   "mcpServers": {
     "bathys": {
       "type": "stdio",
-      "command": "./mcp/run.sh"
+      "command": "bash",
+      "args": [
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/bathys}/mcp/run.sh\""
+      ]
     }
   }
 }
