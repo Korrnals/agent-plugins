@@ -1,7 +1,7 @@
 {
   "name": "gcw",
   "description": "GCW — General Coding Workflow: a full IT-team of Copilot agents (51 specialists), 136 workflow skills — 9 of them slash skills converted from the GCW prompt files. Built from the canonical GCW repository.",
-  "version": "0.56.1",
+  "version": "0.56.2",
   "keywords": [
     "team",
     "agents",

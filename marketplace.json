@@ -30,7 +30,7 @@
     {
       "name": "gcw",
       "source": "./plugins/gcw/zcode",
-      "version": "0.56.1",
+      "version": "0.56.2",
       "description": "GCW - General Coding Workflow: a full IT-team of 51 specialist agents across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE) with 127 workflow skills and 9 slash commands. Chief of Staff routes any task to the right senior; releases follow a disciplined release train. Source code and documentation: see the plugin homepage.",
       "displayName": "GCW IT-Team",
       "author": {
@@ -51,7 +51,7 @@
     {
       "name": "vesma",
       "source": "./plugins/vesma/zcode",
-      "version": "6.23.7",
+      "version": "6.23.8",
       "description": "Long-term memory for your agent: MCP connector to a self-hosted Vesma server (semantic memory with hybrid search, session checkpoints that survive compaction, project code graph, parallel-session awareness, lossless context compression) plus the full vesma-* skill set for memory discipline. Point it at your Vesma URL in the plugin Configuration below - everything else is automatic. Server project and documentation: see the plugin homepage.",
       "displayName": "Vesma Agent Memory",
       "author": {
