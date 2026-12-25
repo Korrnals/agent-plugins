@@ -737,6 +737,51 @@ def check_zcode_composition(zdir: Path) -> None:
                 f"{uncovered} (declared: {sorted(covered)}) — composition drift (ADR-0003 gate 20)")
 
 
+# --- MCP command portability gate (never-again guard, ADR-0004) ---
+# A naive host spawns mcp.json 'command' as a bare PATH/cwd token and does NOT
+# resolve relative paths from the plugin root (VS Code Copilot log evidence:
+# {"program":"run.sh","error":"entity not found"}). The portable doctrine is
+# command="bash" + args=["-c", <self-locating program>]; PATH-looked-up bare
+# names (npx, bash, node) and the zcode channel's ${ZCODE_PLUGIN_ROOT} token
+# stay legal. This gate bans bare relative/absolute launch paths on every
+# harness surface so the VS Code regression class cannot return silently.
+PORTABLE_SURFACES = (
+    ("vscode/mcp.json", "mcpServers"),
+    ("pi/mcp.json", "mcpServers"),
+    ("hermes/mcp.json", "mcpServers"),
+    ("qwen/qwen-extension.json", "mcpServers"),
+    ("zcode/.zcode-plugin/plugin.json", "mcpServers"),
+)
+
+
+def check_mcp_command_portability(pack: Path) -> None:
+    for rel, key in PORTABLE_SURFACES:
+        manifest = pack / rel
+        if not manifest.is_file():
+            continue
+        d = load_json(manifest)
+        servers = (d or {}).get(key)
+        if not isinstance(servers, dict):
+            continue
+        base = f"plugins/{pack.name}/{rel}"
+        for sname, srv in servers.items():
+            if not isinstance(srv, dict):
+                continue
+            cmd = srv.get("command")
+            if isinstance(cmd, str) and (cmd.startswith("./") or cmd.startswith("../") or cmd.startswith("/")):
+                err(f"mcp-command-portability: {base} {sname} command {cmd}")
+            args = srv.get("args")
+            if not isinstance(args, list):
+                continue
+            for a in args:
+                if not isinstance(a, str):
+                    continue
+                if a.startswith("./") or a.startswith("../") or (
+                    a.endswith(".sh") and "/" in a and not a.startswith("$")
+                ):
+                    err(f"mcp-command-portability: {base} {sname} args {a}")
+
+
 # --- pi and hermes channels (phase 1 verified 2026-12-15, owner directive 15.12) ---
 
 ENV_PASSTHROUGH_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
@@ -1918,6 +1963,7 @@ def main() -> int:
         if not pack.is_dir():
             continue
         check_instance_layout(pack)
+        check_mcp_command_portability(pack)
         for inst_name in KNOWN_CHANNELS:
             inst = pack / inst_name
             if not inst.is_dir():

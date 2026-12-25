@@ -4,14 +4,15 @@
     "vesma": {
       "command": "bash",
       "args": [
-        "./mcp/vesma-connector.sh"
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/vesma\" \"$HOME/.pi/plugins/vesma\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/vesma-connector.sh\" ] && exec \"$d/mcp/vesma-connector.sh\"; done; echo \"vesma: vesma-connector.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/vesma, ~/.pi/plugins/vesma) — install the vesma plugin or set PLUGIN_ROOT\" >&2; exit 1"
       ],
       "env": {
         "VESMA_URL": "${VESMA_URL}",
         "VESMA_TOKEN": "${VESMA_TOKEN}"
       },
       "timeout": 30,
-      "description": "Vesma agent memory connector: sync-on-connect shim over the vesma CLI stdio<->HTTP bridge. Resolve the script path against the installed package directory when merging (see README)."
+      "description": "Vesma agent memory connector: sync-on-connect shim over the vesma CLI stdio<->HTTP bridge. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
     }
   }
 }
