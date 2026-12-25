@@ -11,7 +11,7 @@
 ## Requirements
 
 - A self-hosted **Jira Server / Data Center** with **Tempo Timesheets** (Jira Cloud is not supported).
-- Python ≥ 3.11 and the `jira-tempo-mcp` package on this machine. The plugin does **not** vendor the server: its launcher resolves the binary in order `JTM_BIN` → pipx venv (`~/.local/pipx/venvs/jira-tempo-mcp/`) → the official curl-installer venv → `PATH`.
+- Python ≥ 3.11. The plugin is self-contained: it self-installs the `jira-tempo-mcp` server on first MCP start (server version pinned by the launcher, first start ~10–30 s) into `~/.local/share/jira-tempo-mcp/.venv`; the launcher first resolves an existing binary in order `JTM_BIN` → pipx venv (`~/.local/pipx/venvs/jira-tempo-mcp/`) → the official curl-installer venv → `PATH`.
 - A Jira **Personal Access Token**; a Tempo API token is optional (tempo-specific tools only).
 
 ## Setup (5 minutes)
@@ -47,7 +47,7 @@
 
 ## How the launcher works
 
-`mcp.json` starts the server as `command: ${PLUGIN_ROOT}/mcp/run.sh`. The launcher never vendors or downloads anything at MCP start: it resolves the installed `jira-tempo-mcp` binary (cascade above), checks the required credentials, and `exec`s `jira-tempo-mcp serve` - the stdio MCP mode of the package.
+`mcp.json` starts the server as `command: ${PLUGIN_ROOT}/mcp/run.sh`. The launcher resolves an installed `jira-tempo-mcp` binary (cascade above); when none is found, it self-installs the server on first start (version pinned by the launcher, ~10–30 s once) into `~/.local/share/jira-tempo-mcp/.venv`. It then checks the required credentials, and `exec`s `jira-tempo-mcp serve` - the stdio MCP mode of the package.
 
 ### Compatibility note (${PLUGIN_ROOT})
 

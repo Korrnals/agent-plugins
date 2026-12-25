@@ -11,7 +11,7 @@
 ## Requirements
 
 - A self-hosted **Jira Server / Data Center** with **Tempo Timesheets** (Jira Cloud is not supported).
-- Python ≥ 3.11 and the `jira-tempo-mcp` package on this machine. The plugin does **not** vendor the server: its launcher resolves the binary in order `JTM_BIN` → pipx venv (`~/.local/pipx/venvs/jira-tempo-mcp/`) → the official curl-installer venv → `PATH`.
+- Python ≥ 3.11. The plugin is self-contained: it self-installs the `jira-tempo-mcp` server on first MCP start (server version pinned by the launcher, first start ~10–30 s) into `~/.local/share/jira-tempo-mcp/.venv`; the launcher first resolves an existing binary in order `JTM_BIN` → pipx venv (`~/.local/pipx/venvs/jira-tempo-mcp/`) → the official curl-installer venv → `PATH`.
 - A Jira **Personal Access Token**; a Tempo API token is optional (tempo-specific tools only).
 
 ## Setup (5 minutes)
