@@ -1,10 +1,10 @@
 {
   "name": "jira-tempo-mcp",
-  "version": "0.10.1",
-  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
+  "version": "0.10.2",
+  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
   "description_i18n": {
-    "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Requires the jira-tempo-mcp package on this machine and a Jira Personal Access Token.",
-    "ru-RU": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: логирование работы с сводными комментариями, просмотр и агрегация ворклогов, генерация недельных / командных / по-задачных отчётов в txt/md/json, создание задач из шаблонов. Включает специалист-агента JTM: Jira Tempo Reports и скиллы setup / reports. Требует установленный на этой машине пакет jira-tempo-mcp и Personal Access Token Jira."
+    "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
+    "ru-RU": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: логирование работы с сводными комментариями, просмотр и агрегация ворклогов, генерация недельных / командных / по-задачных отчётов в txt/md/json, создание задач из шаблонов. Включает специалист-агента JTM: Jira Tempo Reports и скиллы setup / reports. Сам устанавливает сервер jira-tempo-mcp при первом старте MCP (нужен Python 3); требуется Personal Access Token Jira."
   },
   "author": {
     "name": "Korrnals"

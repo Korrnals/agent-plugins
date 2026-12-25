@@ -3,12 +3,14 @@
 # (self-hosted Jira + Tempo Timesheets). Вызывается ZCode как stdio
 # MCP-сервер: run.sh (без аргументов).
 #
-# Плагин НЕ вендорит сервер: лаунчер ресолвит установленную версию:
+# Плагин самодостаточен: при отсутствии бинаря устанавливает
+# jira-tempo-mcp==0.10.1 в $HOME/.local/share/jira-tempo-mcp/.venv
+# (первый запуск 10–30 с). Лаунчер ресолвит установленную версию:
 #   1. JTM_BIN (env-переопределение) — явный путь;
 #   2. pipx-установка: ~/.local/pipx/venvs/jira-tempo-mcp/bin/jira-tempo-mcp;
 #   3. официальный curl-инсталлер: ~/.local/share/jira-tempo-mcp/.venv/bin/jira-tempo-mcp;
 #   4. PATH (pip install jira-tempo-mcp и т.п.).
-# Если ничего не нашлось — понятная ошибка и отсылка к скиллу jira-tempo-setup.
+# Если и автозагрузка не удалась — понятная ошибка и отсылка к скиллу jira-tempo-setup.
 set -euo pipefail
 
 # Без readlink -f: BSD/macOS его не поддерживает; установленные плагины — реальные каталоги.
@@ -26,6 +28,56 @@ for cand in "${JTM_BIN:-}" \
 done
 if [ -z "$BIN" ]; then
   BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
+fi
+
+# --- мягкая проверка версии найденного бинаря: работает и с другой версией, автообновления нет
+if [ -n "$BIN" ]; then
+  BIN_VER="$( "$BIN" --version 2>/dev/null || true )"
+  case "$BIN_VER" in
+    *'0.10.1'*) ;;
+    *) echo "jira-tempo-mcp: версия найденного бинаря (${BIN_VER:-неизвестна}) отличается от закреплённой 0.10.1 — работает, но при проблемах обнови установку (pipx upgrade jira-tempo-mcp / переустановка)." >&2 ;;
+  esac
+fi
+
+if [ -z "$BIN" ]; then
+  # --- автозагрузка: бинарь не найден → устанавливаем сервер сами (плагин самодостаточен)
+  # Точный пин = версия сервера на PyPI; бампается вместе с релизом плагина при выходе новой версии сервера.
+  PIN="0.10.1"
+  DEST="${HOME:-}/.local/share/jira-tempo-mcp/.venv"
+  mkdir -p "$(dirname "$DEST")"
+  # Сериализация параллельных стартов лаунчера (flock есть не везде — отсутствие просто не блокирует).
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"${DEST}.lock"
+    flock 9 || :
+  fi
+  # Пока ждали блокировку, параллельный запуск мог уже всё установить — перепроверяем.
+  if [ -x "$DEST/bin/jira-tempo-mcp" ]; then
+    BIN="$DEST/bin/jira-tempo-mcp"
+  fi
+  if [ -z "$BIN" ]; then
+    echo "jira-tempo-mcp: бинарь не найден — устанавливаю jira-tempo-mcp==$PIN в $DEST (первый запуск занимает ~10–30 секунд)..." >&2
+    if python3 -m venv "$DEST" \
+       && "$DEST/bin/python" -m pip install --quiet --disable-pip-version-check "jira-tempo-mcp==$PIN" \
+       && [ -x "$DEST/bin/jira-tempo-mcp" ]; then
+      BIN="$DEST/bin/jira-tempo-mcp"
+    else
+      echo "jira-tempo-mcp: venv-установка не удалась — пробую pipx install..." >&2
+      if command -v pipx >/dev/null 2>&1 && pipx install "jira-tempo-mcp==$PIN"; then
+        BIN="${HOME:-}/.local/pipx/venvs/jira-tempo-mcp/bin/jira-tempo-mcp"
+        if [ ! -x "$BIN" ]; then
+          BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
+        fi
+      else
+        echo "jira-tempo-mcp: pipx недоступен или не сработал — пробую pip install --user..." >&2
+        if python3 -m pip install --user --break-system-packages "jira-tempo-mcp==$PIN"; then
+          BIN="$(python3 -m site --user-base 2>/dev/null || true)/bin/jira-tempo-mcp"
+          if [ ! -x "$BIN" ]; then
+            BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
+          fi
+        fi
+      fi
+    fi
+  fi
 fi
 
 if [ -z "$BIN" ]; then
