@@ -349,6 +349,34 @@ def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, to
         err(f"{rel}: server '{sname}' {what} '{val}': is not an existing file inside the root")
 
 
+# Shell-program launch form (MCP command portability doctrine): a server may
+# declare command="bash" with args=["-c", <program>] so a naive host that does
+# not resolve relative command paths from the plugin root still launches the
+# plugin's own launcher at runtime. The -c program is a shell program, NOT a
+# packaging path: its launcher path is variable-rooted by doctrine
+# (${PLUGIN_ROOT:-fallback} / $HOME/...), so the static file-existence check
+# does not apply; what is policed statically: no '..' traversal, and every
+# ${...} token must be PLUGIN_ROOT-rooted (bare token or bash :-default).
+# The runtime gate for this form is the naive-host spawn probe.
+SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{(PLUGIN_ROOT(?::-[^}]*)?)\}")
+
+
+def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str | None) -> bool:
+    """True (and validated) when this server is the bash -c shell-program form:
+    command == "bash", args == ["-c", <program string>]. Any other shape
+    returns False and the ordinary per-arg launch-path gate applies."""
+    if cmd.strip() != "bash" or len(args) != 2 or args[0] != "-c" or not isinstance(args[1], str):
+        return False
+    program = args[1]
+    if ".." in program:
+        err(f"{rel}: server '{sname}': '..' traversal in bash -c program is forbidden")
+    for tok in re.findall(r"\$\{[^}]*\}", program):
+        if SHELL_PROGRAM_TOKEN_RE.fullmatch(tok) is None:
+            err(f"{rel}: server '{sname}': foreign ${{...}} token '{tok}' in bash -c program — "
+                f"allowed: ${{PLUGIN_ROOT}} / ${{PLUGIN_ROOT:-default}}")
+    return True
+
+
 def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
     """Launch-path gate over mcpServers[*].command and args[] of one manifest."""
     if not manifest.exists():
@@ -379,6 +407,8 @@ def check_launch_paths(manifest: Path, root: Path, token: str | None) -> None:
         args = srv.get("args")
         if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None and isinstance(cmd, str) and check_bash_c_program(rel, sname, cmd, args, token):
+            pass  # bash -c shell-program form — validated above, not as packaging paths
         elif args is not None:
             for i, arg in enumerate(args):
                 if isinstance(arg, str):
@@ -796,6 +826,8 @@ def check_channel_launch_paths(manifest: Path, root: Path, token: str | None = N
         args = srv.get("args")
         if args is not None and not isinstance(args, list):
             err(f"{rel}: server '{sname}': args must be an array")
+        elif args is not None and isinstance(cmd, str) and check_bash_c_program(rel, sname, cmd, args, token):
+            pass  # bash -c shell-program form — validated above, not as packaging paths
         elif args is not None:
             for i, arg in enumerate(args):
                 if isinstance(arg, str):

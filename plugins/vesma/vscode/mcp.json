@@ -3,7 +3,11 @@
   "mcpServers": {
     "vesma": {
       "type": "stdio",
-      "command": "./mcp/vesma-connector.sh",
+      "command": "bash",
+      "args": [
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/vesma}/mcp/vesma-connector.sh\""
+      ],
       "timeoutMs": 30000
     }
   }

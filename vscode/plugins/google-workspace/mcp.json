@@ -3,66 +3,84 @@
   "mcpServers": {
     "gmail": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "gmail"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"gmail\""
+      ],
+      "timeoutMs": 120000
     },
     "drive": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "drive"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"drive\""
+      ],
+      "timeoutMs": 120000
     },
     "calendar": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "calendar"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"calendar\""
+      ],
+      "timeoutMs": 120000
     },
     "docs": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "docs"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"docs\""
+      ],
+      "timeoutMs": 120000
     },
     "sheets": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "sheets"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"sheets\""
+      ],
+      "timeoutMs": 120000
     },
     "slides": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "slides"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"slides\""
+      ],
+      "timeoutMs": 120000
     },
     "chat": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "chat"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"chat\""
+      ],
+      "timeoutMs": 120000
     },
     "tasks": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "tasks"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"tasks\""
+      ],
+      "timeoutMs": 120000
     },
     "people": {
       "type": "stdio",
-      "command": "${PLUGIN_ROOT}/mcp/run.sh",
+      "command": "bash",
       "args": [
-        "people"
-      ]
+        "-c",
+        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"people\""
+      ],
+      "timeoutMs": 120000
     }
   }
 }
