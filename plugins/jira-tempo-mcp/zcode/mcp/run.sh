@@ -5,7 +5,9 @@
 #
 # Плагин самодостаточен: при отсутствии бинаря устанавливает
 # jira-tempo-mcp==0.10.1 в $HOME/.local/share/jira-tempo-mcp/.venv
-# (первый запуск 10–30 с). Лаунчер ресолвит установленную версию:
+# (первый запуск 10–30 с), а сломанную установку (лаунчер заспавнен,
+# пока pip ещё не доехал) — пересобирает на месте (--clear + точный пин).
+# Лаунчер ресолвит установленную версию:
 #   1. JTM_BIN (env-переопределение) — явный путь;
 #   2. pipx-установка: ~/.local/pipx/venvs/jira-tempo-mcp/bin/jira-tempo-mcp;
 #   3. официальный curl-инсталлер: ~/.local/share/jira-tempo-mcp/.venv/bin/jira-tempo-mcp;
@@ -30,20 +32,75 @@ if [ -z "$BIN" ]; then
   BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
 fi
 
-# --- мягкая проверка версии найденного бинаря: работает и с другой версией, автообновления нет
-if [ -n "$BIN" ]; then
-  BIN_VER="$( "$BIN" --version 2>/dev/null || true )"
-  case "$BIN_VER" in
-    *'0.10.1'*) ;;
-    *) echo "jira-tempo-mcp: версия найденного бинаря (${BIN_VER:-неизвестна}) отличается от закреплённой 0.10.1 — работает, но при проблемах обнови установку (pipx upgrade jira-tempo-mcp / переустановка)." >&2 ;;
+# --- пин и venv-каталог: нужны и проверке версии, и само-лечению, и автозагрузке ниже
+PIN="0.10.1"
+DEST="${HOME:-}/.local/share/jira-tempo-mcp/.venv"
+
+# --- громкая ошибка с ручной инструкцией: единый путь выхода при неустранимой поломке
+manual_install_error() {
+  echo "jira-tempo-mcp: не найден работающий бинарь jira-tempo-mcp — плагин не вендорит сервер." >&2
+  echo "Установка: pipx install jira-tempo-mcp   (или pip install jira-tempo-mcp)," >&2
+  echo "либо официальный инсталлер:" >&2
+  echo "  curl -fsSL https://raw.githubusercontent.com/Korrnals/jira-tempo-mcp/main/scripts/install.sh | bash" >&2
+  echo "Пошагово — скилл jira-tempo-setup." >&2
+  exit 1
+}
+
+# --- мягкая проверка версии: работает и с другой версией, автообновления нет
+warn_version_mismatch() {
+  case "$1" in
+    *"$PIN"*) ;;
+    *) echo "jira-tempo-mcp: версия найденного бинаря (${1:-неизвестна}) отличается от закреплённой $PIN — работает, но при проблемах обнови установку (pipx upgrade jira-tempo-mcp / переустановка)." >&2 ;;
   esac
+}
+
+# --- здоровье найденного бинаря: `--version` должен отработать с rc 0 и непустой строкой.
+# Сломанная установка (например, харнес заспавнил лаунчер, пока pip ещё доустанавливал
+# пакет: console-script на месте, а модули — нет) даёт ненулевой rc или пустой вывод.
+if [ -n "$BIN" ]; then
+  BIN_RC=0
+  BIN_VER="$( "$BIN" --version 2>/dev/null )" || BIN_RC=$?
+  if [ "$BIN_RC" -eq 0 ] && [ -n "$BIN_VER" ]; then
+    # здоровый бинарь — мягкая проверка версии, как раньше
+    warn_version_mismatch "$BIN_VER"
+  else
+    case "$BIN" in
+      "$DEST"/*)
+        # Наш venv — лечим на месте: --clear пересоздаёт venv, точный пин ставит пакет заново.
+        echo "jira-tempo-mcp: найденный бинарь сломан — пересобираю venv…" >&2
+        if command -v flock >/dev/null 2>&1; then
+          exec 9>"${DEST}.lock"
+          flock 9 || :
+        fi
+        # Пока ждали блокировку, параллельный запуск мог уже вылечить venv — перепроверяем.
+        BIN_RC=0
+        BIN_VER="$( "$BIN" --version 2>/dev/null )" || BIN_RC=$?
+        if [ "$BIN_RC" -eq 0 ] && [ -n "$BIN_VER" ]; then
+          warn_version_mismatch "$BIN_VER"
+        elif python3 -m venv --clear "$DEST" \
+           && "$DEST/bin/python" -m pip install --quiet --disable-pip-version-check "jira-tempo-mcp==$PIN" \
+           && [ -x "$DEST/bin/jira-tempo-mcp" ] \
+           && BIN_VER="$( "$DEST/bin/jira-tempo-mcp" --version 2>/dev/null )" && [ -n "$BIN_VER" ]; then
+          # само-лечение удалось — продолжаем к exec
+          BIN="$DEST/bin/jira-tempo-mcp"
+          echo "jira-tempo-mcp: venv пересобран — само-лечение удалось (jira-tempo-mcp $PIN)." >&2
+          warn_version_mismatch "$BIN_VER"
+        else
+          manual_install_error
+        fi
+        ;;
+      *)
+        # Чужая установка (pipx/system/user) — не трогаем то, чем не владеем:
+        # лечить может только владелец установки; бинарь сломан — loud-ошибка.
+        echo "jira-tempo-mcp: найденный бинарь ($BIN) сломан, а установка чужая — лаунчер её не лечит." >&2
+        manual_install_error
+        ;;
+    esac
+  fi
 fi
 
 if [ -z "$BIN" ]; then
   # --- автозагрузка: бинарь не найден → устанавливаем сервер сами (плагин самодостаточен)
-  # Точный пин = версия сервера на PyPI; бампается вместе с релизом плагина при выходе новой версии сервера.
-  PIN="0.10.1"
-  DEST="${HOME:-}/.local/share/jira-tempo-mcp/.venv"
   mkdir -p "$(dirname "$DEST")"
   # Сериализация параллельных стартов лаунчера (flock есть не везде — отсутствие просто не блокирует).
   if command -v flock >/dev/null 2>&1; then
@@ -81,12 +138,7 @@ if [ -z "$BIN" ]; then
 fi
 
 if [ -z "$BIN" ]; then
-  echo "jira-tempo-mcp: не найден бинарь jira-tempo-mcp — плагин не вендорит сервер." >&2
-  echo "Установка: pipx install jira-tempo-mcp   (или pip install jira-tempo-mcp)," >&2
-  echo "либо официальный инсталлер:" >&2
-  echo "  curl -fsSL https://raw.githubusercontent.com/Korrnals/jira-tempo-mcp/main/scripts/install.sh | bash" >&2
-  echo "Пошагово — скилл jira-tempo-setup." >&2
-  exit 1
+  manual_install_error
 fi
 
 # --- креды обязательны (приходят из настроек плагина): fail-fast до старта сервера
