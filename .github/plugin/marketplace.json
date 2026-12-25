@@ -2,7 +2,7 @@
   "name": "agent-plugins",
   "metadata": {
     "description": "Korrnals agent plugins marketplace — seven community plugins for VS Code",
-    "version": "0.56.1",
+    "version": "0.56.2",
     "pluginRoot": "./vscode/plugins"
   },
   "owner": {
@@ -13,7 +13,7 @@
       "name": "gcw",
       "source": "gcw",
       "description": "GCW — General Coding Workflow: a full IT-team of Copilot agents (51 specialists), 136 workflow skills — 9 of them slash skills converted from the GCW prompt files. Built from the canonical GCW repository.",
-      "version": "0.56.1"
+      "version": "0.56.2"
     },
     {
       "name": "bathys",
@@ -43,7 +43,7 @@
       "name": "vesma",
       "source": "vesma",
       "description": "Vesma agent memory: the full vesma-* memory-operations discipline set (checkpoints, recall-before-reread, tag contract, lossless compression, project code graph) synced from the canonical Vesma integration pack, plus the bundled MCP connector (mcp.json): on every connect it ensures the vesma CLI is installed and current, starts the local server plane when it is down, and bridges stdio to it. No plaintext tokens in harness configs — the CLI resolves authentication from its own store or the house token file.",
-      "version": "6.23.7"
+      "version": "6.23.8"
     },
     {
       "name": "sculta",
