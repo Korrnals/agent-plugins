@@ -13,10 +13,48 @@
 #   3. официальный curl-инсталлер: ~/.local/share/jira-tempo-mcp/.venv/bin/jira-tempo-mcp;
 #   4. PATH (pip install jira-tempo-mcp и т.п.).
 # Если и автозагрузка не удалась — понятная ошибка и отсылка к скиллу jira-tempo-setup.
+# Секреты можно передавать файлами: JIRA_PAT_FILE / TEMPO_API_TOKEN_FILE — пути к
+# файлам 0600; значения читаются в переменные процесса и никогда не попадают в argv/логи.
+# Личный конфиг (переживает обновления плагина, в отличие от файлов payload):
+#   ~/.config/jira-tempo-mcp/mcp.env — строки KEY=VALUE, #комментарии, значения в кавычках;
+#   парсится без eval/source, экспортируется в окружение до проверки кредов.
 set -euo pipefail
 
 # Без readlink -f: BSD/macOS его не поддерживает; установленные плагины — реальные каталоги.
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# --- личный env-файл: ~/.config/jira-tempo-mcp/mcp.env — конфиг, ПЕРЕЖИВАЮЩИЙ обновления
+# плагина (файлы payload перезаписываются при обновлении, личный конфиг живёт вне payload).
+# Формат: строки KEY=VALUE; пустые строки и #комментарии пропускаются; VALUE может быть
+# в двойных/одинарных кавычках; неизвестные ключи просто экспортируются дальше.
+# Парс вручную (while read), БЕЗ eval и БЕЗ source — файл не может исполнить код.
+PERSONAL_ENV="${HOME:-}/.config/jira-tempo-mcp/mcp.env"
+if [ -e "$PERSONAL_ENV" ]; then
+  if [ ! -r "$PERSONAL_ENV" ]; then
+    echo "jira-tempo-mcp: личный env-файл существует, но нечитаем: $PERSONAL_ENV — проверь права доступа." >&2
+    exit 1
+  fi
+  while IFS='=' read -r pkey pvalue; do
+    pkey="${pkey#"${pkey%%[![:space:]]*}"}"
+    pkey="${pkey%"${pkey##*[![:space:]]}"}"
+    case "$pkey" in
+      ''|'#'*) continue ;;              # пустая строка или комментарий
+      [0-9]*) continue ;;               # не валидный идентификатор bash
+      *[![:alnum:]_]*) continue ;;      # KEY=VALUE-формат не соблюдён — строка пропускается
+    esac
+    if [ -n "$pvalue" ]; then
+      pvalue="${pvalue#"${pvalue%%[![:space:]]*}"}"
+      pvalue="${pvalue%"${pvalue##*[![:space:]]}"}"
+      if [ "${#pvalue}" -ge 2 ]; then
+        case "$pvalue" in
+          \"*\") pvalue="${pvalue#\"}"; pvalue="${pvalue%\"}" ;;
+          \'*\') pvalue="${pvalue#\'}"; pvalue="${pvalue%\'}" ;;
+        esac
+      fi
+    fi
+    export "$pkey=$pvalue"
+  done < "$PERSONAL_ENV"
+fi
 
 # --- ресолв бинаря: JTM_BIN → pipx → curl-инсталлер → PATH
 BIN=""
@@ -140,6 +178,38 @@ fi
 if [ -z "$BIN" ]; then
   manual_install_error
 fi
+
+# --- секреты через файлы (_FILE-паттерн): JIRA_PAT_FILE / TEMPO_API_TOKEN_FILE — пути
+# к файлам 0600 с сырым значением токена; значение читается cat прямо в переменную
+# процесса и никогда не попадает в argv или логи. Явное env-значение имеет приоритет.
+load_token_file() {  # $1 = базовая переменная, $2 = соответствующая _FILE переменная
+  local base_name="$1" file_name="$2"
+  local base_val="${!base_name:-}"
+  local file_val="${!file_name:-}"
+  if [ -z "$file_val" ]; then
+    return 0  # _FILE не задан — работает базовая переменная (или creds-gate отловит пустоту)
+  fi
+  if [ -n "$base_val" ]; then
+    echo "jira-tempo-mcp: заданы и $base_name, и $file_name — используется значение из $base_name (токен-файл проигнорирован)." >&2
+    return 0
+  fi
+  if [ ! -r "$file_val" ]; then
+    echo "jira-tempo-mcp: токен-файл $file_name указывает на несуществующий/нечитаемый путь: $file_val — проверь путь и права (0600)." >&2
+    exit 1
+  fi
+  local token=""
+  token="$( { cat "$file_val" 2>/dev/null || true; } | tr -d '\r\n' )"
+  # обрезать ведущие/хвостовые пробелы
+  token="${token#"${token%%[![:space:]]*}"}"
+  token="${token%"${token##*[![:space:]]}"}"
+  if [ -z "$token" ]; then
+    echo "jira-tempo-mcp: токен-файл $file_val пуст после обрезки переводов строк/пробелов — ожидается непустое значение." >&2
+    exit 1
+  fi
+  export "$base_name=$token"
+}
+load_token_file JIRA_PAT JIRA_PAT_FILE
+load_token_file TEMPO_API_TOKEN TEMPO_API_TOKEN_FILE
 
 # --- креды обязательны (приходят из настроек плагина): fail-fast до старта сервера
 [ -n "${JIRA_BASE_URL:-}" ] && [ -n "${JIRA_USER:-}" ] && [ -n "${JIRA_PAT:-}" ] || {
