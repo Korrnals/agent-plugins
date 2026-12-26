@@ -1,6 +1,6 @@
 {
   "name": "@korrnals/vesma",
-  "version": "6.23.10",
+  "version": "6.23.11",
   "description": "Vesma agent memory: MCP connector for a self-hosted Vesma server (long-term memory, project graph, awareness) plus the full vesma-* skill set for memory operations discipline.",
   "keywords": [
     "pi-package",

@@ -20,6 +20,12 @@
 #   парсится без eval/source, экспортируется в окружение до проверки кредов.
 set -euo pipefail
 
+# --- санитайзер окружения python (archcom D9, условие 3): host-слои не должны
+# протекать в серверный процесс и в self-bootstrap venv; PYTHONNOUSERSITE=1
+# отсекает сломанный user-site слой python3.14 на этой машине.
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
+export PYTHONNOUSERSITE=1
+
 # Переменная окружения называется PLUGIN_DIR, чтобы не затирать PLUGIN_ROOT,
 # который VS Code может передавать серверному процессу.
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -165,15 +171,10 @@ if [ -z "$BIN" ]; then
         if [ ! -x "$BIN" ]; then
           BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
         fi
-      else
-        echo "jira-tempo-mcp: pipx недоступен или не сработал — пробую pip install --user..." >&2
-        if python3 -m pip install --user --break-system-packages "jira-tempo-mcp==$PIN"; then
-          BIN="$(python3 -m site --user-base 2>/dev/null || true)/bin/jira-tempo-mcp"
-          if [ ! -x "$BIN" ]; then
-            BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
-          fi
-        fi
       fi
+      # pip install --user --break-system-packages удалён (archcom D9, условие 4): писал
+      # вне границы плагина и дал сломанный shim на PEP-668 externally-managed python3.14.
+      # Цепочка автозагрузки теперь: venv → pipx → громкая ручная ошибка (manual_install_error).
     fi
   fi
 fi
@@ -228,6 +229,20 @@ load_token_file TEMPO_API_TOKEN TEMPO_API_TOKEN_FILE
 # --- TEMPO_API_TOKEN пуст → предупреждение (не fail): Jira-ворклоги работают и без Tempo-тулзов
 if [ -z "${TEMPO_API_TOKEN:-}" ]; then
   echo "jira-tempo-mcp: TEMPO_API_TOKEN пуст — tempo-специфичные тулзы будут недоступны (Jira-ворклоги и отчёты работают). Экспортируй TEMPO_API_TOKEN, если нужен Tempo API." >&2
+fi
+
+# --- самопроверка контейнера (archcom D9, условие 2): при инжектированном PLUGIN_ROOT
+# лаунчер обязан лежать внутри него — иначе симлинк/переезд/чужой харнес, громкий отказ.
+# PLUGIN_ROOT не задан (например, dot-файл с :-фолбэком) — проверка молча пропускается.
+if [ -n "${PLUGIN_ROOT:-}" ]; then
+  SELF="$(realpath "${BASH_SOURCE[0]}")"
+  case "${SELF}/" in
+    "$(realpath "${PLUGIN_ROOT}")"/*) ;;
+    *)
+      echo "jira-tempo-mcp: лаунчер (${SELF}) вне PLUGIN_ROOT=$(realpath "${PLUGIN_ROOT}") — отказ: симлинк/переезд/чужой харнес (D9, vendor bug #3, docs/adr/0005)." >&2
+      exit 1
+      ;;
+  esac
 fi
 
 # --- бинарь стартует stdio-сервер в MCP-режиме (subcommand serve; CLI без аргументов делает то же)

@@ -6,7 +6,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/jira-tempo-mcp}/mcp/run.sh\""
+        "exec \"${PLUGIN_ROOT:?D9: PLUGIN_ROOT not injected by host — vendor bug #3 (docs/adr/0005)}/mcp/run.sh\""
       ]
     }
   }

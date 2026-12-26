@@ -1,0 +1,79 @@
+# ADR 0006: VS Code plugin-MCP lifecycle (containment-conformant launcher commands)
+
+## Status
+
+Accepted — 2026-12-26 (archcom session on the VS Code plugin-MCP lifecycle; verdict recommend, mandatory conditions folded into the tree before this ADR landed; chair: GCW: Tech Lead). Adjacent to ADR-0005 — supersedes its command form on the undotted VS Code surface only; every other surface and convention of ADR-0005 stands. Amendments land as new ADRs.
+
+## Context
+
+The VS Code fork build (verified 2026-12-26) carries two inconsistencies that break the plugin-MCP lifecycle end to end:
+
+1. **The installer entity-walker drops files it does not recognise.** Dot-prefixed `.mcp.json` files and unknown files in plugin subdirectories do not survive install — the payload-embedded `mcp/vscode-mcp-bridge.py` did not survive. The failure is silent: the installer logs only `Best-effort plugin preparation skipped: 1` and completes "successfully".
+2. **Discovery and containment disagree about which file to read.** MCP discovery reads only the dot-prefixed `.mcp.json` for Copilot/Claude formats, while the Agent-Plugins-format undotted `mcp.json` goes through the containment validator. ADR-0005's vscode form (`bash -c exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/<p>}/mcp/run.sh"`) carried a host-absolute fallback; the validator reads the `$HOME` segment as a path escaping the plugin source directory and rejects the whole block — runtime string:
+
+   > `Ignoring marketplace.mcpServers for plugin "X": path "Y" escapes the plugin source directory`
+
+   The plugin installs, the server never spawns, and nothing names the cause.
+
+Two further constraints shaped the committee's conditions:
+
+- **The spawn-during-install race** (the v0.1.7 self-heal context, carried forward from ADR-0005): the host may spawn the launcher while the first-run bootstrap is still mid-flight — a half-installed venv whose console script exists but whose modules do not. The launcher treats this as an expected state, not an error, and heals it in place.
+- **The `pip --user --break-system-packages` fallback** wrote outside the plugin boundary and produced a broken console-script shim on PEP-668 externally-managed python3.14 — a foreign installation the launcher rightly refuses to mutate, so the failure was unhealable.
+
+## Decision
+
+Three decisions, all landed in the tree (commits `170db3f`, `dbf60fb`):
+
+### 1. The pure `${PLUGIN_ROOT}` command form — five VS Code payloads
+
+The undotted `mcp.json` of the five VS Code payloads (`jira-tempo-mcp`, `bathys`, `a2a-orchestrator`, `google-workspace`, `vesma`) and their wrapper mirrors carry the pure token form — no host-path fallback:
+
+```json
+"args": ["-c", "exec \"${PLUGIN_ROOT}/mcp/run.sh\""]
+```
+
+(`vesma` execs `mcp/vesma-connector.sh`; `google-workspace` keeps its folded per-service args after the launcher path.) `${PLUGIN_ROOT}` is the reserved, host-injected token of Agent Plugins 1.0 — documented in the format table and backed by the schema env contract; both vendor mechanisms (string interpolation and env injection) make the pure form work. Any host path in the payload file risks containment rejection, so the undotted file stays pure. The dot-prefixed `.mcp.json` files keep the `${PLUGIN_ROOT:-…}` fallback form — they are inert for this build's discovery and serve other readers; the two files diverge by design from this decision on.
+
+### 2. jira-tempo-mcp launcher hardening — the archcom mandatory conditions
+
+- **Tripwire.** The exec line becomes `exec "${PLUGIN_ROOT:?D9: PLUGIN_ROOT not injected by host — vendor bug #3 (docs/adr/0005)}/mcp/run.sh"`: on unset `PLUGIN_ROOT` bash prints that named, greppable message to stderr and exits non-zero (probe: rc=127) instead of a silent `No such file`. The tripwire lives in the `mcp.json` exec line, not in `run.sh` — a `:?` guard inside the launcher would break the dot-file `:-` fallback path. The other four payloads carry the pure form without the tripwire; rollout there is an open owner call.
+- **Self-containment.** When `PLUGIN_ROOT` is injected, the launcher verifies that `realpath "${BASH_SOURCE[0]}"` lies inside `realpath "${PLUGIN_ROOT}"` and refuses loudly (exit 1) otherwise — a symlink, a move, or a foreign harness. Unset → the check is silently skipped (the dot-file invocation path).
+- **Sanitizer.** `unset PYTHONHOME PYTHONPATH VIRTUAL_ENV` + `export PYTHONNOUSERSITE=1` at the top of both launcher variants (vscode and zcode): host python layers must not leak into the server process or the self-bootstrap venv.
+- **Bootstrap chain.** The `pip install --user --break-system-packages` fallback is removed from both variants. Final chain: venv → pipx → loud named manual-fix error. `flock` and the `--version` health probe are kept.
+
+### 3. The payload-embedded bridge — diagnostic utility, ownership by server name
+
+The payload-embedded `mcp/vscode-mcp-bridge.py` (all five payloads and mirrors, byte-identical) keeps `sync`/`status`/`remove`. Ownership keys on **server name** — the names declared in the sibling undotted `mcp.json`; the pure render carries no path for a substring mark, and a foreign entry is any name outside our set (stale-ours included), never touched. The render writes the pure `${PLUGIN_ROOT}` form, so a tripwire payload renders clean with no host path in user-level entries.
+
+The bridge is documented as a **diagnostic/escape utility, not the primary channel**: the primary channel is the vendor's own Agent-Plugins discovery. A manual bridge run would violate the zero-steps doctrine and — on a build that drops unknown files — the script may not even be present post-install.
+
+## Alternatives considered
+
+| Alternative | Rejection |
+|---|---|
+| `$HOME`-fallback form (ADR-0005's vscode form) | The containment validator reads the `$HOME` segment as a path escaping the plugin source directory → the whole `mcpServers` block is rejected and the skip is silent. |
+| Relative `./mcp/run.sh` form | The naive host resolves `command` from an arbitrary cwd → `entity not found` (the ADR-0005 root cause). |
+| `$(pwd)` fallback | Reproduces the cwd failure (spawn cwd is not the plugin dir) and adds foreign-launcher execution risk — a same-named launcher earlier on PATH would run instead. |
+| `pip --user` bootstrap fallback | Writes outside the plugin boundary; produced a broken shim on PEP-668 externally-managed python3.14; the resulting state is unhealable (foreign installation). |
+| `mcp-config.json` bridge as the **primary** channel | Violates the zero-steps doctrine (manual run required); the bridge file survives uninstall = rudiments; double registration once the vendor fixes discovery. Kept as diagnostics only. |
+| Copilot-format conversion (drop `$schema`, ship plain Copilot format) | Tested 2026-12-25: a local-source install produced an inconsistent tree — inconclusive. The path is closed pending vendor input; the shipped payloads keep the Agent-Plugins schema marker. |
+
+## Consequences
+
+- **On builds that resolve/inject `${PLUGIN_ROOT}`** (both vendor mechanisms): install-works-uninstall-clean with zero manual steps — discovery, containment validation, and spawn all driven by the payload alone.
+- **On this build pending vendor confirmation:** the tripwire turns the previous silent skip into a loud named failure — the stderr message names the defect and carries the `vendor bug #3` escalation handle. Uninstall-clean is preserved either way.
+- **The spawn-during-install race stays handled inside the launcher** (flock + health probe + in-place venv rebuild), not by host coordination; the sanitizer and the absolute-exec-path contract keep the spawned process independent of host python layers.
+- **Permanent guards in `tools/validate.py`:**
+  - the `mcp-command-portability` gate stays ERROR-level over all plugins × five surfaces, and `SHELL_PROGRAM_TOKEN_RE` now accepts the `:?` tripwire token alongside bare and `:-` forms;
+  - `.mcp.json` stays whitelisted in `VSCODE_INSTANCE_ALLOWED` — dot-file readers remain legal;
+  - the `$schema` requirement gate keeps every vscode `plugin.json` pinned to the Agent-Plugins schema.
+- **The shipped truth on the schema marker:** the five shipped vscode payloads retain the Agent-Plugins `$schema` marker and its semantics; only the containment-conformant command form and the launcher hardening changed here. The marker-drop experiment on this branch was tested and closed without adoption — the marker stays.
+- **Open owner calls carried forward:** tripwire rollout to the other four payloads (a one-line change each, gate-clean under the extended token regex); the vendor escalation dossier (issue pending).
+
+## References
+
+- **ADR-0005** «MCP command portability» — this repo (`docs/adr/0005-mcp-command-portability.md`): adjacent; the bash -c convention, the naive-host root cause, the portability gate. The undotted vscode form is superseded here; all other surfaces stand.
+- Archcom protocol 2026-12-26 (team-local, outside the repo): `~/.gcw/architectural-committee/2026-12-26-vscode-plugin-mcp-lifecycle.md`.
+- Vendor escalation dossier — pending (issue not yet filed; launcher stderr carries the `vendor bug #3` handle in the meantime).
+- Plugin docs — agent-plugin-reference: format table and the reserved env contract (`PLUGIN_ROOT` / `PLUGIN_DATA` host injection).
+- Source commits on this branch: `170db3f` (pure `${PLUGIN_ROOT}` form, x5) and `dbf60fb` (tripwire, containment, sanitizer, pip-fallback removal, bridge ownership by server name).

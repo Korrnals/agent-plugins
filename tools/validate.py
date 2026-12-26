@@ -356,9 +356,10 @@ def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, to
 # packaging path: its launcher path is variable-rooted by doctrine
 # (${PLUGIN_ROOT:-fallback} / $HOME/...), so the static file-existence check
 # does not apply; what is policed statically: no '..' traversal, and every
-# ${...} token must be PLUGIN_ROOT-rooted (bare token or bash :-default).
+# ${...} token must be PLUGIN_ROOT-rooted (bare token, bash :-default, or the
+# D9 :?tripwire whose message names the missing host injection).
 # The runtime gate for this form is the naive-host spawn probe.
-SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{(PLUGIN_ROOT(?::-[^}]*)?)\}")
+SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{(PLUGIN_ROOT(?::[-?][^}]*)?)\}")
 
 
 def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str | None) -> bool:
@@ -373,7 +374,7 @@ def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str 
     for tok in re.findall(r"\$\{[^}]*\}", program):
         if SHELL_PROGRAM_TOKEN_RE.fullmatch(tok) is None:
             err(f"{rel}: server '{sname}': foreign ${{...}} token '{tok}' in bash -c program — "
-                f"allowed: ${{PLUGIN_ROOT}} / ${{PLUGIN_ROOT:-default}}")
+                f"allowed: ${{PLUGIN_ROOT}} / ${{PLUGIN_ROOT:-default}} / ${{PLUGIN_ROOT:?tripwire message}}")
     return True
 
 
