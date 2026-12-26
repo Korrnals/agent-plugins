@@ -1,0 +1,155 @@
+name: Sync upstream and notify hub
+
+# D10 owner directive — wrong-nebula/sculta fork mirror (deployed to the FORK
+# Korrnals/sculta, never to wrong-nebula). Keeps the fork current with the
+# third-party upstream and fires the same upstream-released notify the owned
+# repos send, so the hub's upstream-currency-audit treats sculta like the rest.
+#
+# The fork's only job is to carry the trigger: the hub audit still reads npm
+# (registry.npmjs.org/sculta-3d) as sculta's source of truth.
+#
+# CAVEAT (GitHub platform): scheduled workflows on a repository with no
+# activity for 60 days are auto-disabled. Mitigations: (a) every real sync
+# creates commits/tags/releases = repository activity, so a live upstream
+# keeps this schedule alive; (b) the hub's daily 06:00 UTC audit sweep is the
+# safety net — it reads npm directly and would still detect drift if this
+# workflow ever went stale.
+
+on:
+  schedule:
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect latest upstream release
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o upstream-release.json -w '%{http_code}' \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/wrong-nebula/sculta/releases/latest)
+          if [ "$code" = "404" ]; then
+            echo "no releases published on wrong-nebula/sculta yet — nothing to sync"
+            exit 0
+          fi
+          if [ "$code" != "200" ]; then
+            echo "::error::upstream releases/latest returned HTTP $code (expected 200)" >&2
+            cat upstream-release.json >&2 || true
+            exit 1
+          fi
+          TAG=$(jq -r .tag_name upstream-release.json)
+          RELEASE_URL=$(jq -r .html_url upstream-release.json)
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "::error::upstream release object has no tag_name" >&2
+            exit 1
+          fi
+          # TAG / RELEASE_URL are single-line -> GITHUB_ENV is safe; name/body
+          # can be MULTILINE and stay in upstream-release.json (persisted in
+          # the job workspace) — read there in the release-create step
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_URL=$RELEASE_URL" >> "$GITHUB_ENV"
+          echo "upstream latest release: $TAG ($RELEASE_URL)"
+
+      - name: Skip when the fork already carries this tag
+        run: |
+          set -euo pipefail
+          # checked BEFORE fetching upstream refs, so upstream tags fetched in
+          # the next step cannot false-positive as "fork already has it"
+          if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
+            echo "fork already has tag ${TAG} — no new upstream release, exiting"
+            exit 0
+          fi
+          echo "tag ${TAG} is new for the fork — syncing"
+
+      - name: Fetch upstream
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/wrong-nebula/sculta.git
+          git fetch upstream --tags --force
+
+      - name: Merge upstream/main into the fork default branch
+        run: |
+          set -euo pipefail
+          BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          echo "syncing upstream/main into ${BRANCH}"
+          if git merge --ff-only upstream/main 2>/dev/null; then
+            echo "fast-forwarded ${BRANCH} to upstream/main"
+          else
+            git merge --no-ff -m "Merge upstream sculta ${TAG} (upstream/main)" upstream/main
+            echo "merge commit created on ${BRANCH}"
+          fi
+          echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
+
+      - name: Push branch and copy the release tag
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:${BRANCH}"
+          # the upstream fetch brought refs/tags/${TAG} locally pointing at the
+          # upstream sha; the fork's tag must mark the fork's own sync state
+          git tag -d "${TAG}" || true
+          git tag "${TAG}" HEAD
+          git push origin "refs/tags/${TAG}"
+
+      - name: Create the fork release
+        run: |
+          set -euo pipefail
+          # name/body come from the upstream release object persisted earlier
+          # (multiline-safe via jq, not GITHUB_ENV)
+          release_name=$(jq -r '.name // empty' upstream-release.json)
+          [ -z "$release_name" ] && release_name="$TAG"
+          release_body=$(jq -r '.body // empty' upstream-release.json)
+          [ -z "$release_body" ] && release_body="Mirror of upstream release ${TAG} (wrong-nebula/sculta)."
+          payload=$(jq -n \
+            --arg tag "$TAG" \
+            --arg name "$release_name" \
+            --arg body "$release_body" \
+            '{tag_name: $tag, name: $name, body: $body}')
+          code=$(curl -sS -o fork-release.json -w '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/Korrnals/sculta/releases \
+            --data "$payload")
+          if [ "$code" != "201" ]; then
+            echo "::error::fork release creation returned HTTP $code (expected 201)" >&2
+            cat fork-release.json >&2 || true
+            exit 1
+          fi
+          echo "fork release published: $TAG"
+
+      - name: Notify hub (repository_dispatch upstream-released)
+        env:
+          HUB_NOTIFY_TOKEN: ${{ secrets.HUB_NOTIFY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HUB_NOTIFY_TOKEN:-}" ]; then
+            echo "::error::HUB_NOTIFY_TOKEN is not set on this fork — add it as an Actions secret (fine-grained PAT with contents:write on Korrnals/agent-plugins); see DEPLOY.md in the hub repo" >&2
+            exit 1
+          fi
+          payload=$(jq -n \
+            --arg version "$TAG" \
+            --arg url "$RELEASE_URL" \
+            '{event_type:"upstream-released", client_payload:{plugin:"sculta", version:$version, release_url:$url}}')
+          http_code=$(curl -sS -o /tmp/dispatch-response.txt -w '%{http_code}' \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${HUB_NOTIFY_TOKEN}" \
+            https://api.github.com/repos/Korrnals/agent-plugins/dispatches \
+            --data "$payload")
+          echo "dispatch response body:" >&2
+          cat /tmp/dispatch-response.txt >&2 || true
+          if [ "$http_code" != "204" ]; then
+            echo "::error::repository_dispatch failed: HTTP $http_code (expected 204). Check HUB_NOTIFY_TOKEN validity/expiry and its contents:write scope on Korrnals/agent-plugins." >&2
+            exit 1
+          fi
+          echo "repository_dispatch delivered (HTTP 204) — hub plugin 'sculta', upstream release $RELEASE_URL"
