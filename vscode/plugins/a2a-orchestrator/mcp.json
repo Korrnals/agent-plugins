@@ -6,7 +6,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/a2a-orchestrator}/mcp/run.sh\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\""
       ]
     }
   }

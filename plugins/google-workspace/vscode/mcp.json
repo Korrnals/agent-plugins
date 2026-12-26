@@ -6,7 +6,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"gmail\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"gmail\""
       ],
       "timeoutMs": 120000
     },
@@ -15,7 +15,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"drive\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"drive\""
       ],
       "timeoutMs": 120000
     },
@@ -24,7 +24,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"calendar\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"calendar\""
       ],
       "timeoutMs": 120000
     },
@@ -33,7 +33,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"docs\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"docs\""
       ],
       "timeoutMs": 120000
     },
@@ -42,7 +42,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"sheets\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"sheets\""
       ],
       "timeoutMs": 120000
     },
@@ -51,7 +51,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"slides\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"slides\""
       ],
       "timeoutMs": 120000
     },
@@ -60,7 +60,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"chat\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"chat\""
       ],
       "timeoutMs": 120000
     },
@@ -69,7 +69,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"tasks\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"tasks\""
       ],
       "timeoutMs": 120000
     },
@@ -78,7 +78,7 @@
       "command": "bash",
       "args": [
         "-c",
-        "exec \"${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/agent-plugins/google-workspace}/mcp/run.sh\" \"people\""
+        "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"people\""
       ],
       "timeoutMs": 120000
     }

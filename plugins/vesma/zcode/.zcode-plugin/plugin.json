@@ -1,6 +1,6 @@
 {
   "name": "vesma",
-  "version": "6.23.10",
+  "version": "6.23.11",
   "description": "Vesma agent memory: MCP connector for a self-hosted Vesma server (long-term memory, project graph, awareness), the full vesma-* skill set for memory operations discipline and two memory-hygiene subagents (vesma-curator, vesma-processor).",
   "description_i18n": {
     "en": "Vesma agent memory: MCP connector for a self-hosted Vesma server (long-term memory, project graph, awareness), the full vesma-* skill set for memory operations discipline and two memory-hygiene subagents (vesma-curator, vesma-processor).",

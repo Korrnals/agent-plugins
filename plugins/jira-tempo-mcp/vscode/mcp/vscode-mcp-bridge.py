@@ -140,9 +140,10 @@ def is_ours(entry, plugin, rendered=None):
 def render(entry, plugin):
     """The bridged form for one payload entry.
 
-    bash -c portable form -> canonical exec line (launcher extracted from the
-    payload's own fallback path, original extra args folded after it); any
-    other shape (plain command like npx) -> copied through verbatim.
+    bash -c portable form (fallback path or the pure ${PLUGIN_ROOT} token)
+    -> canonical exec line (launcher extracted from the payload's own
+    program, original extra args folded after it); any other shape (plain
+    command like npx) -> copied through verbatim.
     """
     prog = program_of(entry)
     launcher = None
@@ -152,6 +153,12 @@ def render(entry, plugin):
             rest = prog[idx + len("agent-plugins/" + plugin):].lstrip("}")
             if rest.startswith("/"):
                 launcher = rest.split('"', 1)[0].lstrip("/")
+        if launcher is None:
+            # pure reserved-token form (containment-validator conformant):
+            # exec "${PLUGIN_ROOT}/mcp/run.sh" — no host path in the payload.
+            idx = prog.find("${PLUGIN_ROOT}")
+            if idx != -1 and prog[idx + len("${PLUGIN_ROOT}"):].startswith("/"):
+                launcher = prog[idx + len("${PLUGIN_ROOT}"):].split('"', 1)[0].lstrip("/")
     if not launcher:
         return dict(entry)  # plain command form: verbatim passthrough
     folded = ""
@@ -276,6 +283,8 @@ def self_test():
             "fixt": {"type": "stdio", "command": "bash", "args": ["-c",
                 'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
                 'agent-plugins/fixt}/mcp/run.sh"']},
+            "fixtpure": {"type": "stdio", "command": "bash", "args": ["-c",
+                'exec "${PLUGIN_ROOT}/mcp/run.sh"']},
             "fixtnpx": {"type": "stdio", "command": "npx", "args": ["-y", "fixt-srv"],
                         "env": {"FIXT_MODE": "stdio"}},
         }}
@@ -293,7 +302,12 @@ def self_test():
         lines = capture(cmd_sync, root, target)
         cfg = json.loads(target.read_text(encoding="utf-8"))
         servers = cfg[KEY]
-        check("sync bridges own servers", "fixt" in servers and "fixtnpx" in servers)
+        check("sync bridges own servers",
+              "fixt" in servers and "fixtnpx" in servers and "fixtpure" in servers)
+        check("pure-token payload renders fallback form",
+              servers.get("fixtpure", {}).get("args", ["", ""])[1]
+              == 'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
+                 'agent-plugins/fixt}/mcp/run.sh"')
         check("command renders with installed-dir name",
               servers.get("fixt", {}).get("args", ["", ""])[1]
               == 'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
@@ -307,9 +321,9 @@ def self_test():
         lines2 = capture(cmd_sync, root, target)
         cfg2 = json.loads(target.read_text(encoding="utf-8"))
         check("re-sync idempotent (all unchanged, no bridged)",
-              sum(1 for ln in lines2 if ln.startswith("unchanged:")) == 2
+              sum(1 for ln in lines2 if ln.startswith("unchanged:")) == 3
               and not any(ln.startswith("bridged:") for ln in lines2))
-        check("no dupes", len(cfg2[KEY]) == 4)
+        check("no dupes", len(cfg2[KEY]) == 5)
         check("no write when unchanged (no new backup)",
               len(list(target.parent.glob(target.name + ".bak-*"))) == 1)
 
@@ -329,7 +343,7 @@ def self_test():
         cfg4 = json.loads(target.read_text(encoding="utf-8"))
         check("remove drops only ours",
               "fixt" not in cfg4[KEY] and "fixtnpx" not in cfg4[KEY]
-              and "playwright" in cfg4[KEY])
+              and "fixtpure" not in cfg4[KEY] and "playwright" in cfg4[KEY])
         check("remove keeps foreign", "kept foreign: playwright" in lines4)
 
         bad = tmp / "home" / "broken.json"
