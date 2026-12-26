@@ -15,10 +15,11 @@ One command after every plugin install/update:
     python3 ~/.copilot/installed-plugins/agent-plugins/<plugin>/mcp/vscode-mcp-bridge.py sync
 
 Modes: sync (default) | status | remove.  Target: ~/.copilot/mcp-config.json
-(override with --target).  Guarantees: idempotent (re-sync = no write); only
-entries whose -c program carries `agent-plugins/<this-plugin>/` count as ours,
-foreign entries are reported and never modified; `<target>.bak-<UTC>` backup
-before the first mutation of a run; writes go through temp file + rename;
+(override with --target).  Guarantees: idempotent (re-sync = no write);
+ownership is by SERVER NAME (archcom D9) — the names declared in the sibling
+mcp.json are ours and are written in the D9-pure ${PLUGIN_ROOT} form; entries
+with other names are foreign: reported and never modified; `<target>.bak-<UTC>`
+backup before the first mutation of a run; writes go through temp file + rename;
 unreadable/invalid target JSON = loud error, exit 1, no write; no eval —
 payload values pass through untouched and `${input:...}` / `${env:...}`
 placeholders (and any secret-looking values) are never printed.
@@ -36,7 +37,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 KEY = "mcpServers"
-INSTALLED = "$HOME/.copilot/installed-plugins/agent-plugins/"
 
 
 class BridgeError(Exception):
@@ -115,33 +115,11 @@ def program_of(entry):
     return None
 
 
-def is_ours(entry, plugin, rendered=None):
-    """Ours = the -c program references this plugin's installed dir.
-
-    The portable form closes the ${PLUGIN_ROOT:-...} fallback brace right
-    after the plugin name (`agent-plugins/<p>}/mcp/...`), so both `/` and
-    `}` count as boundaries.  Verbatim passthrough copies (plain commands
-    like npx carry no program mark) are recognized by exact equality with
-    what this payload renders for the same server name — conservative: a
-    foreign entry that differs in any value never matches.
-    """
-    prog = program_of(entry)
-    if prog:
-        needle = "agent-plugins/" + plugin
-        idx = prog.find(needle)
-        while idx != -1:
-            end = idx + len(needle)
-            if end < len(prog) and prog[end] in "}/":
-                return True
-            idx = prog.find(needle, idx + 1)
-    return rendered is not None and entry == rendered
-
-
 def render(entry, plugin):
     """The bridged form for one payload entry.
 
-    bash -c portable form (fallback path or the pure ${PLUGIN_ROOT} token)
-    -> canonical exec line (launcher extracted from the payload's own
+    bash -c portable form (fallback path, bare or :?tripwired ${PLUGIN_ROOT})
+    -> the D9-pure exec line (launcher extracted from the payload's own
     program, original extra args folded after it); any other shape (plain
     command like npx) -> copied through verbatim.
     """
@@ -154,11 +132,14 @@ def render(entry, plugin):
             if rest.startswith("/"):
                 launcher = rest.split('"', 1)[0].lstrip("/")
         if launcher is None:
-            # pure reserved-token form (containment-validator conformant):
-            # exec "${PLUGIN_ROOT}/mcp/run.sh" — no host path in the payload.
-            idx = prog.find("${PLUGIN_ROOT}")
-            if idx != -1 and prog[idx + len("${PLUGIN_ROOT}"):].startswith("/"):
-                launcher = prog[idx + len("${PLUGIN_ROOT}"):].split('"', 1)[0].lstrip("/")
+            # ${PLUGIN_ROOT in any bash expansion form: bare, :-fallback or
+            # :?tripwire (D9) — locate the token start, then skip to its
+            # closing brace (the tripwire message itself carries no braces).
+            idx = prog.find("${PLUGIN_ROOT")
+            if idx != -1:
+                end = prog.find("}", idx)
+                if end != -1 and prog[end + 1:].startswith("/"):
+                    launcher = prog[end + 1:].split('"', 1)[0].lstrip("/")
     if not launcher:
         return dict(entry)  # plain command form: verbatim passthrough
     folded = ""
@@ -166,7 +147,10 @@ def render(entry, plugin):
     idx = prog.find(marker)
     if idx != -1:
         folded = prog[idx + len(marker):].strip()
-    bridged = 'exec "${PLUGIN_ROOT:-' + INSTALLED + plugin + "}/" + launcher + '"'
+    # D9-pure render: the user-level entry stays token-pure — the host
+    # injects PLUGIN_ROOT (interpolation or env), and if it ever fails to,
+    # the launcher-side tripwire makes that LOUD instead of silent.
+    bridged = 'exec "${PLUGIN_ROOT}/' + launcher + '"'
     if folded:
         bridged += " " + folded
     return {"type": "stdio", "command": "bash", "args": ["-c", bridged], "tools": ["*"]}
@@ -187,24 +171,16 @@ def cmd_sync(root, target, out=print):
             changed = True
             bridged += 1
             out(f"bridged: {name}")
-        elif is_ours(existing, plugin, entry):
-            if existing == entry:
-                unchanged += 1
-                out(f"unchanged: {name}")
-            else:
-                servers[name] = entry
-                changed = True
-                bridged += 1
-                out(f"bridged: {name} (updated in place)")
+        elif existing == entry:
+            unchanged += 1
+            out(f"unchanged: {name}")
         else:
-            kept_foreign += 1
-            out(f"kept foreign: {name} (name collision with a non-plugin entry)")
-    for name, entry in servers.items():
-        if name in payload:
-            continue
-        if is_ours(entry, plugin):
-            out(f"kept ours: {name} (stale; not in payload, run remove to clean)")
-        else:
+            servers[name] = entry
+            changed = True
+            bridged += 1
+            out(f"bridged: {name} (updated in place)")
+    for name in sorted(servers):
+        if name not in payload:
             kept_foreign += 1
             out(f"kept foreign: {name}")
     if changed:
@@ -223,11 +199,11 @@ def cmd_remove(root, target, out=print):
         return 0
     config = load_target(target)
     servers = config[KEY]
+    payload_names = set(payload)
     removed = kept_foreign = 0
     changed = False
     for name in sorted(list(servers)):
-        rendered = render(payload[name], plugin) if name in payload else None
-        if is_ours(servers[name], plugin, rendered):
+        if name in payload_names:
             del servers[name]
             changed = True
             removed += 1
@@ -248,15 +224,15 @@ def cmd_status(root, target, out=print):
     payload = payload_servers(root)
     servers = load_target(target)[KEY]
     for name in sorted(payload):
+        entry = render(payload[name], plugin)
         existing = servers.get(name)
         if existing is None:
             out(f"not bridged: {name}")
-        elif is_ours(existing, plugin, render(payload[name], plugin)):
-            prog = program_of(existing)
-            out(f"bridged: {name} -> {(prog or existing.get('command', '?')).strip()[:70]}")
+        elif existing == entry:
+            out(f"bridged: {name} -> {entry['args'][1][:70]}")
         else:
-            out(f"name taken by foreign entry: {name}")
-    ours = sum(1 for e in servers.values() if is_ours(e, plugin))
+            out(f"bridged: {name} -> {(program_of(existing) or existing.get('command', '?')).strip()[:70]} (OUTDATED — run sync)")
+    ours = sum(1 for n in servers if n in payload)
     out(f"target: {target} — {len(servers)} servers, {ours} ours ({plugin})")
     return 0
 
@@ -279,10 +255,10 @@ def self_test():
         root = tmp / "installed" / "agent-plugins" / "fixt"
         (root / "mcp").mkdir(parents=True)
         (root / "mcp" / "run.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+        tripwire = ('exec "${PLUGIN_ROOT:?D9: PLUGIN_ROOT not injected by host'
+                    ' — vendor bug #3 (docs/adr/0005)}/mcp/run.sh"')
         payload = {KEY: {
-            "fixt": {"type": "stdio", "command": "bash", "args": ["-c",
-                'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
-                'agent-plugins/fixt}/mcp/run.sh"']},
+            "fixt": {"type": "stdio", "command": "bash", "args": ["-c", tripwire]},
             "fixtpure": {"type": "stdio", "command": "bash", "args": ["-c",
                 'exec "${PLUGIN_ROOT}/mcp/run.sh"']},
             "fixtnpx": {"type": "stdio", "command": "npx", "args": ["-y", "fixt-srv"],
@@ -296,6 +272,9 @@ def self_test():
             "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp"]},
             "tokened": {"type": "stdio", "command": "npx",
                         "args": ["-y", "svc", "--token", placeholder]},
+            # name collision: by the D9 name-ownership rule an entry carrying
+            # OUR server name is ours — sync replaces it in place.
+            "fixt": {"type": "stdio", "command": "nope", "args": ["-c", "exit 1"]},
         }}
         target.write_text(json.dumps(foreign, indent=2) + "\n", encoding="utf-8")
 
@@ -304,16 +283,18 @@ def self_test():
         servers = cfg[KEY]
         check("sync bridges own servers",
               "fixt" in servers and "fixtnpx" in servers and "fixtpure" in servers)
-        check("pure-token payload renders fallback form",
-              servers.get("fixtpure", {}).get("args", ["", ""])[1]
-              == 'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
-                 'agent-plugins/fixt}/mcp/run.sh"')
-        check("command renders with installed-dir name",
-              servers.get("fixt", {}).get("args", ["", ""])[1]
-              == 'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
-                 'agent-plugins/fixt}/mcp/run.sh"')
+        check("name-owned collision replaced in place",
+              any(ln.startswith("bridged: fixt (updated in place)") for ln in lines)
+              and servers["fixt"].get("command") == "bash")
+        check("render is D9-pure: ${PLUGIN_ROOT} in, no host path",
+              '${PLUGIN_ROOT}' in servers["fixt"]["args"][1]
+              and '${PLUGIN_ROOT}' in servers["fixtpure"]["args"][1]
+              and "$HOME" not in json.dumps([servers["fixt"], servers["fixtpure"]])
+              and "${HOME}" not in json.dumps([servers["fixt"], servers["fixtpure"]]))
+        check("tripwire payload renders clean pure form",
+              servers["fixt"]["args"][1] == 'exec "${PLUGIN_ROOT}/mcp/run.sh"')
         check("plain command copied verbatim", servers.get("fixtnpx") == payload[KEY]["fixtnpx"])
-        check("foreign kept", "kept foreign: playwright" in lines and "kept foreign: tokened" in lines)
+        check("foreign kept by name", "kept foreign: playwright" in lines and "kept foreign: tokened" in lines)
         check("placeholder passes through untouched", placeholder in json.dumps(servers.get("tokened")))
         check("placeholder never printed", not any(placeholder in ln for ln in lines))
         check("backup exists", len(list(target.parent.glob(target.name + ".bak-*"))) == 1)
@@ -327,15 +308,16 @@ def self_test():
         check("no write when unchanged (no new backup)",
               len(list(target.parent.glob(target.name + ".bak-*"))) == 1)
 
-        payload[KEY]["fixt"]["args"] = ["-c",
-            'exec "${PLUGIN_ROOT:-$HOME/.copilot/installed-plugins/'
-            'agent-plugins/fixt}/mcp/run.sh" "--pin 2"']
+        payload[KEY]["fixt"]["args"] = ["-c", tripwire.replace(
+            '/mcp/run.sh"', '/mcp/run.sh" "--pin 2"')]
         (root / "mcp.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         lines3 = capture(cmd_sync, root, target)
         cfg3 = json.loads(target.read_text(encoding="utf-8"))
-        check("payload change updates entry",
+        check("payload change updates entry (folded args, still pure)",
               cfg3[KEY]["fixt"]["args"][1].endswith('" "--pin 2"')
-              and any(ln.startswith("bridged: fixt") for ln in lines3))
+              and '${PLUGIN_ROOT}' in cfg3[KEY]["fixt"]["args"][1]
+              and "$HOME" not in cfg3[KEY]["fixt"]["args"][1]
+              and any(ln.startswith("bridged: fixt (updated in place)") for ln in lines3))
         check("update writes a new backup",
               len(list(target.parent.glob(target.name + ".bak-*"))) == 2)
 

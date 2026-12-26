@@ -20,6 +20,12 @@
 #   парсится без eval/source, экспортируется в окружение до проверки кредов.
 set -euo pipefail
 
+# --- санитайзер окружения python (archcom D9, условие 3): host-слои не должны
+# протекать в серверный процесс и в self-bootstrap venv; PYTHONNOUSERSITE=1
+# отсекает сломанный user-site слой python3.14 на этой машине.
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
+export PYTHONNOUSERSITE=1
+
 # Без readlink -f: BSD/macOS его не поддерживает; установленные плагины — реальные каталоги.
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -162,15 +168,10 @@ if [ -z "$BIN" ]; then
         if [ ! -x "$BIN" ]; then
           BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
         fi
-      else
-        echo "jira-tempo-mcp: pipx недоступен или не сработал — пробую pip install --user..." >&2
-        if python3 -m pip install --user --break-system-packages "jira-tempo-mcp==$PIN"; then
-          BIN="$(python3 -m site --user-base 2>/dev/null || true)/bin/jira-tempo-mcp"
-          if [ ! -x "$BIN" ]; then
-            BIN="$(command -v jira-tempo-mcp 2>/dev/null || true)"
-          fi
-        fi
       fi
+      # pip install --user --break-system-packages удалён (archcom D9, условие 4): писал
+      # вне границы плагина и дал сломанный shim на PEP-668 externally-managed python3.14.
+      # Цепочка автозагрузки теперь: venv → pipx → громкая ручная ошибка (manual_install_error).
     fi
   fi
 fi
