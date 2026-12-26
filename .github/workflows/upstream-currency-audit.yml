@@ -1,0 +1,333 @@
+name: Upstream currency audit
+
+# D10 — replaces manual upstream-currency audits with event-driven triggers.
+#
+#   schedule             daily 06:00 UTC sweep of every hub plugin
+#   repository_dispatch  upstream-released events from owned upstream repos
+#                        (notify-hub.yml; payload: plugin, version, release_url)
+#   workflow_dispatch    manual audit, optionally scoped to one plugin and/or
+#                        with a synthetic upstream version override (no
+#                        registry lookup — for testing the drift path)
+#
+# Drift handling (see tools/upstream_currency.py):
+#   - one tracking issue per plugin, idempotent by title prefix
+#     "[currency-drift] <plugin> " (existing issue: title + body refreshed,
+#     re-detection comment added — no close/reopen churn)
+#   - plugins in AUTO_LABEL_BUMP (sculta only — unpinned-npx engine) get an
+#     automatic label-only PR on branch currency-auto/<plugin>-<upstream>;
+#     content syncs for every other plugin remain release-train work.
+#
+# Exit-code contract of the processing step: 3 when the audit contains
+# uncertain rows (network-error / no-release / unmapped — an incomplete audit
+# must be visible), 0 otherwise. Drift itself does NOT fail the job: the
+# tracking issue / auto-PR is the designed signal.
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  repository_dispatch:
+    types: [upstream-released]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Hub plugin name to audit (empty = all)"
+        required: false
+        default: ""
+      version:
+        description: "Upstream version override for <plugin> (requires plugin; skips registry lookup)"
+        required: false
+        default: ""
+
+permissions:
+  issues: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-currency-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run upstream currency audit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_PLUGIN: ${{ github.event.client_payload.plugin || github.event.inputs.plugin || '' }}
+          INPUT_VERSION: ${{ github.event.client_payload.version || github.event.inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          rc=0
+          if [ -n "$INPUT_VERSION" ]; then
+            if [ -z "$INPUT_PLUGIN" ]; then
+              echo "::error::workflow_dispatch: 'version' input requires 'plugin'"
+              exit 1
+            fi
+            echo "mode: version override for $INPUT_PLUGIN = $INPUT_VERSION (no registry lookup)"
+            INPUT_PLUGIN="$INPUT_PLUGIN" INPUT_VERSION="$INPUT_VERSION" python3 - << 'PYEOF'
+          import json, os
+          json.dump(
+              {
+                  "mode": "override",
+                  "plugin": os.environ["INPUT_PLUGIN"].strip(),
+                  "version": os.environ["INPUT_VERSION"].strip(),
+                  "results": [],
+              },
+              open("currency-audit.json", "w"),
+          )
+          open("currency-audit.exit", "w").write("0")
+          PYEOF
+          elif [ -n "$INPUT_PLUGIN" ]; then
+            echo "mode: single-plugin audit ($INPUT_PLUGIN)"
+            python3 tools/upstream_currency.py check "$INPUT_PLUGIN" --json > currency-audit.json || rc=$?
+            echo "$rc" > currency-audit.exit
+          else
+            echo "mode: full audit"
+            python3 tools/upstream_currency.py audit --json > currency-audit.json || rc=$?
+            echo "$rc" > currency-audit.exit
+          fi
+          echo "audit exit code: $rc (0 no drift / 2 drift / 3 uncertain / 1 tool error)"
+          cat currency-audit.json
+
+      - name: Process drift (tracking issues + label-only auto PRs)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TRIGGER_NAME: ${{ github.event_name }}
+          RELEASE_URL: ${{ github.event.client_payload.release_url || '' }}
+          INPUT_PLUGIN: ${{ github.event.client_payload.plugin || github.event.inputs.plugin || '' }}
+          INPUT_VERSION: ${{ github.event.client_payload.version || github.event.inputs.version || '' }}
+        run: |
+          set -euo pipefail
+          python3 << 'DRIVER_EOF'
+          import datetime
+          import json
+          import os
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "tools")
+          import upstream_currency as uc
+
+          REPO = os.environ["REPO"]
+          OWNER = os.environ["OWNER"]
+          RUN_URL = os.environ["RUN_URL"]
+          TRIGGER = os.environ["TRIGGER_NAME"]
+          RELEASE_URL = os.environ.get("RELEASE_URL", "")
+          INPUT_PLUGIN = os.environ.get("INPUT_PLUGIN", "").strip()
+          INPUT_VERSION = os.environ.get("INPUT_VERSION", "").strip()
+
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+          def gh(*args, check=True):
+              result = subprocess.run(["gh", *args], capture_output=True, text=True)
+              if check and result.returncode != 0:
+                  print(result.stdout)
+                  print(result.stderr, file=sys.stderr)
+                  raise SystemExit(f"gh {' '.join(args)} failed (rc={result.returncode})")
+              return result
+
+          def run_git(*args):
+              result = subprocess.run(["git", *args], capture_output=True, text=True)
+              if result.returncode != 0:
+                  print(result.stdout)
+                  print(result.stderr, file=sys.stderr)
+                  raise SystemExit(f"git {' '.join(args)} failed (rc={result.returncode})")
+              return result
+
+          # ------------------------------------------------------------------
+          # Load rows (tool JSON, or synthesized for the version-override mode)
+          # ------------------------------------------------------------------
+          data = json.load(open("currency-audit.json"))
+          if data.get("mode") == "override":
+              if not INPUT_PLUGIN:
+                  raise SystemExit("override mode without a plugin name — refusing")
+              hub_versions = uc.load_hub_versions(".")
+              if INPUT_PLUGIN not in hub_versions:
+                  raise SystemExit(f"unknown hub plugin '{INPUT_PLUGIN}'")
+              hub_version = hub_versions[INPUT_PLUGIN]
+              if uc.is_newer(INPUT_VERSION, hub_version):
+                  status = uc.STATUS_DRIFT
+              elif uc.is_newer(hub_version, INPUT_VERSION):
+                  status = uc.STATUS_HUB_AHEAD
+              else:
+                  status = uc.STATUS_UP_TO_DATE
+              rows = [{
+                  "plugin": INPUT_PLUGIN,
+                  "hub_version": hub_version,
+                  "upstream_version": INPUT_VERSION,
+                  "source": "workflow_dispatch version override",
+                  "status": status,
+                  "detail": "synthetic row — no registry lookup in override mode",
+              }]
+          else:
+              rows = data["results"]
+
+          drift_rows = [r for r in rows if r.get("status") == uc.STATUS_DRIFT]
+          uncertain_rows = [r for r in rows if r.get("status") in uc.UNCERTAIN_STATUSES]
+
+          print(f"audit rows: {len(rows)} | drift: {len(drift_rows)} | uncertain: {len(uncertain_rows)}")
+          for row in rows:
+              print(
+                  f"  {row['plugin']:<18} hub={row['hub_version']:<12} "
+                  f"upstream={(row['upstream_version'] or '-'):<12} "
+                  f"status={row['status']}"
+              )
+
+          # ------------------------------------------------------------------
+          # Drift tracking issues (idempotent by title prefix)
+          # ------------------------------------------------------------------
+          def find_open_drift_issue(plugin):
+              page = 1
+              while True:
+                  payload = gh("api", f"repos/{REPO}/issues?state=open&per_page=100&page={page}").stdout
+                  issues = json.loads(payload)
+                  if not issues:
+                      return None
+                  for issue in issues:
+                      if "pull_request" in issue:
+                          continue
+                      if issue["title"].startswith(f"[currency-drift] {plugin} "):
+                          return issue["number"]
+                  page += 1
+
+          def render_body(row):
+              lines = [
+                  "## Upstream currency drift",
+                  "",
+                  "| plugin | hub | upstream | source |",
+                  "|---|---|---|---|",
+                  f"| {row['plugin']} | {row['hub_version']} | {row['upstream_version']} | {row['source']} |",
+                  "",
+                  f"- Detected: {now}",
+                  f"- Trigger: {TRIGGER}" + (f"; release: {RELEASE_URL}" if RELEASE_URL else ""),
+                  f"- Audit run: {RUN_URL}",
+                  "",
+                  f"Auto label-PR allowlist: {', '.join(sorted(uc.AUTO_LABEL_BUMP))} — label-only actualization"
+                  " (unpinned-npx engine class).",
+                  "Content syncs for vesma / bathys / gcw / a2a-orchestrator / jira-tempo-mcp /",
+                  "google-workspace remain release-train work per the SEAM / manual discipline.",
+              ]
+              return "\n".join(lines)
+
+          def upsert_drift_issue(row):
+              title = (
+                  f"[currency-drift] {row['plugin']} "
+                  f"{row['hub_version']} → {row['upstream_version']}"
+              )
+              body = render_body(row)
+              number = find_open_drift_issue(row["plugin"])
+              if number:
+                  gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{number}",
+                     "-f", f"title={title}", "-f", f"body={body}")
+                  gh("api", f"repos/{REPO}/issues/{number}/comments",
+                     "-f", f"body=Re-detected at {now} — issue title and body refreshed.")
+                  print(f"  issue: updated #{number} ({title})")
+              else:
+                  payload = gh("api", f"repos/{REPO}/issues",
+                               "-f", f"title={title}", "-f", f"body={body}").stdout
+                  number = json.loads(payload)["number"]
+                  print(f"  issue: created #{number} ({title})")
+              gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{number}",
+                 "-f", f"assignees[]={OWNER}", check=False)
+              return number
+
+          # ------------------------------------------------------------------
+          # Label-only auto PRs (AUTO_LABEL_BUMP allowlist)
+          # ------------------------------------------------------------------
+          BASE_SHA = run_git("rev-parse", "HEAD").stdout.strip()
+          run_git("config", "user.name", "github-actions[bot]")
+          run_git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+
+          def auto_label_pr(row):
+              plugin, new_version = row["plugin"], row["upstream_version"]
+              if plugin not in uc.AUTO_LABEL_BUMP:
+                  print(f"  auto-PR: skipped for {plugin} (not in AUTO_LABEL_BUMP — content sync is release-train work)")
+                  return
+              branch = f"currency-auto/{plugin}-{new_version}"
+              listed = gh("pr", "list", "--head", branch, "--json", "number,title,url").stdout.strip()
+              if listed and listed != "[]":
+                  print(f"  auto-PR: already exists for {branch}: {listed}")
+                  return
+              remote = subprocess.run(
+                  ["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"],
+                  capture_output=True, text=True,
+              ).stdout.strip()
+              if remote:
+                  print(f"  auto-PR: branch {branch} exists on origin without an open PR — skipping (human decision)")
+                  return
+              run_git("checkout", "-B", branch, BASE_SHA)
+              bump = subprocess.run(
+                  [sys.executable, "tools/version_bump.py", plugin, new_version],
+                  capture_output=True, text=True,
+              )
+              print(bump.stdout)
+              if bump.returncode != 0:
+                  print(bump.stderr, file=sys.stderr)
+                  raise SystemExit(f"version_bump failed for {plugin} -> {new_version}")
+              run_git("add", "-A")
+              run_git("commit", "-m",
+                      f"chore(currency-auto): bump {plugin} version labels "
+                      f"{row['hub_version']} -> {new_version}")
+              run_git("push", "origin", branch)
+              title = f"[currency-auto] {plugin} {row['hub_version']} → {new_version}"
+              body = "\n".join([
+                  "Automated upstream-currency **label bump** for a plugin in the"
+                  f" AUTO_LABEL_BUMP allowlist ({', '.join(sorted(uc.AUTO_LABEL_BUMP))}).",
+                  "",
+                  "| plugin | hub (old) | upstream (new) | source |",
+                  "|---|---|---|---|",
+                  f"| {plugin} | {row['hub_version']} | {new_version} | {row['source']} |",
+                  "",
+                  "This bump is **label-only by design**: the plugin's engine is unpinned npx,"
+                  " so actualizing the version labels requires no content sync — no launcher",
+                  " or manifest content changes are included. Human review before merge is still required.",
+                  "",
+                  f"Trigger: {TRIGGER}; audit run: {RUN_URL}",
+              ])
+              created = gh("pr", "create", "--title", title, "--body", body,
+                           "--base", "main", "--head", branch).stdout.strip()
+              print(f"  auto-PR: opened {created}")
+              gh("pr", "edit", branch, "--add-assignee", OWNER, check=False)
+
+          for row in drift_rows:
+              upsert_drift_issue(row)
+              auto_label_pr(row)
+
+          # ------------------------------------------------------------------
+          # Job summary + final verdict
+          # ------------------------------------------------------------------
+          summary_lines = ["## Upstream currency audit", "",
+                           f"Trigger: {TRIGGER}; {now}", ""]
+          if rows:
+              summary_lines += ["| plugin | hub | upstream | source | status |",
+                                "|---|---|---|---|---|"]
+              for row in rows:
+                  summary_lines.append(
+                      f"| {row['plugin']} | {row['hub_version']} | "
+                      f"{row['upstream_version'] or '-'} | {row['source'] or '-'} | {row['status']} |"
+                  )
+          else:
+              summary_lines.append("No rows (override mode).")
+          if uncertain_rows:
+              summary_lines += ["", f"**{len(uncertain_rows)} uncertain rows** — the audit is incomplete:"]
+              summary_lines += [f"- {r['plugin']}: {r['status']} ({r.get('detail') or ''})" for r in uncertain_rows]
+          open("currency-audit-summary.md", "w").write("\n".join(summary_lines) + "\n")
+          print()
+          print("\n".join(summary_lines))
+
+          if uncertain_rows:
+              print("verdict: UNCERTAIN — incomplete audit (exit 3)")
+              sys.exit(3)
+          print("verdict: processed (exit 0)")
+          DRIVER_EOF
+          cat currency-audit-summary.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true

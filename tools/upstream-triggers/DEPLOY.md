@@ -1,0 +1,231 @@
+# Upstream currency triggers — deployment guide (D10)
+
+Event-driven upstream-currency auditing for the Korrnals/agent-plugins hub.
+This document covers the DEPLOY phase only — code review and hub-side merge
+follow the normal release train (hub side ships on branch
+`feat/upstream-currency-triggers`).
+
+## What ships where
+
+| Piece | Location | Ships with |
+|---|---|---|
+| Hub audit workflow | `.github/workflows/upstream-currency-audit.yml` | hub branch (this repo) |
+| Audit tool | `tools/upstream_currency.py` | hub branch |
+| Parity bump tool | `tools/version_bump.py` | hub branch |
+| Upstream notify workflows | `tools/upstream-triggers/<owner>/<repo>/notify-hub.yml` (staging) | copied into five upstream repos |
+
+Staging directory to upstream repo mapping (plugin name is already correct in
+each staged file):
+
+| Staged file | Upstream repo | Hub plugin |
+|---|---|---|
+| `tools/upstream-triggers/vesmaro/GCW/notify-hub.yml` | vesmaro/GCW | `gcw` |
+| `tools/upstream-triggers/vesmaro/vesma/notify-hub.yml` | vesmaro/vesma | `vesma` |
+| `tools/upstream-triggers/Korrnals/bathys/notify-hub.yml` | Korrnals/bathys | `bathys` |
+| `tools/upstream-triggers/Korrnals/a2a-orchestrator/notify-hub.yml` | Korrnals/a2a-orchestrator | `a2a-orchestrator` |
+| `tools/upstream-triggers/Korrnals/jira-tempo-mcp/notify-hub.yml` | Korrnals/jira-tempo-mcp | `jira-tempo-mcp` |
+
+## Architecture recap
+
+- **Event path (owned upstreams only).** A published release in any of the
+  five owned repos fires `notify-hub.yml`, which POSTs a
+  `repository_dispatch` (`event_type: upstream-released`, payload
+  `{plugin, version, release_url}`) to `Korrnals/agent-plugins`. The hub's
+  `upstream-currency-audit` workflow runs the audit limited to that plugin:
+  on drift it upserts a tracking issue titled
+  `[currency-drift] <plugin> <hubver> → <upstreamver>` (idempotent by title
+  prefix; existing issue gets title/body refresh + a re-detection comment —
+  no close/reopen churn).
+- **Scheduled path (all plugins).** Daily 06:00 UTC sweep runs
+  `tools/upstream_currency.py audit --json` over every marketplace plugin:
+  npm registry for `vesma` (`@vesmaro/vesma`) and `sculta` (`sculta-3d`),
+  PyPI for `jira-tempo-mcp`, GitHub releases for `gcw` / `bathys` /
+  `a2a-orchestrator`.
+- **Label-only auto-PR allowlist.** `AUTO_LABEL_BUMP = {"sculta"}` (defined
+  once in `tools/upstream_currency.py`): when sculta drifts, the workflow
+  bumps version labels via `tools/version_bump.py` on branch
+  `currency-auto/sculta-<upstream>` and opens a `[currency-auto] ...` PR.
+  This is safe because sculta's engine is unpinned npx. Content syncs for
+  vesma / bathys / gcw / a2a-orchestrator / jira-tempo-mcp / google-workspace
+  remain release-train work per the SEAM / manual discipline — the tracking
+  issue is their signal.
+- **Vendor constraint (why the scheduled sweep cannot be replaced by events).**
+  Third-party upstreams — the sculta-3d vendor npm package and Google's remote
+  MCP — are repositories we do not own: they cannot carry our notify workflow.
+  `google-workspace` is additionally skipped by design (Google remote MCP is
+  always-latest, no versionable release to compare). The daily sweep is the
+  only currency signal for both.
+
+## Step 1 — Create the fine-grained PAT (once, all five repos share it)
+
+1. github.com → Settings → Developer settings → Personal access tokens →
+   **Fine-grained tokens** → Generate new token.
+2. Repository access: **Only select repositories** → `Korrnals/agent-plugins`
+   ONLY (nothing else, no org-wide access).
+3. Permissions: **Contents: Read and write**. Nothing more — this is all
+   `POST /repos/Korrnals/agent-plugins/dispatches` needs.
+4. Expiry: per house rotation policy. On renewal, re-set the secret on all
+   five repos (Step 3) — an expired token makes every notify run fail loudly
+   (non-204, see the workflow's error message), so drift reports go silent
+   only if the daily sweep also breaks.
+
+## Step 2 — Copy the notify workflow into each upstream repo
+
+For each of the five repos: copy the staged `notify-hub.yml` to
+`.github/workflows/notify-hub.yml` on the repo's **default branch** (commit
+message suggestion: `ci: notify agent-plugins hub on release publish (D10)`).
+The file is identical across repos except the payload plugin name.
+
+Prerequisite on the hub side: the hub's `upstream-currency-audit.yml` must be
+merged to the hub default branch first — `repository_dispatch` triggers only
+workflows on the default branch. Deploy order: hub branch merge → upstream
+repos → secrets → verification.
+
+## Step 3 — Set the `HUB_NOTIFY_TOKEN` Actions secret per repo
+
+**UI path (primary).** For each of the five repos:
+
+1. Repo → Settings → Secrets and variables → Actions → **New repository
+   secret**.
+2. Name: `HUB_NOTIFY_TOKEN`. Value: the PAT from Step 1.
+
+**API path (documented for completeness; expect 403).**
+`POST /repos/{owner}/{repo}/actions/secrets` requires `admin:actions` on the
+target repo plus a libsodium-sealed value — fine-grained PATs generally lack
+`admin:actions` on these repos, so the UI path is the reliable one. If you
+hold an admin token, the sequence is: get the repo public key
+(`GET /repos/{owner}/{repo}/actions/secrets/public-key`), seal the secret
+with libsodium sealed boxes, `PUT .../actions/secrets/HUB_NOTIFY_TOKEN`.
+
+Secret hygiene (CR-055): the token value never goes into issues, PRs, logs,
+chat or commit messages; quote it by reference only.
+
+## Step 4 — Verification (one repo, one test pre-release)
+
+1. Publish a test **pre-release** on ONE repo, e.g. vesmaro/vesma:
+   `gh release create v0.0.1-d10-notify-test --prerelease --title "D10 notify test" --notes "currency-trigger verification; delete after"`.
+   A version older than the hub pin deliberately produces `hub-ahead` — the
+   cleanest no-cleanup test.
+2. Upstream repo → Actions → "Notify hub on release" run must log
+   `repository_dispatch delivered (HTTP 204)`. A failure here means the
+   secret is missing/expired or lacks contents:write on the hub.
+3. Hub repo → Actions → "Upstream currency audit" (trigger:
+   `repository_dispatch`) — the log prints the single-plugin audit row and
+   the processing verdict.
+4. To exercise the drift path deliberately, tag the test release
+   `v99.0.0-d10-test` instead — expect a `[currency-drift] vesma ...` issue
+   in the hub. Close it after the test; future detections recreate it by
+   title-prefix match.
+5. Rollback: delete the test release, remove the notify workflow + secret
+   from the repo (hub side: disable the workflow).
+
+## Sculta fork (owner directive — third-party upstream with a trigger)
+
+wrong-nebula/sculta is third-party: no push/admin there, so no notify workflow
+can be installed upstream. Instead a FORK in our namespace — `Korrnals/sculta`
+— mirrors the upstream and carries the trigger. The fork's only job is the
+notify: the hub audit still reads npm (`registry.npmjs.org/sculta-3d`) as
+sculta's source of truth, and sculta stays in `AUTO_LABEL_BUMP` (label-only
+auto-PR).
+
+| Piece | Location | Ships with |
+|---|---|---|
+| Fork-ensure tool | `tools/ensure_sculta_fork.py` (modes: default ensure, `--dry-run`, `--set-secret`) | hub branch |
+| Fork sync workflow | `tools/upstream-triggers/Korrnals-sculta/sync-upstream.yml` (staging) | copied into the FORK as `.github/workflows/sync-upstream.yml` |
+| Fork secret | `HUB_NOTIFY_TOKEN` on `Korrnals/sculta` | deploy phase (Step F3) |
+
+### F1 — Create the fork + enable Actions (idempotent)
+
+```bash
+GH_TOKEN=<fine-grained PAT, public repos read> python3 tools/ensure_sculta_fork.py --dry-run   # read-only plan
+GH_TOKEN=<same PAT> python3 tools/ensure_sculta_fork.py                                        # executes
+```
+
+Sequence (every HTTP status reported verbatim; reruns are no-ops once done):
+
+1. `GET /repos/Korrnals/sculta` — 200 means the fork exists (skip creation);
+   404 → `POST /repos/wrong-nebula/sculta/forks` (202, async) and poll the
+   GET until 200 (up to 180 s, 10 s interval — override with
+   `--poll-timeout` / `--poll-interval`).
+2. `PUT /repos/Korrnals/sculta/actions/permissions`
+   `{"enabled": true, "allowed_actions": "all"}` → 204. Without this the sync
+   workflow will not run.
+
+The token here needs no write scope on the source repo — forking a public
+repo only requires authenticated identity. The same fine-grained PAT from
+Step 1 (contents:write on `Korrnals/agent-plugins`) satisfies both this tool
+and the notify secret.
+
+### F2 — Upload the sync workflow to the FORK
+
+Copy `tools/upstream-triggers/Korrnals-sculta/sync-upstream.yml` to
+`Korrnals/sculta` → `.github/workflows/sync-upstream.yml` on the fork's
+default branch. Two paths:
+
+- git path: `gh repo clone Korrnals/sculta` → copy the file → commit
+  (`ci: sync upstream sculta and notify hub (D10)`) → push;
+- contents API path: `PUT /repos/Korrnals/sculta/contents/.github/workflows/sync-upstream.yml`
+  with the base64 content (needs contents:write on the fork).
+
+What the workflow does per run (schedule 05:30 UTC daily + manual
+workflow_dispatch): reads wrong-nebula/sculta's latest release (public API) →
+skips silently if the fork already carries that tag (checked BEFORE fetching
+upstream refs, so upstream tags cannot false-positive) → fetches upstream →
+merges `upstream/main` (ff-only, else merge commit) → pushes the fork branch →
+copies the release tag onto the fork's sync state → publishes the fork
+release (via `github.token`, not the PAT) → sends the `upstream-released`
+`repository_dispatch` to the hub (`plugin: sculta`, upstream release URL).
+
+Platform caveat (documented in the workflow): GitHub auto-disables scheduled
+workflows after 60 days without activity — real syncs create commits (activity)
+and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
+
+### F3 — Set `HUB_NOTIFY_TOKEN` on the fork
+
+- Automatic (only where PyNaCl is importable):
+  `GH_TOKEN=<PAT> HUB_NOTIFY_TOKEN=<value> python3 tools/ensure_sculta_fork.py --set-secret`.
+  The value is read from the environment only (never argv — /proc leak),
+  sealed with the repo public key (libsodium sealed box) and
+  `PUT .../actions/secrets/HUB_NOTIFY_TOKEN` (201/204).
+  This tool never pip-installs anything: on machines without PyNaCl the mode
+  fails loudly and points here.
+- Manual UI path (primary when PyNaCl is absent): fork repo → Settings →
+  Secrets and variables → Actions → New repository secret → name
+  `HUB_NOTIFY_TOKEN`, value = the same fine-grained PAT as Step 1.
+
+### F4 — Verification (fork path)
+
+1. `Korrnals/sculta` → Actions → "Sync upstream and notify hub" → run
+   workflow (workflow_dispatch). First run with a new upstream release:
+   merge + tag + fork release + `repository_dispatch delivered (HTTP 204)`.
+   A second run must print `fork already has tag ... — no new upstream
+   release, exiting` (idempotency check).
+2. Hub repo → Actions → "Upstream currency audit" (trigger
+   `repository_dispatch`) — log shows the sculta row (npm lookup) and, when
+   npm is ahead of the hub pin, the `[currency-drift] sculta ...` issue plus
+   the `[currency-auto] sculta ...` label-only PR (AUTO_LABEL_BUMP).
+3. Rollback: remove the workflow + secret from the fork; the hub's scheduled
+   npm sweep continues to cover sculta either way.
+
+
+
+## Operational notes
+
+- The dispatch endpoint answers `204` with an empty body — the notify
+  workflow fails loudly on anything else (missing secret = explicit pre-check
+  error, not a silent skip).
+- Audit tool exit codes: `0` no drift, `2` drift, `3` uncertain
+  (network-error / no-release / unmapped — never treated as up-to-date),
+  `1` usage error. The hub job turns `3` into a red run after processing any
+  drift that was still readable; drift itself stays green (the issue/PR is
+  the signal).
+- GitHub API calls honor `GH_TOKEN`/`GITHUB_TOKEN` for rate limits; the
+  value is never printed.
+- Auto-PR idempotency: an existing open PR for the branch (or a remote branch
+  without an open PR) skips creation — the human decides.
+- `tools/version_bump.py` is atomic: all parity files are computed and
+  validated in memory before any write; the `.github/plugin/marketplace.json`
+  `metadata.version` is structurally guarded (entry-scoped replacement +
+  before/after assert).
+- Both tools carry `--self-test` (no network); run them after any edit:
+  `python3 tools/upstream_currency.py --self-test && python3 tools/version_bump.py --self-test`.
