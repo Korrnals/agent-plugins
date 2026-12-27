@@ -1,6 +1,6 @@
 {
   "name": "vesma",
-  "version": "6.23.12",
+  "version": "6.25.0",
   "mcpServers": {
     "vesma": {
       "command": "bash",
