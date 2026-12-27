@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""mp-refresh — refresh a vendor marketplace clone before any install.
+
+The vendor (VS Code fork CLI / workbench) installs plugins from its own
+marketplace clone (<HOME>/.vscode/agent-plugins/github.com/<owner>/<repo>),
+NOT from the hub worktree — and that clone can lag main by a release
+(observed 2026-12-26: clone @ 6a8693a vs main c4584d2, +1 version skew between
+the two install inventories). Run this before ANY install/update so the
+materialized version matches the hub manifest (ADR-0007, lifecycle-hardening).
+
+What it does:
+  1. canonical check  — the clone's origin must be vesmaro/agent-plugins (the
+     hub moved to the org 2026-12-27); a stale owner is a WARN line, never a
+     silent pass;
+  2. fetch + fast-forward — git fetch origin, then merge --ff-only onto the
+     remote default branch; a diverged clone is never force-moved (WARN).
+
+Stdlib only. Read-only unless a fast-forward actually applies (--check makes
+it fully read-only).
+
+Usage:
+  mp-refresh <clone-path> [--check] [--strict]
+Exit codes: 0 ok (warnings possible) · 1 --check found work to do ·
+2 hard error (not a git repo / --strict on a failed refresh).
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+CANONICAL_MARKETPLACE_RE = re.compile(
+    r"^(https?://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"vesmaro/agent-plugins(\.git)?/?$", re.IGNORECASE)
+
+EXIT_OK = 0
+EXIT_CHECK_PENDING = 1   # --check: refresh would apply
+EXIT_HARD = 2            # not a git repo, or --strict on a failed refresh
+
+
+def git(clone, args, check=False):
+    return subprocess.run(["git", "-C", clone] + args,
+                          capture_output=True)
+
+
+def die(code, *lines):
+    for line in lines:
+        print(line, file=sys.stderr)
+    sys.exit(code)
+
+
+def out(*lines):
+    for line in lines:
+        print(line)
+
+
+def is_canonical(url):
+    return bool(CANONICAL_MARKETPLACE_RE.match(url.strip()))
+
+
+def remote_url(clone):
+    p = git(clone, ["remote", "get-url", "origin"])
+    if p.returncode != 0:
+        return None
+    return p.stdout.decode("utf-8", "replace").strip()
+
+
+def remote_default_ref(clone):
+    p = git(clone, ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"])
+    if p.returncode == 0:
+        return p.stdout.decode().strip()
+    for cand in ("origin/main", "origin/master"):
+        p = git(clone, ["rev-parse", "--verify", "--quiet", "%s^{commit}" % cand])
+        if p.returncode == 0:
+            return cand
+    return None
+
+
+def rev(clone, ref):
+    p = git(clone, ["rev-parse", "--verify", "--quiet", "%s^{commit}" % ref])
+    return p.stdout.decode().strip() if p.returncode == 0 else None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="mp-refresh",
+        description="refresh a vendor marketplace clone (fetch + ff-only, "
+                    "canonical URL check; ADR-0007)")
+    ap.add_argument("clone", help="path to the marketplace clone")
+    ap.add_argument("--check", action="store_true",
+                    help="report only; perform no fetch and no fast-forward")
+    ap.add_argument("--strict", action="store_true",
+                    help="exit 2 when refresh could not be completed "
+                         "(fetch failure, diverged clone)")
+    args = ap.parse_args(argv)
+
+    clone = os.path.abspath(args.clone)
+    if not os.path.isdir(os.path.join(clone, ".git")):
+        p = git(clone, ["rev-parse", "--git-dir"])
+        if p.returncode != 0:
+            die(EXIT_HARD, "FATAL: %s is not a git repository" % clone)
+    head = rev(clone, "HEAD")
+    if not head:
+        die(EXIT_HARD, "FATAL: cannot resolve HEAD in %s" % clone)
+
+    hard = False
+    pending = False
+
+    # 1. canonical origin ----------------------------------------------------
+    url = remote_url(clone)
+    if url is None:
+        out("[canonical] WARN   no origin remote — cannot verify hub URL")
+        hard = hard or args.strict
+    elif is_canonical(url):
+        out("[canonical] ok     vesmaro/agent-plugins")
+    else:
+        out("[canonical] WARN   origin %s is not canonical "
+            "(expected vesmaro/agent-plugins — hub moved to the org)" % url)
+        hard = hard or args.strict
+
+    # 2. fetch + fast-forward --------------------------------------------------
+    if args.check:
+        out("[fetch]     skip   (--check: read-only)")
+        target_ref = remote_default_ref(clone)
+    else:
+        p = git(clone, ["fetch", "origin"])
+        if p.returncode != 0:
+            out("[fetch]     WARN   git fetch origin failed: %s"
+                % p.stderr.decode("utf-8", "replace").strip().splitlines()[:1])
+            hard = True
+            target_ref = None
+        else:
+            out("[fetch]     ok     origin")
+        target_ref = remote_default_ref(clone)
+
+    if target_ref is None:
+        out("[refresh]   WARN   no remote default branch resolved; "
+            "clone freshness unknown")
+        sys.exit(EXIT_HARD if (hard and args.strict) else
+                 (EXIT_CHECK_PENDING if args.check else (EXIT_HARD if hard else EXIT_OK)))
+
+    target = rev(clone, target_ref)
+    if target is None:
+        out("[refresh]   WARN   %s does not resolve" % target_ref)
+        sys.exit(EXIT_HARD if (hard and args.strict) else EXIT_OK)
+
+    if head == target:
+        out("[refresh]   ok     already fresh at %s (%s)" % (head[:12], target_ref))
+    else:
+        ancestor = git(clone, ["merge-base", "--is-ancestor", "HEAD", target_ref])
+        if ancestor.returncode == 0:
+            if args.check:
+                out("[refresh]   PENDING %s -> %s (%s)"
+                    % (head[:12], target[:12], target_ref))
+                pending = True
+            else:
+                p = git(clone, ["merge", "--ff-only", target_ref])
+                if p.returncode != 0:
+                    out("[refresh]   WARN   ff-only merge failed: %s"
+                        % p.stderr.decode("utf-8", "replace").strip())
+                    hard = True
+                else:
+                    out("[refresh]   REFRESHED %s -> %s (%s)"
+                        % (head[:12], target[:12], target_ref))
+        else:
+            out("[refresh]   WARN   clone %s diverged from %s — "
+                "not force-moved; investigate manually"
+                % (head[:12], target_ref))
+            hard = True
+
+    out("mp-refresh: %s" % ("PENDING (check mode)" if pending else
+                            "done%s" % (" with warnings" if hard else "")))
+    if pending:
+        sys.exit(EXIT_CHECK_PENDING)
+    if hard:
+        sys.exit(EXIT_HARD if args.strict else EXIT_OK)
+    sys.exit(EXIT_OK)
+
+
+if __name__ == "__main__":
+    main()

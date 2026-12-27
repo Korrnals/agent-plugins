@@ -20,7 +20,9 @@ Modes:
                                  refuses on live harness sessions (exit 3) unless
                                  --allow-live; refuses on foreign-owned surfaces
                                  per the HIM ownership pre-check (exit 4, ADR-0002);
-                                 idempotent (NO-OP at target state).
+                                 idempotent (NO-OP at target state); opens with
+                                 the ADR-0007 preflight (canonical vesmaro/agent-plugins
+                                 origin + clone freshness, warning-level).
   selftest                       synthetic end-to-end fixture test in /tmp.
   heal                           stamped-duplicate self-heal of the plugin
                                  cache, ALL entity kinds (ADR-0002 Phase 2 +
@@ -86,6 +88,12 @@ from datetime import datetime, timezone
 
 HARNESS_PATTERN = "/opt/ZCode/zcode"
 DEFAULT_MARKETPLACE = "agent-plugins"
+# Lifecycle preflight (ADR-0007): the hub lives at the vesmaro org since
+# 2026-12-27 — a non-canonical origin is a loud warning, never a silent pass.
+CANONICAL_MARKETPLACE = "vesmaro/agent-plugins"
+CANONICAL_MARKETPLACE_RE = re.compile(
+    r"^(https?://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+    r"vesmaro/agent-plugins(\.git)?/?$", re.IGNORECASE)
 DEFAULT_QUARANTINE = "/tmp/plugin-sync-quarantine"
 STAGING_PREFIX = ".staging-"
 EXTRACT_PREFIX = ".extract-"
@@ -1073,6 +1081,59 @@ def quarantine_move(src, quarantine_root, label):
     return dst
 
 
+def _remote_canonical(repo):
+    """True when at least one remote URL points at the canonical hub
+    (vesmaro/agent-plugins); False when remotes exist but none matches;
+    None when the repo has no remotes at all (selftest fixtures)."""
+    p = git(repo, ["remote"], check=False)
+    if p.returncode != 0:
+        return None
+    names = [l for l in p.stdout.decode().split() if l]
+    if not names:
+        return None
+    for name in names:
+        u = git(repo, ["remote", "get-url", name], check=False)
+        if u.returncode == 0 and CANONICAL_MARKETPLACE_RE.match(
+                u.stdout.decode("utf-8", "replace").strip()):
+            return True
+    return False
+
+
+def preflight_marketplace(repo):
+    """Install preflight (lifecycle-hardening, ADR-0007): canonical hub URL +
+    clone freshness, warning-level only. A stale worktree is already safe —
+    G1 pins the tree and G4 parity governs the version — so this never fails
+    the install; it names drift loudly instead of silently installing from a
+    skewed view (the box marketplace clone lagged main by a release,
+    2026-12-26). Returns nothing; prints [preflight] lines."""
+    canon = _remote_canonical(repo)
+    if canon is None:
+        print("[preflight]      note    no git remotes; canonical URL check "
+              "skipped (fixture repo)")
+    elif canon:
+        print("[preflight]      ok      origin is canonical (%s)"
+              % CANONICAL_MARKETPLACE)
+    else:
+        print("[preflight]      WARN    no remote points at %s — stale "
+              "owner? (hub moved to the vesmaro org)" % CANONICAL_MARKETPLACE)
+    p = git(repo, ["fetch", "origin"], check=False)  # best-effort, offline-safe
+    if p.returncode != 0:
+        print("[preflight]      note    git fetch origin failed; freshness "
+              "unverified (offline?)")
+        return
+    head = git(repo, ["rev-parse", "--verify", "HEAD"], check=False)
+    main_ref = git(repo, ["rev-parse", "--verify", "--quiet", "origin/main"],
+                   check=False)
+    if head.returncode == 0 and main_ref.returncode == 0:
+        h, m = head.stdout.decode().strip(), main_ref.stdout.decode().strip()
+        if h == m:
+            print("[preflight]      ok      HEAD == origin/main (fresh view)")
+        else:
+            print("[preflight]      WARN    HEAD (%s) != origin/main (%s) — "
+                  "worktree may be stale; G1 pin still governs"
+                  % (h[:12], m[:12]))
+
+
 def cmd_install(args):
     plugin, version, sha = args.plugin, args.version, args.sha
     if not RE_PLUGIN.match(plugin):
@@ -1104,6 +1165,11 @@ def cmd_install(args):
         "ownership": None,
     }
     journal = None if args.dry_run else args.journal  # dry-run: zero persistent writes
+
+    # ---- preflight: canonical hub URL + clone freshness (ADR-0007) --------
+    # warning-level: G1 pin + G4 parity keep a skewed view safe; this names
+    # the drift instead of installing silently from a stale marketplace view.
+    preflight_marketplace(repo)
 
     def cleanup_staging():
         for p in (os.path.join(plugin_base, "%s%s-%s" % (STAGING_PREFIX, version, os.getpid())),
