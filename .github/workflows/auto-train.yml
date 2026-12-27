@@ -1,0 +1,216 @@
+name: Auto-train (detect → sync → release)
+
+# ADR-0008 — fully automated upstream-currency trains (owner directive
+# 2026-12-27), closing the loop that the upstream-currency-audit workflow
+# (06:00 UTC sweep) opens with its [currency-drift] issues.
+#
+#   schedule             06:30 UTC daily — 30 minutes after the sweep, so any
+#                        drift issue the sweep opened is processed same-day
+#   repository_dispatch  event_type auto-train, payload {plugin, version}
+#                        (future emitters: the sweep, ops tooling)
+#   workflow_dispatch    manual run; defaults to DRY-RUN (the kill switch —
+#                        set mode=apply only deliberately)
+#
+# What it does per open drift issue (or dispatch target):
+#   - enrolled plugins (vesma: surface-mapped; sculta: label-only engine
+#     class) → tools/auto_train.py --apply: three-way content port /
+#     label bump, hard gates (validate, plugin-sync selftest,
+#     lifecycle_vscode, scope check), PR, merge, annotated tag + release
+#     (label-only → PATCH, content → MINOR), drift issue closed with
+#     evidence; ANY red gate rolls the branch back and comments
+#     ::error::auto-train failed: <gate> on the issue.
+#   - any other plugin with a drift issue → a notification comment only
+#     (their drift is structurally impossible; if it happens, it is loud).
+#
+# Permissions: contents: write is required for branches, merges, tags and
+# releases (main is unprotected; the train is the merge authority per
+# ADR-0008). issues/pull-requests: write for drift-issue and PR management.
+# The upstream vesma tree is shallow-cloned by tag from vesmaro/vesma into
+# ./upstream-vesma and handed to the tool via VESMA_UPSTREAM_CLONE (the tool
+# uses the tree READ-ONLY).
+
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  repository_dispatch:
+    types: [auto-train]
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "Plugin to train (empty = process all open [currency-drift] issues)"
+        required: false
+        default: ""
+      version:
+        description: "Upstream version override (requires plugin; empty = parse from the drift issue)"
+        required: false
+        default: ""
+      mode:
+        description: "dry-run (default, no writes) or apply (full train)"
+        required: false
+        default: "dry-run"
+
+permissions:
+  issues: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-train
+  cancel-in-progress: false
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select train targets from drift issues / dispatch payload
+        id: select
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          INPUT_PLUGIN: ${{ github.event.client_payload.plugin || github.event.inputs.plugin || '' }}
+          INPUT_VERSION: ${{ github.event.client_payload.version || github.event.inputs.version || '' }}
+          MODE: ${{ github.event.inputs.mode || 'apply' }}
+        run: |
+          set -euo pipefail
+          python3 << 'SELECT_EOF'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          ENROLLED = {"vesma": "surface-mapped", "sculta": "label-only-class"}
+          EVENT = os.environ["EVENT"]
+          REPO = os.environ["REPO"]
+          INPUT_PLUGIN = os.environ.get("INPUT_PLUGIN", "").strip()
+          INPUT_VERSION = os.environ.get("INPUT_VERSION", "").strip()
+          MODE = os.environ.get("MODE", "apply")
+
+          def gh(*args, check=True):
+              result = subprocess.run(["gh", *args], capture_output=True, text=True)
+              if check and result.returncode != 0:
+                  print(result.stdout)
+                  print(result.stderr, file=sys.stderr)
+                  raise SystemExit(f"gh {' '.join(args)} failed (rc={result.returncode})")
+              return result
+
+          def open_drift_issues():
+              issues = json.loads(
+                  gh("api", f"repos/{REPO}/issues?state=open&per_page=100").stdout)
+              rows = []
+              for issue in issues:
+                  if "pull_request" in issue:
+                      continue
+                  match = re.fullmatch(
+                      r"\[currency-drift\] (\S+) (\S+) → (\S+)", issue["title"])
+                  if match:
+                      rows.append({"number": issue["number"], "plugin": match.group(1),
+                                   "hub": match.group(2), "version": match.group(3)})
+              return rows
+
+          def notify(issue_number, plugin):
+              comments = json.loads(
+                  gh("api", f"repos/{REPO}/issues/{issue_number}/comments?per_page=100").stdout)
+              if comments and "[auto-train] notification" in comments[-1].get("body", ""):
+                  print(f"  {plugin}: notification already the last comment — skipped")
+                  return
+              gh("api", "-X", "POST", f"repos/{REPO}/issues/{issue_number}/comments",
+                 "-f", "body=[auto-train] notification: plugin `" + plugin + "` is NOT enrolled in"
+                 " the auto-train pipeline (ADR-0008 enrollment: vesma, sculta) — its content"
+                 " drift has no automated surface mapping. This issue remains the signal for a"
+                 " MANUAL release train per the SEAM discipline.")
+              print(f"  {plugin}: notification comment posted (manual train required)")
+
+          if EVENT == "repository_dispatch":
+              if not INPUT_PLUGIN or not INPUT_VERSION:
+                  raise SystemExit("repository_dispatch auto-train requires payload {plugin, version}")
+              targets = [{"plugin": INPUT_PLUGIN, "version": INPUT_VERSION.lstrip("v")}]
+          elif INPUT_PLUGIN:
+              rows = open_drift_issues()
+              mine = [r for r in rows if r["plugin"] == INPUT_PLUGIN]
+              if INPUT_VERSION:
+                  targets = [{"plugin": INPUT_PLUGIN, "version": INPUT_VERSION.lstrip("v")}]
+              elif mine:
+                  targets = [{"plugin": INPUT_PLUGIN, "version": mine[0]["version"]}]
+              else:
+                  raise SystemExit(
+                      f"workflow_dispatch: no open [currency-drift] issue for {INPUT_PLUGIN}"
+                      " and no version input — nothing to train")
+          else:
+              rows = open_drift_issues()
+              targets = []
+              for row in rows:
+                  if row["plugin"] in ENROLLED:
+                      targets.append({"plugin": row["plugin"], "version": row["version"]})
+                  else:
+                      notify(row["number"], row["plugin"])
+
+          for target in targets:
+              if target["plugin"] not in ENROLLED:
+                  raise SystemExit(
+                      f"plugin {target['plugin']} is not enrolled in auto-train"
+                      f" (enrolled: {sorted(ENROLLED)}) — refusing")
+          print(json.dumps({"targets": targets}, indent=1))
+          with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as out:
+              out.write(f"targets={json.dumps(targets)}\n")
+          SELECT_EOF
+
+  train:
+    needs: select
+    if: ${{ needs.select.outputs.targets != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: ${{ fromJson(needs.select.outputs.targets) }}
+      max-parallel: 1
+    env:
+      PLUGIN: ${{ matrix.target.plugin }}
+      UPSTREAM_VERSION: ${{ matrix.target.version }}
+      MODE: ${{ github.event.inputs.mode || 'apply' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validate dependencies (strict CI gate needs PyYAML)
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Shallow-clone upstream vesma by tag (read-only delta source)
+        if: ${{ env.PLUGIN == 'vesma' }}
+        uses: actions/checkout@v4
+        with:
+          repository: vesmaro/vesma
+          ref: v${{ env.UPSTREAM_VERSION }}
+          path: upstream-vesma
+
+      - name: Fetch upstream anchor tags (delta audit needs anchor..new)
+        if: ${{ env.PLUGIN == 'vesma' }}
+        run: |
+          set -euo pipefail
+          git -C upstream-vesma fetch --depth=1 origin \
+            '+refs/tags/v*:refs/tags/v*'
+          git -C upstream-vesma tag --list 'v*' | head -20
+
+      - name: Run the auto-train
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VESMA_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-vesma
+        run: |
+          set -euo pipefail
+          ARGS=""
+          if [ "$MODE" != "apply" ]; then
+            echo "kill-switch mode: DRY-RUN (workflow_dispatch mode input)"
+          else
+            ARGS="--apply"
+          fi
+          python3 tools/auto_train.py "$PLUGIN" \
+            --upstream-tag "v$UPSTREAM_VERSION" $ARGS --root "$GITHUB_WORKSPACE"

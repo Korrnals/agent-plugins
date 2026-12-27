@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "plugins": {
+    "vesma": {
+      "anchor_tag": "v6.25.0",
+      "last_train_utc": "2026-12-27T11:57:00+00:00",
+      "last_wave": "label-only",
+      "last_upstream": "6.25.0",
+      "last_pr": 50,
+      "note": "Seed from the manual v0.2.0 label train (PR #50, merged 2026-12-27, release v0.2.0; mirrored-surface delta v6.24.2..v6.25.0 = 0). anchor_tag = last synced upstream tag (ADR-0008); last_train_utc feeds the 24h one-train-per-plugin guard."
+    }
+  }
+}
