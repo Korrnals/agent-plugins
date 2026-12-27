@@ -5,7 +5,7 @@
 # agent-plugins — единый хаб плагинов Korrnals
 
 <p align="center">
-  <a href="https://github.com/Korrnals/agent-plugins"><img src="https://img.shields.io/badge/marketplace-install-3D5A80" alt="marketplace: install"></a>
+  <a href="https://github.com/vesmaro/agent-plugins"><img src="https://img.shields.io/badge/marketplace-install-3D5A80" alt="marketplace: install"></a>
   <img src="https://img.shields.io/badge/zcode-supported-57606A" alt="zcode: supported">
   <img src="https://img.shields.io/badge/vscode-supported-3B6EA5" alt="vscode: supported">
   <img src="https://img.shields.io/badge/pi-supported-2F7E79" alt="pi: supported">
@@ -51,12 +51,12 @@ sensitive; VS Code: env-file с OAuth-кредами).
 
 ## Установка
 
-Маркетплейс один для всех каналов: `https://github.com/Korrnals/agent-plugins`.
+Маркетплейс один для всех каналов: `https://github.com/vesmaro/agent-plugins`.
 
 ### zcode
 
 Settings → Plugin Management → вкладка **Discover** → «**+**» → **Add Plugin
-Marketplace** → URL `https://github.com/Korrnals/agent-plugins`.
+Marketplace** → URL `https://github.com/vesmaro/agent-plugins`.
 Затем **Personal → Korrnals Community** → плагин → **Install**; настройки —
 Plugin Management → плагин → advanced settings.
 
@@ -64,7 +64,7 @@ Plugin Management → плагин → advanced settings.
 
 Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** →
 **Plugins** → **Configure Marketplaces** → **Add Marketplace** → URL
-`https://github.com/Korrnals/agent-plugins`.
+`https://github.com/vesmaro/agent-plugins`.
 Затем **Install** у нужного плагина и новый чат.
 
 Если после установки плагина его MCP-серверы не появились (известная
@@ -99,7 +99,7 @@ npm-дом — апстрим-пакет `sculta-3d`), vesma сам публик
 Прямая git-дистрибуция — основной путь:
 
 ```
-hermes plugins install Korrnals/agent-plugins/plugins/<name>/hermes
+hermes plugins install vesmaro/agent-plugins/plugins/<name>/hermes
 hermes plugins enable <name>
 ```
 

@@ -25,7 +25,7 @@ Marketplace selector (`qwen extensions install
 monorepo — **requires a hub-side `marketplace.json`**, which is a follow-up
 once the upstream marketplace schema is verified: the docs postulate
 Claude Code Marketplace compatibility but do not spell out the exact fields.
-A plain `qwen extensions install Korrnals/agent-plugins` would NOT work —
+A plain `qwen extensions install vesmaro/agent-plugins` would NOT work —
 a git install always takes the repository root, and the hub root carries no
 `qwen-extension.json`.
 

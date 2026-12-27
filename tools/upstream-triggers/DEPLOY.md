@@ -1,6 +1,6 @@
 # Upstream currency triggers — deployment guide (D10)
 
-Event-driven upstream-currency auditing for the Korrnals/agent-plugins hub.
+Event-driven upstream-currency auditing for the vesmaro/agent-plugins hub.
 This document covers the DEPLOY phase only — code review and hub-side merge
 follow the normal release train (hub side ships on branch
 `feat/upstream-currency-triggers`).
@@ -30,7 +30,7 @@ each staged file):
 - **Event path (owned upstreams only).** A published release in any of the
   five owned repos fires `notify-hub.yml`, which POSTs a
   `repository_dispatch` (`event_type: upstream-released`, payload
-  `{plugin, version, release_url}`) to `Korrnals/agent-plugins`. The hub's
+  `{plugin, version, release_url}`) to `vesmaro/agent-plugins`. The hub's
   `upstream-currency-audit` workflow runs the audit limited to that plugin:
   on drift it upserts a tracking issue titled
   `[currency-drift] <plugin> <hubver> → <upstreamver>` (idempotent by title
@@ -60,10 +60,10 @@ each staged file):
 
 1. github.com → Settings → Developer settings → Personal access tokens →
    **Fine-grained tokens** → Generate new token.
-2. Repository access: **Only select repositories** → `Korrnals/agent-plugins`
+2. Repository access: **Only select repositories** → `vesmaro/agent-plugins`
    ONLY (nothing else, no org-wide access).
 3. Permissions: **Contents: Read and write**. Nothing more — this is all
-   `POST /repos/Korrnals/agent-plugins/dispatches` needs.
+   `POST /repos/vesmaro/agent-plugins/dispatches` needs.
 4. Expiry: per house rotation policy. On renewal, re-set the secret on all
    five repos (Step 3) — an expired token makes every notify run fail loudly
    (non-204, see the workflow's error message), so drift reports go silent
@@ -153,7 +153,7 @@ Sequence (every HTTP status reported verbatim; reruns are no-ops once done):
 
 The token here needs no write scope on the source repo — forking a public
 repo only requires authenticated identity. The same fine-grained PAT from
-Step 1 (contents:write on `Korrnals/agent-plugins`) satisfies both this tool
+Step 1 (contents:write on `vesmaro/agent-plugins`) satisfies both this tool
 and the notify secret.
 
 ### F2 — Upload the sync workflow to the FORK

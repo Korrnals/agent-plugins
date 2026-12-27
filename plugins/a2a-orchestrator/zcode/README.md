@@ -23,7 +23,7 @@
 
    If the package is already installed (official venv or any `python3` on `PATH`), the plugin works as is.
 
-2. Install the plugin inside ZCode: **Plugin Management** -> **Discover** -> **Add Marketplace** -> `https://github.com/Korrnals/agent-plugins`, then Personal -> Korrnals Community -> **a2a-orchestrator** -> Install.
+2. Install the plugin inside ZCode: **Plugin Management** -> **Discover** -> **Add Marketplace** -> `https://github.com/vesmaro/agent-plugins`, then Personal -> Korrnals Community -> **a2a-orchestrator** -> Install.
 
 3. **Environment variable** (only if the package lives in a non-standard environment): `A2A_PYTHON` - full path to a python interpreter with `a2a_orchestrator` importable, visible to the ZCode process (e.g. exported in the shell profile that launches ZCode). The plugin exposes no Configuration parameters - `A2A_PYTHON` is the only override.
 

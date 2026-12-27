@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Korrnals/agent-plugins/tools/him/him.schema.json",
+  "$id": "https://github.com/vesmaro/agent-plugins/tools/him/him.schema.json",
   "title": "HIM — Harness Integration Matrix (schema of the matrix document)",
   "description": "Versioned machine-readable matrix of canonical customization surfaces (skills, agents, prompts, rules, hooks, commands, MCP, plugins) per connected harness. Filled ONLY from the harness's official documentation (ADR-0002; owner amendments 2026-12-18). Two surface classes: state_class=vendor_state is the CLOSED LIST of vendor machinery (stores, indexes, marketplace registrations, migration state, editor-format mcp.json) - mutability read_only FOREVER; state_class=artifact_surface hosts file artifacts - ours are stamped and healable (Phase 2). Phase 1 REDIRECT-REFRESH semantics: a stale owned artifact is not re-written as a duplicate but refreshed via its owner face (discovery.refresh_face) - version detection via version_source. Additive documentation enrichment (2026-12-18 bathys cross-check, schema_version intentionally NOT bumped): optional per-surface status (documented|experimental|deprecated|undocumented) and per-surface source_url citation; consumers that ignore unknown optional fields keep parsing the matrix unchanged.",
   "type": "object",

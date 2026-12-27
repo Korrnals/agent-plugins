@@ -12,7 +12,7 @@ Direct git distribution from the hub (subdirectory install — Hermes downloads
 only that folder):
 
 ```bash
-hermes plugins install Korrnals/agent-plugins/plugins/sculta/hermes
+hermes plugins install vesmaro/agent-plugins/plugins/sculta/hermes
 hermes plugins enable sculta
 ```
 

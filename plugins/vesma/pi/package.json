@@ -13,10 +13,10 @@
     "name": "Korrnals"
   },
   "license": "Apache-2.0",
-  "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/vesma/pi",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/vesma/pi",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Korrnals/agent-plugins.git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
     "directory": "plugins/vesma/pi"
   },
   "files": [

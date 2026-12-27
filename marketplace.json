@@ -118,15 +118,15 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/google-workspace.svg",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/google-workspace/zcode",
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/google-workspace.svg",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/google-workspace/zcode",
       "examplePrompts": [
         "Walk me through Google Workspace setup: create the OAuth client, then authorize via browser",
         "Authorize my Google account via browser and show my 5 most recent unread emails",
         "Summarize today's inbox and draft replies to anything from my team",
         "Create a draft to alex@example.com saying I approve the marketing plan"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/google-workspace-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/heroes/google-workspace-hero.svg"
     },
     {
       "name": "gcw",
@@ -139,15 +139,15 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/gcw.svg",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/gcw/zcode",
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/gcw.svg",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/gcw/zcode",
       "examplePrompts": [
         "Use the GCW team: add rate limiting to the API - implementation, tests and a review wave",
         "/gcw-tasks show the current project board",
         "Assemble a research wave: compare vector databases and recommend one with tradeoffs",
         "Run a code review of the current diff with security and QA specialists"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/gcw-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/heroes/gcw-hero.svg"
     },
     {
       "name": "vesma",
@@ -173,15 +173,15 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/vesma.svg",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/vesma/zcode",
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/vesma.svg",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/vesma/zcode",
       "examplePrompts": [
         "Remember: we chose PostgreSQL over MongoDB because of JSONB index performance",
         "What did we decide about the rate limiter last week, and why?",
         "Recall the payments project context and continue where we stopped",
         "Save a checkpoint: current goal, progress and open questions"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/vesma-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/heroes/vesma-hero.svg"
     },
     {
       "name": "bathys",
@@ -207,15 +207,15 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/bathys.svg",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/bathys/zcode",
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/bathys.svg",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/bathys/zcode",
       "examplePrompts": [
         "Research how project X solved latency spikes and give me a cited summary with URLs",
         "Verify the claim in this blog post against two independent sources",
         "Find the current API signature for httpx retries - check the official docs, not your memory",
         "Delegate a deep-dive to the bathys researcher: compare the three vector DBs we shortlisted"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/bathys-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/heroes/bathys-hero.svg"
     },
     {
       "name": "jira-tempo-mcp",
@@ -241,15 +241,15 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "productivity",
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/jira-tempo-mcp.svg",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/jira-tempo-mcp/zcode",
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/jira-tempo-mcp.svg",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/jira-tempo-mcp/zcode",
       "examplePrompts": [
         "Generate my weekly worklog report for the current week and save it as markdown",
         "Log 3h on ABC-123 with a summary of what was done",
         "Team report for sprint 42 for alice, bob and carol, txt format",
         "Create a task from the bug-fix template with two subtasks in project DEV"
       ],
-      "heroImage": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
+      "heroImage": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/heroes/jira-tempo-mcp-hero.svg"
     },
     {
       "name": "a2a-orchestrator",
@@ -275,13 +275,13 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/a2a-orchestrator/zcode",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/a2a-orchestrator/zcode",
       "examplePrompts": [
         "Register my agent for A2A and show the routing checks",
         "Send an A2A task to another agent with a structured handoff",
         "Show chain status and saga state for the current orchestration"
       ],
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/a2a-orchestrator.svg"
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/a2a-orchestrator.svg"
     },
     {
       "name": "sculta",
@@ -294,14 +294,14 @@
         "url": "https://github.com/Korrnals"
       },
       "category": "developer-tools",
-      "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/zcode",
+      "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/sculta/zcode",
       "examplePrompts": [
         "Model a 20 mm flanged shaft with the sculta tools and export it as STEP",
         "Inspect this model for lint issues, then fix them inside one transaction",
         "Evaluate a chamfer on the current solid and report the resulting mass properties",
         "Batch-export the model to STL and GLB in a single call"
       ],
-      "icon": "https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/sculta.svg"
+      "icon": "https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/sculta.svg"
     }
   ]
 }
