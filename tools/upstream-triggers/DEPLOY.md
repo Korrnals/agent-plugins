@@ -229,3 +229,74 @@ and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
   before/after assert).
 - Both tools carry `--self-test` (no network); run them after any edit:
   `python3 tools/upstream_currency.py --self-test && python3 tools/version_bump.py --self-test`.
+
+## Auto-train (ADR-0008, owner directive 2026-12-27)
+
+Closes the loop: what the audit workflow detects, the auto-train workflow
+syncs and releases. Code review and hub-side merge follow the normal release
+train (ships on branch `feat/auto-train`).
+
+### Architecture
+
+| Piece | Location |
+|---|---|
+| Train driver | `tools/auto_train.py` (dry-run default; `--apply` executes) |
+| Train workflow | `.github/workflows/auto-train.yml` — schedule 06:30 UTC (30 min after the sweep), `repository_dispatch` `auto-train` payload `{plugin, version}`, `workflow_dispatch` |
+| State (anchor + daily guard) | `tools/auto_train_state.json` — committed; `anchor_tag` = last synced upstream tag, `last_train_utc` feeds the max-1-train-per-plugin-per-24h guard |
+| Decision record | `docs/adr/0008-full-auto-currency-train.md` |
+| Fixture suite | `tools/tests/auto_train_selftest.py` (`python3 -I tools/tests/auto_train_selftest.py`, zero network) |
+
+Flow per open `[currency-drift]` issue (or dispatch target):
+
+1. **Select** job parses open drift issues; enrolled plugins (`vesma`,
+   `sculta`) become train targets, any other plugin gets a notification
+   comment (its drift stays manual release-train work).
+2. **Train** job (matrix, max-parallel 1) runs
+   `python3 tools/auto_train.py <plugin> --upstream-tag v<ver> --apply`.
+   For vesma it first shallow-clones `vesmaro/vesma` by tag into
+   `./upstream-vesma` (actions/checkout) and fetches the anchor tags
+   shallowly (the delta audit needs `anchor..new`); the tool consumes it
+   READ-ONLY via `VESMA_UPSTREAM_CLONE`.
+3. The driver: delta-audits the mirrored surfaces
+   (`integrations/{skills,agents,instructions}`) between the state anchor and
+   the new tag → LABEL-ONLY wave (delta 0: version labels via
+   `tools/version_bump.py`) or CONTENT wave (mv-only three-way port into the
+   payload flavors; adapted payload files that also changed upstream are
+   conflicts → the train fails loud with a manual-port list) → gates
+   (validate 0 ERROR/≤2 known WARN, plugin-sync selftest, lifecycle_vscode,
+   scope check M/A-only, metadata.version guard) → branch
+   `auto-train/<plugin>-<ver>` → PR (adopts an existing open
+   `currency-auto/...` label PR for the same change) → merge with
+   `GITHUB_TOKEN` (contents: write) → annotated tag + release
+   (label-only ⇒ PATCH, content ⇒ MINOR; ADR-0004 rule-3 body) → drift issue
+   closed with evidence.
+
+### Kill switch and safe modes
+
+- `workflow_dispatch` defaults to `mode=dry-run` — a manual run prints the
+  plan and writes nothing. `mode=apply` is the deliberate live switch.
+- Local dry-run from a fresh hub checkout (no writes anywhere):
+  `python3 tools/auto_train.py vesma` — optionally
+  `--upstream-tag v6.25.1` to skip the registry audit, `--root DIR` for a
+  non-cwd checkout, `VESMA_UPSTREAM_CLONE=/path/to/vesma` for the delta
+  source (default: the local Project-Vesma clone; never written to).
+- Disable the schedule (or revert ADR-0008) to return the loop to the manual
+  SEAM discipline.
+
+### Failure playbook
+
+- ANY red gate or step failure before merge: the train branch is deleted
+  (local + remote, closing the PR), the drift issue gets
+  `::error::auto-train failed: <gate>` and STAYS OPEN, exit non-zero. Start
+  here: read the comment, fix the cause, re-run.
+- Failure AFTER a successful merge (tag/release legs): the tree is already on
+  main; the issue comment names the exact leg. Cut the missing release object
+  manually per ADR-0004 — do not re-run `--apply` blindly (the daily guard
+  will refuse it anyway; `--force` overrides the guard once you understand
+  the state).
+- A train that fails with `manual port required` lists payload-adapted files
+  that changed upstream: port them by hand (the three-way base is the
+  payload file's `<!-- vesma-integration: v... -->` marker, or the state
+  anchor), then re-run.
+- State file corrupt/unexpected: it is committed — inspect its history;
+  `anchor_tag` must always be a real upstream tag.
