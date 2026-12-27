@@ -10,7 +10,7 @@
     "name": "Korrnals"
   },
   "license": "MIT",
-  "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/zcode",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/sculta/zcode",
   "repository": "https://github.com/wrong-nebula/sculta",
   "skills": "./skills",
   "mcpServers": {

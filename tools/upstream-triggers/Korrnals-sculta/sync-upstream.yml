@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${HUB_NOTIFY_TOKEN:-}" ]; then
-            echo "::error::HUB_NOTIFY_TOKEN is not set on this fork — add it as an Actions secret (fine-grained PAT with contents:write on Korrnals/agent-plugins); see DEPLOY.md in the hub repo" >&2
+            echo "::error::HUB_NOTIFY_TOKEN is not set on this fork — add it as an Actions secret (fine-grained PAT with contents:write on vesmaro/agent-plugins); see DEPLOY.md in the hub repo" >&2
             exit 1
           fi
           payload=$(jq -n \
@@ -144,12 +144,12 @@ jobs:
             -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${HUB_NOTIFY_TOKEN}" \
-            https://api.github.com/repos/Korrnals/agent-plugins/dispatches \
+            https://api.github.com/repos/vesmaro/agent-plugins/dispatches \
             --data "$payload")
           echo "dispatch response body:" >&2
           cat /tmp/dispatch-response.txt >&2 || true
           if [ "$http_code" != "204" ]; then
-            echo "::error::repository_dispatch failed: HTTP $http_code (expected 204). Check HUB_NOTIFY_TOKEN validity/expiry and its contents:write scope on Korrnals/agent-plugins." >&2
+            echo "::error::repository_dispatch failed: HTTP $http_code (expected 204). Check HUB_NOTIFY_TOKEN validity/expiry and its contents:write scope on vesmaro/agent-plugins." >&2
             exit 1
           fi
           echo "repository_dispatch delivered (HTTP 204) — hub plugin 'sculta', upstream release $RELEASE_URL"

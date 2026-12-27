@@ -14,10 +14,10 @@
     "name": "Korrnals"
   },
   "license": "MIT",
-  "homepage": "https://github.com/Korrnals/agent-plugins/tree/main/plugins/sculta/pi",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/sculta/pi",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Korrnals/agent-plugins.git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
     "directory": "plugins/sculta/pi"
   },
   "files": [

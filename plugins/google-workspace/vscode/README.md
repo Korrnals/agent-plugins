@@ -21,7 +21,7 @@ The bridge runs on **your machine** and listens on `http://localhost:3334/oauth/
 
 ## Install
 
-Install from the VS Code marketplace binding of this repo: Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins** → **Configure Marketplaces** → **Add Marketplace** → `https://github.com/Korrnals/agent-plugins`, then **Install** next to Google Workspace MCP and open a new chat.
+Install from the VS Code marketplace binding of this repo: Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** → **Plugins** → **Configure Marketplaces** → **Add Marketplace** → `https://github.com/vesmaro/agent-plugins`, then **Install** next to Google Workspace MCP and open a new chat.
 
 > **Шаг после установки плагина** (сборки VS Code, где инсталлятор сносит
 > точечный `.mcp.json`, а discovery читает только его):

@@ -24,7 +24,7 @@
 ## Setup (2 minutes)
 
 1. Check the runtime: `node --version` must report v18.0.0 or newer. The `sculta-setup` skill (installed with this plugin) walks through the check and the health-check probe.
-2. Install the plugin: **Plugin Management** → **Discover** → **Add Marketplace** → `https://github.com/Korrnals/agent-plugins`, then Personal → Korrnals Community → **sculta** → Install.
+2. Install the plugin: **Plugin Management** → **Discover** → **Add Marketplace** → `https://github.com/vesmaro/agent-plugins`, then Personal → Korrnals Community → **sculta** → Install.
 3. **Restart the session.** The server starts on first use; the first call may take a moment while `npx` fetches the package.
 
 ## Health check

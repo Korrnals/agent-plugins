@@ -2,7 +2,7 @@
 """plugin-sync — hub<->box plugin sync tool (archcom contract 2026-12-17, phase F0;
 HIM Phase 0 ownership pre-check per ADR-0002).
 
-Source of record: tools/plugin-sync in the Korrnals/agent-plugins hub repo.
+Source of record: tools/plugin-sync in the vesmaro/agent-plugins hub repo.
 Runs on the box; touches ONLY the plugin cache, installed_plugins.json,
 the quarantine dir and its own append-only journal.
 

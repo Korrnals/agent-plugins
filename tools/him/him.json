@@ -466,8 +466,8 @@
           "https://zcode.z.ai/en/docs/memory",
           "https://zcode.z.ai/en/docs/plugin",
           "https://zcode.z.ai/en/docs/mcp-services",
-          "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
-          "https://github.com/Korrnals/agent-plugins/blob/main/marketplace.json"
+          "https://github.com/vesmaro/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
+          "https://github.com/vesmaro/agent-plugins/blob/main/marketplace.json"
         ]
       },
       "doc_notes": "Customization planes doc-verified 2026-12-18 (bathys cross-check): AGENTS.md (global ~/.zcode/AGENTS.md concatenated FIRST, then workspace root; no subdirectory scanning or @import expansion; CLAUDE.md copied into AGENTS.md once on migration and not read afterwards), skills (personal ~/.zcode/skills/ + project .zcode/skills/ + the .agents/skills folder supported + plugin-provided skills enabled/disabled with their plugin), subagents (.md with frontmatter, hot-reload via /reload), hooks (~/.zcode/cli/config.json + project .zcode/config.json or zcode.json + plugin hooks/hooks.json), memory (MEMORY.md store, local-only). The plugin plane (cache + registry) remains evidenced by ADR-0001 — official docs do not cover the cache path (status undocumented; kept because plugin-sync's pre-check depends on it). Plugin manifest priority: .zcode-plugin/plugin.json -> .claude-plugin/plugin.json; marketplace.json sources: directory/github/git/file/url/npm; manifest keys channels/lspServers/outputStyles/settings are registered but NOT executed (diagnostic only). Legacy .claude/settings.json and .agents/settings.json are reference-only and NOT executed (deprecated per docs). Not rowed (official pages exist but do not render): standalone commands paths, MCP scope in the CLI config.json.",
@@ -477,7 +477,7 @@
           "scope": "user",
           "path": "~/.zcode/cli/plugins/cache/<marketplace>/",
           "status": "undocumented",
-          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
+          "source_url": "https://github.com/vesmaro/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "writable",
           "ownership": {
             "managed_by": "plugin",
@@ -504,7 +504,7 @@
           "scope": "user",
           "path": "~/.zcode/cli/plugins/cache/zcode-plugins-official/",
           "status": "undocumented",
-          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
+          "source_url": "https://github.com/vesmaro/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "read_only",
           "ownership": {
             "managed_by": "external",
@@ -526,7 +526,7 @@
           "scope": "user",
           "path": "~/.zcode/cli/plugins/installed_plugins.json",
           "status": "undocumented",
-          "source_url": "https://github.com/Korrnals/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
+          "source_url": "https://github.com/vesmaro/agent-plugins/blob/main/docs/adr/0001-plugin-sync-contract.md",
           "mutability": "writable",
           "ownership": {
             "managed_by": "plugin",

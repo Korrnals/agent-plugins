@@ -2,7 +2,7 @@
 
 Canonical plugin icons accepted by the owner on 2026-12-08 (icon wave
 `icons-wave-20261208`). Marketplace manifests reference these files via
-`https://raw.githubusercontent.com/Korrnals/agent-plugins/main/assets/icons/<name>.svg`.
+`https://raw.githubusercontent.com/vesmaro/agent-plugins/main/assets/icons/<name>.svg`.
 
 Canon map — target file in this directory ← source file in the wave directory:
 
