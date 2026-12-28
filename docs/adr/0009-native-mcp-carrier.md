@@ -69,8 +69,16 @@ state edits.
 
 ## Revisit trigger
 
-When the vendor closes plugin-contributed tool delivery + per-tool
-controls (watch microsoft/vscode#347955 and the Tools panel contract),
+No payload-side grant exists in the current contract (custom-agent-file
+reference: agent `tools:` is a restrictor — "Listing a tool there does not
+make it available"; agent-scoped `mcp-servers` is not forwarded to the
+session's MCP inventory; user tool sets are deprecated in the Copilot
+harness). The durable cure is therefore upstream: watch
+microsoft/vscode#355043 (plugin MCP tools default-disabled, Tools-panel
+groups 0/N not expandable). When the vendor ships default-enablement or a
+working per-tool UI, re-add `marketplace.mcpServers` (renderer output
+unchanged) and retire `tools/vscode-mcp-enable-seed` to diagnostic use —
+one commit, reversible.
 re-add `marketplace.mcpServers` (renderer output unchanged) and retire
 `tools/vscode-native-mcp` to diagnostic use — one commit, reversible.
 
