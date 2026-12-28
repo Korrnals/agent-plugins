@@ -273,7 +273,7 @@ def scenario_b(module):
                       merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
         module.run_gh = stub
         patch_gates(module)
-        rc, report, result = call_train(module, hub, upstream, "1.4.5", apply_mode=True)
+        rc, report, result = call_train(module, hub, upstream, "v1.4.5", apply_mode=True)  # v-prefix: real CI arg shape (regression 2026-12-28)
         check("b: rc=0", rc == 0, str(report[-2:]))
         check("b: wave label-only", result and result.get("wave") == "label-only", str(result))
         check("b: release patch v1.0.1", result and result.get("release") == "v1.0.1", str(result))

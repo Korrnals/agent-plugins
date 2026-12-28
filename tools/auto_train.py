@@ -770,7 +770,9 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             )
 
     if upstream_tag_arg:
-        upstream, source = upstream_tag_arg, "--upstream-tag argument"
+        # the CI workflow passes the TAG shape (v-prefixed); normalize to a
+        # version here so bump/compare never writes "v" into manifest labels
+        upstream, source = version_from_tag(upstream_tag_arg.strip()), "--upstream-tag argument"
     else:
         upstream, source = upstream_from_audit(root, plugin)
     if not upstream:

@@ -70,6 +70,37 @@ The bridge is documented as a **diagnostic/escape utility, not the primary chann
 - **The shipped truth on the schema marker:** the five shipped vscode payloads retain the Agent-Plugins `$schema` marker and its semantics; only the containment-conformant command form and the launcher hardening changed here. The marker-drop experiment on this branch was tested and closed without adoption — the marker stays.
 - **Open owner calls carried forward:** tripwire rollout to the other four payloads (a one-line change each, gate-clean under the extended token regex); the vendor escalation dossier (issue pending).
 
+### Observation 2026-12-28 — plugin-scope MCP tools are enumerated but ungovernable
+
+On the owner's VS Code build, after a clean full reinstall (the ADR-0007
+lifecycle sequence), the plugin-channel MCP servers DO register and connect:
+the MCP Servers panel shows `bathys`/`jira-tempo`/`vesma` labelled
+`Plugin: <p>`, and the Tools panel counts their tools per plugin
+(0/10, 0/226, 0/22, …). But the Tools panel renders **no per-tool sliders**
+for the Plugins group, the enablement state carries no entries for these
+plugin-scope tool ids, and a fresh chat confirms the model receives zero
+plugin-provided MCP tools. Net effect: plugin-scope MCP is a half-live
+channel on this build — discovered, counted, default-disabled,
+un-toggleable.
+
+Consequences for this repo's doctrine (unchanged, now empirically closed):
+
+- **user-level `mcp-config.json` stays the only working MCP surface** for
+  these servers on this build — ADR-0006's decision stands; the migration
+  to plugin-bound MCP waits for a vendor fix of this gap (filed into the
+  vendor escalation dossier below);
+- a plugin (un)install rewrites `mcp-config.json` and erases the entries —
+  the ADR-0007 §3 backup/restore policy is not theoretical; it was
+  re-observed exactly as documented on 2026-12-28 (the reinstall dropped
+  the three live entries; restored as `-live`-suffixed names to avoid
+  same-name merger with the plugin-scope registrations);
+- the `tools: ["*"]` field carried into `marketplace.mcpServers` is
+  zcode-surface syntax, meaningless to VS Code's schema; if the fork's
+  gating ever reads it as a strict allowlist, the wildcard resolves to
+  nothing — a candidate root cause for the 0/N counting, to be tested
+  with an explicit tool-name list or field removal at the next
+  experiment window.
+
 ## References
 
 - **ADR-0005** «MCP command portability» — this repo (`docs/adr/0005-mcp-command-portability.md`): adjacent; the bash -c convention, the naive-host root cause, the portability gate. The undotted vscode form is superseded here; all other surfaces stand.
