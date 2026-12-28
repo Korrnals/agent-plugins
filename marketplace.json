@@ -125,7 +125,7 @@
     {
       "name": "vesma",
       "source": "./plugins/vesma/zcode",
-      "version": "6.25.0",
+      "version": "6.25.1",
       "mcpServers": {
         "vesma": {
           "type": "stdio",
