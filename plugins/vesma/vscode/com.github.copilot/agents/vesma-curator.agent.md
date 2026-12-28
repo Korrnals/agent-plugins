@@ -3,16 +3,10 @@ name: vesma-curator
 description: "Vesma memory hygiene curator — curate/rollup/audit the shared memory store over the vesma MCP tools (deduplicate, roll up checkpoints, audit the tag contract and store health)."
 argument-hint: "[curate | rollup | audit]"
 tools:
-  - vesma/vesma_search
-  - vesma/vesma_add
-  - vesma/vesma_list_recent
-  - vesma/vesma_list_tags
-  - vesma/vesma_tags
-  - vesma/vesma_workflow
-  - vesma/vesma_filter
-  - vesma/vesma_stats
-  - vesma/vesma_reprocess
-  - vesma/vesma_agent_recall
+  # VS Code agent-tools grammar: MCP servers are granted via <server>/* (docs);
+  # exact <server>/<tool> entries resolve to nothing on current builds (silently
+  # ignored) — proven against the working jtm agent, 2026-12-29.
+  - vesma/*
 user-invocable: false
 ---
 

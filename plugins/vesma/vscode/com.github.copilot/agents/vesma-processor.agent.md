@@ -3,10 +3,10 @@ name: vesma-processor
 description: "Vesma queue monitor — status/process/backlog over the vesma MCP tools (queue depth, vector search health, oldest unprocessed entries, stuck P0 detection)."
 argument-hint: "[status | process | backlog]"
 tools:
-  - vesma/vesma_stats
-  - vesma/vesma_reprocess
-  - vesma/vesma_list_recent
-  - vesma/vesma_search
+  # VS Code agent-tools grammar: MCP servers are granted via <server>/* (docs);
+  # exact <server>/<tool> entries resolve to nothing on current builds (silently
+  # ignored) — proven against the working jtm agent, 2026-12-29.
+  - vesma/*
 user-invocable: false
 ---
 
