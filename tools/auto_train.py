@@ -968,13 +968,18 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         mergeable = False
         for _attempt in range(20):
             status = json.loads(run_gh("api", f"repos/{repo}/pulls/{pr_number}").stdout)
-            if status.get("mergeable") and status.get("mergeable_state") == "clean":
+            # the state-commit push moves the PR head; mergeability must be
+            # recomputed FOR THE CURRENT HEAD, not the one at creation time
+            # (CI-proven 405-after-clean race, 2026-12-28)
+            if (status.get("mergeable") and status.get("mergeable_state") == "clean"
+                    and status.get("head", {}).get("sha") == head_sha):
                 mergeable = True
                 break
             time.sleep(3)
         if not mergeable:
             raise RedGate(f"PR #{pr_number} not mergeable after polling "
-                          f"(mergeable={status.get('mergeable')}, state={status.get('mergeable_state')})")
+                          f"(mergeable={status.get('mergeable')}, state={status.get('mergeable_state')}, "
+                          f"head={status.get('head', {}).get('sha', '')[:12]} want={head_sha[:12]})")
         merged = run_gh("api", "-X", "PUT", f"repos/{repo}/pulls/{pr_number}/merge",
                         "-f", f"sha={head_sha}", "-f", "merge_method=merge")
         merge_sha = json.loads(merged.stdout)["sha"].strip()

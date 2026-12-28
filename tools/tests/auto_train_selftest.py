@@ -183,9 +183,11 @@ class GhStub:
         if argv.startswith("api -X PUT") and "/pulls/" in argv and "/merge" in argv:
             return _Completed(0, json.dumps({"sha": self.merge_sha_provider(), "merged": True}) + "\n", "")
         if argv.startswith("api repos/") and "/pulls/" in argv:
-            # mergeable-status poll (driver waits for clean before PUT)
+            # mergeable-status poll: clean for the CURRENT head (the driver
+            # requires the head-sha match after the post-PR state commit)
             return _Completed(0, json.dumps(
-                {"mergeable": True, "mergeable_state": "clean"}) + "\n", "")
+                {"mergeable": True, "mergeable_state": "clean",
+                 "head": {"sha": self.merge_sha_provider()}}) + "\n", "")
         return _Completed(0, "", "")
 
     def of(self, needle):
