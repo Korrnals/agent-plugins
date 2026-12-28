@@ -95,6 +95,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 
 EXIT_OK = 0
@@ -960,9 +961,20 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             run_git(root, "commit", "-m", f"chore(auto-train): record PR number in state for {plugin}")
             run_git(root, "push", "origin", branch)
 
-        # merge (head-sha guard)
+        # merge (head-sha guard); mergeability is computed ASYNC by GitHub —
+        # an immediate PUT can 405 (race proven in CI 2026-12-28), poll first
         head_sha = run_git(root, "rev-parse", "HEAD").stdout.strip()
         repo = github_repo(root)
+        mergeable = False
+        for _attempt in range(20):
+            status = json.loads(run_gh("api", f"repos/{repo}/pulls/{pr_number}").stdout)
+            if status.get("mergeable") and status.get("mergeable_state") == "clean":
+                mergeable = True
+                break
+            time.sleep(3)
+        if not mergeable:
+            raise RedGate(f"PR #{pr_number} not mergeable after polling "
+                          f"(mergeable={status.get('mergeable')}, state={status.get('mergeable_state')})")
         merged = run_gh("api", "-X", "PUT", f"repos/{repo}/pulls/{pr_number}/merge",
                         "-f", f"sha={head_sha}", "-f", "merge_method=merge")
         merge_sha = json.loads(merged.stdout)["sha"].strip()
