@@ -182,6 +182,10 @@ class GhStub:
             return _Completed(0, "https://github.com/acme/agent-plugins/pull/77\n", "")
         if argv.startswith("api -X PUT") and "/pulls/" in argv and "/merge" in argv:
             return _Completed(0, json.dumps({"sha": self.merge_sha_provider(), "merged": True}) + "\n", "")
+        if argv.startswith("api repos/") and "/pulls/" in argv:
+            # mergeable-status poll (driver waits for clean before PUT)
+            return _Completed(0, json.dumps(
+                {"mergeable": True, "mergeable_state": "clean"}) + "\n", "")
         return _Completed(0, "", "")
 
     def of(self, needle):
