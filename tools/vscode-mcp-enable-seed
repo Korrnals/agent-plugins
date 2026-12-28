@@ -193,9 +193,14 @@ def main(argv=None):
         d["toolEntries"].append([tid, True])
     blob = json.dumps(d)
     if row is None:
-        con.execute("insert into ItemTable (key, value) values (?, ?)", (KEY, blob))
+        cur = con.execute("insert into ItemTable (key, value) values (?, ?)", (KEY, blob))
     else:
-        con.execute("update ItemTable set value = ? where key = ?", (KEY, blob))
+        cur = con.execute("update ItemTable set value = ? where key = ?", (blob, KEY))
+    if cur.rowcount != 1:
+        con.close()
+        print(f"FATAL: state row update affected {cur.rowcount} rows — aborting, file untouched",
+              file=sys.stderr)
+        return 1
     con.commit()
     con.close()
     print(f"applied: +{len(to_add)} seeded, -{len(to_purge)} stale purged, {len(to_flip)} off-preserved; backup {bak}")
