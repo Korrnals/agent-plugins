@@ -746,6 +746,23 @@ def rollback_branch(root, branch, pushed, base_sha=None):
     return problems
 
 
+def wait_mergeable(repo, pr_number, want_head, attempts=20, pause=3):
+    """Poll PR status until mergeable+clean FOR the given head sha.
+
+    GitHub computes mergeability asynchronously; a clean verdict may still
+    describe the head at creation time (the driver pushes a state commit
+    right after opening the PR). Callers must match head sha (CI-proven
+    405-after-clean race, 2026-12-28).
+    """
+    for _attempt in range(attempts):
+        status = json.loads(run_gh("api", f"repos/{repo}/pulls/{pr_number}").stdout)
+        if (status.get("mergeable") and status.get("mergeable_state") == "clean"
+                and status.get("head", {}).get("sha") == want_head):
+            return True
+        time.sleep(pause)
+    return False
+
+
 def train(plugin, upstream_tag_arg, apply_mode, root, force):
     report = []
     plan_only = not apply_mode
@@ -962,24 +979,30 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             run_git(root, "push", "origin", branch)
 
         # merge (head-sha guard); mergeability is computed ASYNC by GitHub —
-        # an immediate PUT can 405 (race proven in CI 2026-12-28), poll first
-        head_sha = run_git(root, "rev-parse", "HEAD").stdout.strip()
+        # an immediate PUT can 405 (race proven in CI 2026-12-28), poll first.
+        # A dirty state means main moved under us (parallel train merged) —
+        # rebase the candidate and push again, then re-poll (2026-12-28).
         repo = github_repo(root)
+        head_sha = run_git(root, "rev-parse", "HEAD").stdout.strip()
         mergeable = False
-        for _attempt in range(20):
-            status = json.loads(run_gh("api", f"repos/{repo}/pulls/{pr_number}").stdout)
-            # the state-commit push moves the PR head; mergeability must be
-            # recomputed FOR THE CURRENT HEAD, not the one at creation time
-            # (CI-proven 405-after-clean race, 2026-12-28)
-            if (status.get("mergeable") and status.get("mergeable_state") == "clean"
-                    and status.get("head", {}).get("sha") == head_sha):
+        rebases = 0
+        while rebases < 3:
+            if wait_mergeable(repo, pr_number, head_sha):
                 mergeable = True
                 break
-            time.sleep(3)
+            run_git(root, "fetch", "origin", "main")
+            rb = run_git(root, "rebase", "origin/main", check=False)
+            if rb.returncode != 0:
+                run_git(root, "rebase", "--abort", check=False)
+                raise RedGate(f"PR #{pr_number} conflicts with moved main; rebase not "
+                              f"automatic — resolve manually (train rolled back)")
+            rebases += 1
+            run_git(root, "push", "--force-with-lease", "origin", branch)
+            head_sha = run_git(root, "rev-parse", "HEAD").stdout.strip()
+            report.append(f"rebased onto moved main (attempt {rebases})")
         if not mergeable:
-            raise RedGate(f"PR #{pr_number} not mergeable after polling "
-                          f"(mergeable={status.get('mergeable')}, state={status.get('mergeable_state')}, "
-                          f"head={status.get('head', {}).get('sha', '')[:12]} want={head_sha[:12]})")
+            raise RedGate(f"PR #{pr_number} not mergeable after polling+{rebases} rebase(s)")
+
         merged = run_gh("api", "-X", "PUT", f"repos/{repo}/pulls/{pr_number}/merge",
                         "-f", f"sha={head_sha}", "-f", "merge_method=merge")
         merge_sha = json.loads(merged.stdout)["sha"].strip()
