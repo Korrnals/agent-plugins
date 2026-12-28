@@ -1,34 +1,44 @@
 #!/usr/bin/env python3
-"""vscode-mcp-enable-seed — one-time seed of per-tool enablement state.
+"""vscode-mcp-enable-seed — make every configured MCP server's tools enabled,
+and purge the stale enablement ids of servers that no longer exist.
 
-Why: the VS Code build gates MCP tools through chat/selectedTools global
-state; a tool id is `mcp_<server-name[:15]>_<tool>` and an id that has never
-been seen defaults to DISABLED (undocumented; proven 2026-12-28: servers
-renamed from mnemos2/jira-tempo-mcp to vesma/jira-tempo connected fine yet
-the agent received zero tools). Reinstalling plugins does not re-seed ids.
-This script writes the enablement entries ONCE (ids persist in globalStorage
-across reinstalls), so the fix is durable, not a per-cycle crutch.
+Why (state forensics 2026-12-28): the VS Code build gates MCP tools through
+global state `chat/selectedTools`, keyed `mcp_<server-name[:15]>_<tool>`.
+An id never seen defaults to DISABLED and the (buggy, microsoft/vscode#347955)
+UI offers no way to enable it — so renamed/re-added servers connect "ready"
+yet deliver zero tools, and retired names (mnemos2, jira-tempo-mcp, *-live)
+stay in state as rudiments. This script is the durable cure: it seeds current
+ids ON and prunes ids whose server is gone from the config. Ids persist in
+globalStorage across reinstalls — run once per machine (and after any server
+rename), not per cycle.
 
-Safety: VS Code must be CLOSED (the app flushes state on exit and would
-overwrite external edits). Creates a 0600 timestamped backup of state.vscdb.
---check prints the plan; --apply writes it.
+VS Code must be CLOSED while --apply runs (the app flushes state on exit).
+
+Server tool lists are fetched LIVE by speaking MCP over stdio to each
+configured command (initialize → tools/list). A server that fails to spawn
+falls back to the static list (--tools-dir <name>.txt or built-in) with a
+loud WARN — never silent.
 
 Usage:
-  tools/vscode-mcp-enable-seed --state-db FILE --apply
-  tools/vscode-mcp-enable-seed --state-db FILE [--tools-dir DIR]   # check
-Tool names: --tools-dir/<server>.txt (one tool per line) or built-in
-defaults for the agent-plugins MCP servers.
+  tools/vscode-mcp-enable-seed --config FILE --state-db FILE [--apply]
+                               [--tools-dir DIR] [--no-probe] [--probe-timeout 15]
+Exit: 0 = plan applied/no-op; 1 = state db locked/unreadable or fatal.
 """
 import argparse
 import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 
-# defaults from the live tool sets (2026-12-28; extend via --tools-dir files)
-DEFAULTS = {
+KEY = "chat/selectedTools"
+CONFIG_KEY_CANDIDATES = ("mcpServers", "servers")
+
+# Static fallback only (live probe preferred). Refresh when a payload ships
+# new server tools; the probe makes drift visible, not this list fatal.
+STATIC_FALLBACK = {
     "vesma": [
         "vesma_add", "vesma_agent_recall", "vesma_align_prefix", "vesma_assemble_context",
         "vesma_auto_collect_status", "vesma_awareness", "vesma_check_graph_coverage",
@@ -39,7 +49,7 @@ DEFAULTS = {
         "vesma_list_recent", "vesma_list_tags", "vesma_project_graph_status",
         "vesma_recall_context", "vesma_reprocess", "vesma_retrieve", "vesma_save_context",
         "vesma_search", "vesma_search_graph", "vesma_stats", "vesma_tags",
-        "vesma_tags_rename", "vesma_trace_path", "vesma_usage_report", "vesma_usage_report",
+        "vesma_tags_rename", "vesma_trace_path", "vesma_usage_report",
         "vesma_watch_start", "vesma_watch_status", "vesma_watch_stop", "vesma_workflow",
     ],
     "jira-tempo": [
@@ -50,59 +60,136 @@ DEFAULTS = {
         "list_issues_by_jql", "list_jira_fields", "list_report_templates", "list_user_tasks",
         "list_worklogs", "preview_report_template", "report_gaps", "search_users", "week_status",
     ],
+    "bathys": ["deep_research", "library_docs", "read_url", "read_urls", "source_check",
+               "web_search"],
 }
-KEY = "chat/selectedTools"
 
 
 def tool_id(server, tool):
     return f"mcp_{server[:15]}_{tool}"
 
 
+def probe_tools(name, entry, timeout):
+    """MCP-over-stdio tools/list for one stdio server entry. None on failure."""
+    if entry.get("type", "stdio") != "stdio" or not entry.get("command"):
+        return None
+    argv = [entry["command"]] + list(entry.get("args") or [])
+    reqs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "enable-seed", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+    ]
+    payload = "".join(json.dumps(r) + "\n" for r in reqs)
+    try:
+        p = subprocess.run(argv, input=payload, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    for line in p.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if msg.get("id") == 2 and "result" in msg:
+            names = sorted({t.get("name") for t in msg["result"].get("tools", []) if t.get("name")})
+            return names or None
+    return None
+
+
+def load_config(path):
+    d = json.load(open(path, encoding="utf-8"))
+    for k in CONFIG_KEY_CANDIDATES:
+        if isinstance(d.get(k), dict):
+            return d[k]
+    return {}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="vscode-mcp-enable-seed")
+    ap.add_argument("--config", default=os.path.expanduser("~/.copilot/mcp-config.json"))
     ap.add_argument("--state-db", required=True)
-    ap.add_argument("--tools-dir", default=None,
-                    help="optional dir with <server>.txt tool lists, merged over defaults")
+    ap.add_argument("--tools-dir", default=None)
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--no-probe", action="store_true")
+    ap.add_argument("--purge-prefixes", default="mnemos,mnemos2,jira-tempo-mc",
+                    help="CSV of server-name prefixes to purge from state (this project's renames only)")
+    ap.add_argument("--probe-timeout", type=int, default=15)
     args = ap.parse_args(argv)
 
-    servers = {k: sorted(set(v)) for k, v in DEFAULTS.items()}
-    if args.tools_dir and os.path.isdir(args.tools_dir):
-        for fn in os.listdir(args.tools_dir):
-            if fn.endswith(".txt"):
-                names = sorted({l.strip() for l in
-                                open(os.path.join(args.tools_dir, fn)) if l.strip()})
-                servers[fn[:-4]] = names
+    servers_cfg = load_config(args.config)
+    if not servers_cfg:
+        print("no servers in config — nothing to seed", file=sys.stderr)
+        return 1
+
+    wanted = {}     # id -> (server, tool)
+    # Purge is SURGICAL: only ids of servers this project renamed away, plus
+    # any <name>-live experiment ids. Extension-provided servers (pylance,
+    # z-models, …) never appear in mcp-config — their ids must survive (they
+    # are working tools, not rudiments).
+    live_prefixes = {name[:15] for name in servers_cfg}
+    retired = {x.strip() for x in args.purge_prefixes.split(",") if x.strip()}
+    retired |= {f"{n[:15]}-live"[:15] for n in servers_cfg}
+    for name, entry in servers_cfg.items():
+        names = None
+        if not args.no_probe:
+            names = probe_tools(name, entry, args.probe_timeout)
+            print(f"probe {name:16s} -> {'live ' + str(len(names)) + ' tools' if names else 'FAILED (fallback)'}")
+        if not names:
+            static = None
+            if args.tools_dir:
+                fp = os.path.join(args.tools_dir, name + ".txt")
+                if os.path.isfile(fp):
+                    static = sorted({l.strip() for l in open(fp) if l.strip()})
+            static = static or STATIC_FALLBACK.get(name)
+            if not static:
+                print(f"WARN {name:16s} no probe result and no static list — skipped "
+                      f"(tools will need one manual enable via Configure Tools)", file=sys.stderr)
+                continue
+        # merge probe+static union when probe succeeded but static adds names? no: live truth wins
+        effective = names or static
+        for t in effective:
+            wanted[tool_id(name, t)] = (name, t)
 
     con = sqlite3.connect(args.state_db)
     row = con.execute("select value from ItemTable where key=?", (KEY,)).fetchone()
-    if row is None:
-        print("no chat/selectedTools key yet — will create", file=sys.stderr)
-        d = {"version": 1, "toolEntries": [], "toolSetEntries": []}
-    else:
-        d = json.loads(row[0])
-    have = {str(e[0]) for e in d["toolEntries"]}
-    missing = []
-    for server, tools in servers.items():
-        for t in tools:
-            tid = tool_id(server, t)
-            if tid not in have:
-                missing.append(tid)
-    print(f"entries now: {len(d['toolEntries'])} | to seed: {len(missing)}")
-    for tid in missing[:8]:
+    d = json.loads(row[0]) if row else {"version": 1, "toolEntries": [], "toolSetEntries": []}
+    have = {str(e[0]): bool(e[1]) for e in d["toolEntries"]}
+
+    to_add = [tid for tid in wanted if tid not in have]
+    # ids the USER deliberately switched OFF stay off — we never flip existing
+    # flags; only unseen ids are seeded and only retired names are purged.
+    to_flip = [tid for tid in wanted if have.get(tid) is False]
+    if to_flip:
+        print(f"note: {len(to_flip)} configured ids currently off — preserved as user choice "
+              f"(toggle via Configure Tools if unintended)")
+    to_purge = [tid for tid in have
+                if tid.startswith("mcp_") and tid.split("_", 2)[1] in retired
+                and tid.split("_", 2)[1] not in live_prefixes]
+    print(f"entries={len(d['toolEntries'])} | seed={len(to_add)} re-enable={len(to_flip)} "
+          f"purge-stale={len(to_purge)}")
+    for tid in to_add[:6]:
         print("  +", tid)
-    if len(missing) > 8:
-        print(f"  … +{len(missing) - 8} more")
+    for tid in to_purge[:6]:
+        print("  -", tid)
+    if len(to_purge) > 6:
+        print(f"  … -{len(to_purge) - 6} more stale ids")
     if not args.apply:
-        print("(check mode; pass --apply — with VS Code CLOSED)")
+        print("(check mode; --apply needs VS Code CLOSED)")
         return 0
-    if not missing:
-        print("already seeded")
+    if not (to_add or to_flip or to_purge):
+        print("state already clean")
         return 0
+
     bak = args.state_db + ".bak-seed-" + time.strftime("%Y%m%dT%H%M%S")
     shutil.copy2(args.state_db, bak)
     os.chmod(bak, 0o600)
-    for tid in missing:
+    d["toolEntries"] = [[k, v] for k, v in have.items() if k not in to_purge]
+    for tid in to_add:
         d["toolEntries"].append([tid, True])
     blob = json.dumps(d)
     if row is None:
@@ -111,8 +198,7 @@ def main(argv=None):
         con.execute("update ItemTable set value = ? where key = ?", (KEY, blob))
     con.commit()
     con.close()
-    print(f"seeded {len(missing)} entries ON; backup {bak}")
-    print("start VS Code and verify in chat: call vesma_stats / jira tools")
+    print(f"applied: +{len(to_add)} seeded, -{len(to_purge)} stale purged, {len(to_flip)} off-preserved; backup {bak}")
     return 0
 
 

@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""vscode-post-install — one command that makes a fresh VS Code plugin setup
+correct and durable: (1) ensure native MCP config entries from the payload
+(vtools/vscode-native-mcp), (2) seed + purge per-tool enablement state
+(tools/vscode-mcp-enable-seed).
+
+Run after any plugin install/update/uninstall cycle. Step 2 mutates VS Code
+global state, so for --apply fully close VS Code first (the wrapper refuses
+apply while a state lock exists if --guard is passed).
+
+Usage:
+  tools/vscode-post-install --home /path/to/box/home [--apply] [--no-probe] [--guard]
+Equivalent manual steps are documented in ADR-0009; this wrapper is the
+blessed path. Default = dry-run plan.
+"""
+import argparse
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="vscode-post-install")
+    ap.add_argument("--home", required=True, help="VS Code user HOME (e.g. distrobox home)")
+    ap.add_argument("--repo-root", default=os.path.dirname(HERE))
+    ap.add_argument("--clone-root", default=None,
+                    help="marketplace clone root (default: <home>/.vscode/agent-plugins/github.com/vesmaro/agent-plugins)")
+    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--no-probe", action="store_true")
+    ap.add_argument("--guard", action="store_true",
+                    help="refuse --apply if the user state DB is fresh (<120s mtime, app likely running)")
+    args = ap.parse_args(argv)
+
+    home = os.path.abspath(os.path.expanduser(args.home))
+    config = os.path.join(home, ".copilot", "mcp-config.json")
+    clone = args.clone_root or os.path.join(
+        home, ".vscode", "agent-plugins", "github.com", "vesmaro", "agent-plugins")
+    state_db = os.path.join(home, ".config", "Code", "User", "globalStorage", "state.vscdb")
+
+    rc = 0
+    print("== 1/2 ensure native mcp-config ==")
+    cmd = [sys.executable, "-I", os.path.join(HERE, "vscode-native-mcp"),
+           "--repo-root", args.repo_root, "--target", config, "--payload-root", clone]
+    if args.apply:
+        cmd.append("--apply")
+    rc |= subprocess.run(cmd).returncode
+
+    print("\n== 2/2 seed + purge enablement state ==")
+    if not os.path.isfile(state_db):
+        print(f"SKIP: no state db at {state_db}")
+        return rc
+    if args.apply and args.guard:
+        age = __import__("time").time() - os.path.getmtime(state_db)
+        if age < 120:
+            print(f"REFUSE: state db modified {age:.0f}s ago — close VS Code first "
+                  f"(and confirm: it flushes state on exit)")
+            return 1
+    cmd = [sys.executable, "-I", os.path.join(HERE, "vscode-mcp-enable-seed"),
+           "--config", config, "--state-db", state_db]
+    if args.no_probe:
+        cmd.append("--no-probe")
+    if args.apply:
+        cmd.append("--apply")
+    rc |= subprocess.run(cmd).returncode
+    if not args.apply:
+        print("\n(dry-run plan above; close VS Code, then re-run with --apply)")
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

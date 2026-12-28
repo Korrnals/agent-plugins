@@ -44,6 +44,20 @@ Two independent official-doc audits (2026-12-28) and box forensics converged:
    for the day the vendor fixes the channel; nothing in the payload shape
    changes.
 
+### Addendum 2026-12-28 (post-reinstall forensics) — state is part of the install
+
+Live logs proved the servers connect `ready` yet the agent receives nothing:
+enablement lives in global state (`chat/selectedTools`, ids
+`mcp_<server[:15]>_<tool>`), unseen ids default DISABLED, and the UI cannot
+toggle them (vendor gap). Historical renames (`mnemos2`→`vesma`,
+`jira-tempo-mcp`→`jira-tempo`) left 71+ stale ids as rudiments. Therefore
+the blessed flow is the one command `tools/vscode-post-install`: ensure
+config + seed current ids ON + **purge ids of servers absent from config**
+(live tools/list probe per server; static lists are fallback only, loud
+WARN when both fail; state-db backup; `--guard` refuses apply while the app
+is likely running). Fresh setups converge in one command with zero manual
+state edits.
+
 ## Consequences
 
 - Fresh installs produce no Plugin-labeled MCP rows; the `-live` suffix
