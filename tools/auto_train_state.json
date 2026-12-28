@@ -8,6 +8,14 @@
       "last_upstream": "6.25.1",
       "last_pr": 67,
       "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
+    },
+    "sculta": {
+      "anchor_tag": "v0.6.0",
+      "last_train_utc": "2026-12-28T20:06:00+00:00",
+      "last_wave": "label-only",
+      "last_upstream": "0.6.0",
+      "last_pr": null,
+      "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     }
   }
 }
