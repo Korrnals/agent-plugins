@@ -89,6 +89,27 @@ escalates) and warns on a non-canonical origin;
 warning-level preflight lines — the G1 pin + G4 manifest parity keep a
 skewed view safe, but the drift is named, never silent.
 
+### 5. User-level prompt files are a legacy surface — never accept the VS Code prompt→skill migration
+
+The vesma CLI integration (v6.25.1 and earlier) deploys the pack surface
+`integrations/prompts/vesma-memory.prompt.md` into
+`~/.config/Code/User/prompts/` even when the vesma plugin carrier — which
+ships the same guidance as the 20 `vesma-*` skills — is installed (the
+carrier-ownership skip exists for SKILLS only, not PROMPTS; tracked in
+vesma issue vesmaro/vesma#578). The new VS Code agent runtime scans that
+directory and offers a **Migrations** action «Convert Prompt to Skills»,
+which would mint an orphan copy under `~/.copilot/skills/` — a third
+survivor class: it is not owned by any plugin, survives every uninstall,
+and carries `disable-model-invocation: true` semantics nobody asked for.
+
+Policy: **click «Ignore»** on that migration (VS Code persists the ignore;
+`Show Ignored Migrations` lists it). The plugin's skills are the canonical
+VS Code surface; the prompt file is Hermes-target content landing in a
+VS Code directory by deploy-map legacy. Interim cleanup is a reversible
+quarantine of the stamped file (move aside, keep the `vesma-integration:`
+marker for provenance), never an in-place migration. Once vesma ships the
+PROMPTS carrier-skip, neither the file nor the nag reappears.
+
 ## Consequences
 
 - **Dedupe is a runbook, not a tool.** Policy 1 needs no new mutation code:
