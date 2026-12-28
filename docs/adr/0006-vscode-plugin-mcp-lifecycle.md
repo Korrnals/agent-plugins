@@ -108,11 +108,13 @@ On 2026-12-28 two independent doc-audits (orchestrator + bathys
 source_check) converged: enable-toggle vs Start button is documented
 semantics (`Disabling is different from stopping`); the per-tool
 survivor UI for the Plugins group (expanding rows, the `0/N` badge)
-is UNDOCUMENTED in any shape, and an open upstream issue
-(microsoft/vscode#347955: Customizations tabs not showing plugin
-components under the Copilot harness) matches the observed behavior —
-classified vendor-side, carried to the escalation dossier, not
-worked around in payloads. Docs also confirm: `chat.plugins.enabled`
+is UNDOCUMENTED in any shape. The adjacent component-visibility issue
+(microsoft/vscode#347955) was closed 2026-12-09; the precise gap — plugin
+MCP servers connect yet their tools are default-disabled with no UI to
+enable them, and no payload-side grant exists (agent `tools:` is a
+restrictor, per-agent `mcp-servers` is not forwarded, tool sets are
+deprecated) — is filed as microsoft/vscode#355043. Vendor-side; carried
+to the escalation dossier; not worked around in payloads. Docs also confirm: `chat.plugins.enabled`
 defaults false, autostart (`chat.mcp.autostart`, default
 `newAndOutdated`) governs the editor leg only, and copying plugin
 servers into personal configuration is discouraged unless an
