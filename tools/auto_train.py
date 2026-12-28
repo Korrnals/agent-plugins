@@ -728,11 +728,13 @@ def release_body(root, merge_sha, plugin, hub_old, upstream_new, wave, gate_line
 # ---------------------------------------------------------------------------
 
 
-def rollback_branch(root, branch, pushed):
-    """Discard the train: detach, hard-reset tracked changes, clean untracked,
-    delete the branch (and the remote branch — which closes any open PR)."""
+def rollback_branch(root, branch, pushed, base_sha=None):
+    """Discard the train: detach to the train BASE (the candidate commit
+    lives on the branch and must not survive as HEAD), hard-reset tracked
+    changes, clean untracked, delete the branch (and the remote branch —
+    which closes any open PR)."""
     problems = []
-    run_git(root, "checkout", "--detach", "HEAD", check=False)
+    run_git(root, "checkout", "--detach", base_sha or "HEAD", check=False)
     run_git(root, "reset", "--hard", "HEAD", check=False)
     run_git(root, "clean", "-fd", check=False)
     run_git(root, "branch", "-D", branch, check=False)
@@ -873,6 +875,14 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             raise RedGate(f"version_bump failed (rc={bump.returncode}): {bump.stderr[-500:]}")
         metadata_guard(root, metadata_before)
 
+        # commit the candidate BEFORE the gates: the lifecycle fixture clones
+        # the hub repo (committed state only) and refreshes to the remote HEAD
+        # = this branch tip; an uncommitted bump would make clone/worktree
+        # parity diverge by construction on every label train (2026-12-28).
+        run_git(root, "add", "-A")
+        run_git(root, "commit", "-m",
+                f"chore(auto-train): {wave} train {plugin} {label} -> {upstream}")
+
         # Step D: gates
         gate_legs = [
             ("validate", run_validate(root)),
@@ -901,7 +911,7 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         save_state(root, state)
         run_git(root, "add", "-A")
         run_git(root, "commit", "-m",
-                f"chore(auto-train): {wave} train {plugin} {label} -> {upstream}")
+                f"chore(auto-train): record train state for {plugin}")
         run_git(root, "push", "origin", branch)
         pushed = True
 
@@ -993,15 +1003,15 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         return report, {"branch": branch, "pr": pr_number, "release": rel_tag,
                         "merge_sha": merge_sha, "wave": wave}
     except RedGate as exc:
-        problems = rollback_branch(root, branch, pushed)
+        problems = rollback_branch(root, branch, pushed, base_sha)
         notify_failure(root, plugin, str(exc), problems)
         raise
     except TrainError as exc:
-        problems = rollback_branch(root, branch, pushed)
+        problems = rollback_branch(root, branch, pushed, base_sha)
         notify_failure(root, plugin, str(exc), problems)
         raise
     except (subprocess.CalledProcessError, OSError) as exc:
-        problems = rollback_branch(root, branch, pushed)
+        problems = rollback_branch(root, branch, pushed, base_sha)
         notify_failure(root, plugin, f"infrastructure failure: {exc}", problems)
         raise TrainError(f"infrastructure failure: {exc}") from exc
 
