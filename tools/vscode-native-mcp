@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""vscode-native-mcp — ensure the native VS Code/Copilot MCP config carries
+every plugin's servers with ABSOLUTE launcher paths, idempotently.
+
+Why: on builds where plugin-scope MCP servers are enumerated but neither
+togglable nor delivered to the agent (undocumented Tools-panel Plugins
+group; microsoft/vscode#347955) and a name collision auto-disables the
+same-named native entry, the native mcp-configuration is the only
+carrier that works (ADR-0009). Plugin installs rewrite this file and
+drop unknown entries — this script is the one-command re-ensure.
+
+Entries are materialized from each plugin's payload `vscode/mcp.json`,
+with ${PLUGIN_ROOT} resolved to an absolute path (--payload-root, or by
+default <repo-root>/plugins/<plugin>/vscode) so the launcher needs no
+host injection. `tools: ["*"]` (documented all-tools form) is stamped per
+the owner directive; per-tool trimming = replace the wildcard with names.
+
+Usage:
+  python3 tools/vscode-native-mcp --target FILE [--payload-root DIR]
+                                  [--repo-root DIR] [--apply]
+  default: dry-run report only (diffs vs current target, nothing written)
+Exit: 0 = target already in sync (or --apply wrote everything), 1 = drift
+      under --check semantics on failure.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+# bare ${PLUGIN_ROOT} and the D9 tripwire ${PLUGIN_ROOT:?...} form
+TOKEN_RE = re.compile(r"\$\{PLUGIN_ROOT(?::\?[^}]*)?\}")
+KEY_CANDIDATES = ("mcpServers", "servers")
+
+
+def payload_servers(plugin_dir):
+    """[{name, entry}] from the plugin's vscode/mcp.json, or None."""
+    for fname in ("mcp.json", ".mcp.json"):
+        path = os.path.join(plugin_dir, fname)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            for key in KEY_CANDIDATES:
+                if isinstance(d.get(key), dict):
+                    return d[key]
+            return None
+    return None
+
+
+def resolve(obj, root):
+    if isinstance(obj, str):
+        return TOKEN_RE.sub(root, obj)
+    if isinstance(obj, list):
+        return [resolve(x, root) for x in obj]
+    if isinstance(obj, dict):
+        return {k: resolve(v, root) for k, v in obj.items()}
+    return obj
+
+
+def build_desired(repo_root, payload_root_override, only):
+    desired = {}
+    plugins = os.path.join(repo_root, "plugins")
+    for plugin in sorted(os.listdir(plugins)):
+        if only and plugin not in only:
+            continue
+        pdir = os.path.join(plugins, plugin, "vscode")
+        servers = payload_servers(pdir)
+        if not servers:
+            print(f"{plugin:20s} SKIP     no payload vscode/mcp.json servers")
+            continue
+        # PLUGIN_ROOT materializes per plugin under the payload mirror root
+        # (a marketplace clone has the same plugins/<p>/vscode layout)
+        if payload_root_override:
+            root = os.path.join(payload_root_override, "plugins", plugin, "vscode")
+        else:
+            root = pdir
+        for name, entry in servers.items():
+            e = resolve(dict(entry), root)
+            e["tools"] = ["*"]
+            desired[name] = e
+            print(f"{plugin:20s} ENTRY    {name} <- {pdir.split(os.sep)[-3]}/{plugin} (root={root})")
+    return desired
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="vscode-native-mcp")
+    ap.add_argument("--repo-root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ap.add_argument("--target", default=os.path.expanduser("~/.copilot/mcp-config.json"))
+    ap.add_argument("--payload-root", default=None,
+                    help="repo/clone root whose plugins/<p>/vscode tree materializes into PLUGIN_ROOT")
+    ap.add_argument("--plugins", default="jira-tempo-mcp,bathys,vesma",
+                    help="CSV payload dirs to ensure (default: the box's installed MCP plugins); '' = all")
+    ap.add_argument("--apply", action="store_true")
+    args = ap.parse_args(argv)
+
+    only = set(x.strip() for x in args.plugins.split(",") if x.strip())
+    desired = build_desired(args.repo_root, args.payload_root, only)
+    if not desired:
+        print("nothing to do", file=sys.stderr)
+        return 1
+
+    cfg = {}
+    if os.path.isfile(args.target):
+        with open(args.target, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+    key = next((k for k in KEY_CANDIDATES if isinstance(cfg.get(k), dict)), "servers")
+    cur = cfg.setdefault(key, {})
+
+    added, updated, same, foreign = [], [], 0, 0
+    for name, entry in desired.items():
+        if name not in cur:
+            added.append(name)
+        elif cur[name] == entry:
+            same += 1
+        else:
+            updated.append(name)
+    for name in cur:
+        if name not in desired:
+            foreign += 1
+
+    print(f"target={args.target}")
+    print(f"plan: add={len(added)} update={len(updated)} unchanged={same} foreign-kept={foreign}")
+    for n in added:
+        print(f"  + {n}")
+    for n in updated:
+        print(f"  ~ {n}")
+    if not args.apply:
+        print("(dry-run: pass --apply to write)")
+        return 0
+    if not (added or updated):
+        print("already in sync — nothing written")
+        return 0
+    backup = args.target + ".bak-native-mcp"
+    if os.path.isfile(args.target):
+        with open(args.target, encoding="utf-8") as src, open(backup, "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+        os.chmod(backup, 0o600)
+    for name in added + updated:
+        cur[name] = desired[name]
+    tmp = args.target + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.replace(tmp, args.target)
+    print(f"applied: {len(added)} added, {len(updated)} updated; backup {backup}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
