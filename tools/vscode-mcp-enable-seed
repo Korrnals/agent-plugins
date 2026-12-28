@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""vscode-mcp-enable-seed — one-time seed of per-tool enablement state.
+
+Why: the VS Code build gates MCP tools through chat/selectedTools global
+state; a tool id is `mcp_<server-name[:15]>_<tool>` and an id that has never
+been seen defaults to DISABLED (undocumented; proven 2026-12-28: servers
+renamed from mnemos2/jira-tempo-mcp to vesma/jira-tempo connected fine yet
+the agent received zero tools). Reinstalling plugins does not re-seed ids.
+This script writes the enablement entries ONCE (ids persist in globalStorage
+across reinstalls), so the fix is durable, not a per-cycle crutch.
+
+Safety: VS Code must be CLOSED (the app flushes state on exit and would
+overwrite external edits). Creates a 0600 timestamped backup of state.vscdb.
+--check prints the plan; --apply writes it.
+
+Usage:
+  tools/vscode-mcp-enable-seed --state-db FILE --apply
+  tools/vscode-mcp-enable-seed --state-db FILE [--tools-dir DIR]   # check
+Tool names: --tools-dir/<server>.txt (one tool per line) or built-in
+defaults for the agent-plugins MCP servers.
+"""
+import argparse
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import time
+
+# defaults from the live tool sets (2026-12-28; extend via --tools-dir files)
+DEFAULTS = {
+    "vesma": [
+        "vesma_add", "vesma_agent_recall", "vesma_align_prefix", "vesma_assemble_context",
+        "vesma_auto_collect_status", "vesma_awareness", "vesma_check_graph_coverage",
+        "vesma_code", "vesma_compress", "vesma_context_rewrite", "vesma_delete_graph_project",
+        "vesma_export", "vesma_filter", "vesma_get_code_snippet", "vesma_get_file_outline",
+        "vesma_get_graph_schema", "vesma_hooks", "vesma_import", "vesma_index_project",
+        "vesma_ingest_document", "vesma_ingest_url", "vesma_list_graph_projects",
+        "vesma_list_recent", "vesma_list_tags", "vesma_project_graph_status",
+        "vesma_recall_context", "vesma_reprocess", "vesma_retrieve", "vesma_save_context",
+        "vesma_search", "vesma_search_graph", "vesma_stats", "vesma_tags",
+        "vesma_tags_rename", "vesma_trace_path", "vesma_usage_report", "vesma_usage_report",
+        "vesma_watch_start", "vesma_watch_status", "vesma_watch_stop", "vesma_workflow",
+    ],
+    "jira-tempo": [
+        "add_issue_comment", "create_issue", "create_issue_from_template", "create_issue_link",
+        "create_worklog", "create_worklogs", "delete_worklog", "generate_tasks_report",
+        "generate_team_report", "generate_weekly_report", "get_current_user", "get_issue",
+        "get_worklog", "health_check", "list_favorite_issues", "list_issue_templates",
+        "list_issues_by_jql", "list_jira_fields", "list_report_templates", "list_user_tasks",
+        "list_worklogs", "preview_report_template", "report_gaps", "search_users", "week_status",
+    ],
+}
+KEY = "chat/selectedTools"
+
+
+def tool_id(server, tool):
+    return f"mcp_{server[:15]}_{tool}"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="vscode-mcp-enable-seed")
+    ap.add_argument("--state-db", required=True)
+    ap.add_argument("--tools-dir", default=None,
+                    help="optional dir with <server>.txt tool lists, merged over defaults")
+    ap.add_argument("--apply", action="store_true")
+    args = ap.parse_args(argv)
+
+    servers = {k: sorted(set(v)) for k, v in DEFAULTS.items()}
+    if args.tools_dir and os.path.isdir(args.tools_dir):
+        for fn in os.listdir(args.tools_dir):
+            if fn.endswith(".txt"):
+                names = sorted({l.strip() for l in
+                                open(os.path.join(args.tools_dir, fn)) if l.strip()})
+                servers[fn[:-4]] = names
+
+    con = sqlite3.connect(args.state_db)
+    row = con.execute("select value from ItemTable where key=?", (KEY,)).fetchone()
+    if row is None:
+        print("no chat/selectedTools key yet — will create", file=sys.stderr)
+        d = {"version": 1, "toolEntries": [], "toolSetEntries": []}
+    else:
+        d = json.loads(row[0])
+    have = {str(e[0]) for e in d["toolEntries"]}
+    missing = []
+    for server, tools in servers.items():
+        for t in tools:
+            tid = tool_id(server, t)
+            if tid not in have:
+                missing.append(tid)
+    print(f"entries now: {len(d['toolEntries'])} | to seed: {len(missing)}")
+    for tid in missing[:8]:
+        print("  +", tid)
+    if len(missing) > 8:
+        print(f"  … +{len(missing) - 8} more")
+    if not args.apply:
+        print("(check mode; pass --apply — with VS Code CLOSED)")
+        return 0
+    if not missing:
+        print("already seeded")
+        return 0
+    bak = args.state_db + ".bak-seed-" + time.strftime("%Y%m%dT%H%M%S")
+    shutil.copy2(args.state_db, bak)
+    os.chmod(bak, 0o600)
+    for tid in missing:
+        d["toolEntries"].append([tid, True])
+    blob = json.dumps(d)
+    if row is None:
+        con.execute("insert into ItemTable (key, value) values (?, ?)", (KEY, blob))
+    else:
+        con.execute("update ItemTable set value = ? where key = ?", (KEY, blob))
+    con.commit()
+    con.close()
+    print(f"seeded {len(missing)} entries ON; backup {bak}")
+    print("start VS Code and verify in chat: call vesma_stats / jira tools")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
