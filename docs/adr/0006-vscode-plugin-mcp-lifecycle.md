@@ -94,12 +94,30 @@ Consequences for this repo's doctrine (unchanged, now empirically closed):
   re-observed exactly as documented on 2026-12-28 (the reinstall dropped
   the three live entries; restored as `-live`-suffixed names to avoid
   same-name merger with the plugin-scope registrations);
-- the `tools: ["*"]` field carried into `marketplace.mcpServers` is
-  zcode-surface syntax, meaningless to VS Code's schema; if the fork's
-  gating ever reads it as a strict allowlist, the wildcard resolves to
-  nothing — a candidate root cause for the 0/N counting, to be tested
-  with an explicit tool-name list or field removal at the next
-  experiment window.
+- the `tools: ["*"]` field carried into `marketplace.mcpServers` was OUT
+  OF CONTRACT — two independent documentation passes (2026-12-28,
+  code.visualstudio.com /docs/agents/* + agent-plugins.org JSON schemas
+  1.0.0/1.1.0, closed `additionalProperties: false`) confirm `tools`
+  exists only for NATIVE mcp-configuration entries (where `["*"]` is
+  documented as all-tools, not approval-bypass) and NOT in the plugin
+  mcp.json schema. The field is removed from both marketplace manifests
+  (13 entries each); the bridge's native-config renderer keeps it — it
+  is documented there;
+
+On 2026-12-28 two independent doc-audits (orchestrator + bathys
+source_check) converged: enable-toggle vs Start button is documented
+semantics (`Disabling is different from stopping`); the per-tool
+survivor UI for the Plugins group (expanding rows, the `0/N` badge)
+is UNDOCUMENTED in any shape, and an open upstream issue
+(microsoft/vscode#347955: Customizations tabs not showing plugin
+components under the Copilot harness) matches the observed behavior —
+classified vendor-side, carried to the escalation dossier, not
+worked around in payloads. Docs also confirm: `chat.plugins.enabled`
+defaults false, autostart (`chat.mcp.autostart`, default
+`newAndOutdated`) governs the editor leg only, and copying plugin
+servers into personal configuration is discouraged unless an
+independent entry is intended — so the `-live` experiment was reverted
+for being both undocumented-merge-risky and doc-contrary.
 
 ## References
 

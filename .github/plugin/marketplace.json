@@ -27,9 +27,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\""
-          ],
-          "tools": [
-            "*"
           ]
         }
       }
@@ -46,9 +43,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\""
-          ],
-          "tools": [
-            "*"
           ]
         }
       }
@@ -65,9 +59,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"gmail\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "drive": {
@@ -76,9 +67,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"drive\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "calendar": {
@@ -87,9 +75,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"calendar\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "docs": {
@@ -98,9 +83,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"docs\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "sheets": {
@@ -109,9 +91,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"sheets\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "slides": {
@@ -120,9 +99,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"slides\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "chat": {
@@ -131,9 +107,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"chat\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "tasks": {
@@ -142,9 +115,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"tasks\""
-          ],
-          "tools": [
-            "*"
           ]
         },
         "people": {
@@ -153,9 +123,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\" \"people\""
-          ],
-          "tools": [
-            "*"
           ]
         }
       }
@@ -172,9 +139,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/run.sh\""
-          ],
-          "tools": [
-            "*"
           ]
         }
       }
@@ -191,9 +155,6 @@
           "args": [
             "-c",
             "exec \"${PLUGIN_ROOT}/mcp/vesma-connector.sh\""
-          ],
-          "tools": [
-            "*"
           ]
         }
       }
