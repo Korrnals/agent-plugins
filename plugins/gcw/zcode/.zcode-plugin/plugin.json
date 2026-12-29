@@ -1,10 +1,10 @@
 {
   "name": "gcw",
   "version": "0.58.2",
-  "description": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
+  "description": "GCW — General Coding Workflow: full IT-team of agent subagents (61 specialists across 21 departments), 129 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
   "description_i18n": {
-    "en": "GCW — General Coding Workflow: full IT-team of agent subagents (51 specialists across 21 departments), 127 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
-    "ru-RU": "GCW — General Coding Workflow: полноценная IT-команда субагентов (51 специалист, 21 департамент), 127 скиллов рабочих процессов и 9 слэш-команд. Собирается из канонического репозитория GCW."
+    "en": "GCW — General Coding Workflow: full IT-team of agent subagents (61 specialists across 21 departments), 129 workflow skills and 9 slash commands. Built from the canonical GCW repository.",
+    "ru-RU": "GCW — General Coding Workflow: полноценная IT-команда субагентов (61 специалист, 21 департамент), 129 скиллов рабочих процессов и 9 слэш-команд. Собирается из канонического репозитория GCW."
   },
   "author": {
     "name": "Korrnals"
