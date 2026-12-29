@@ -21,11 +21,12 @@
     },
     "gcw": {
       "class": "surface-mapped",
-      "anchor_tag": "v0.56.1",
-      "last_wave": null,
-      "last_upstream": null,
+      "anchor_tag": "v0.58.2",
+      "last_train_utc": "2026-12-29T19:48:24+00:00",
+      "last_wave": "content",
+      "last_upstream": "0.58.2",
       "last_pr": null,
-      "note": "enrolled by ADR-0010 §3 (owner directive 2026-12-29); surface-mapped BUILD-BASED (bundle rebuilt at both tags); anchor = upstream tag the hub 0.56.2 payload generation was ported from (914495e); no train has run yet (last_train_utc absent by design)"
+      "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     },
     "bathys": {
       "class": "surface-mapped",
