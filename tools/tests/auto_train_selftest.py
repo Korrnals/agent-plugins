@@ -29,6 +29,15 @@ Scenario map (owner brief 27.12):
                          upstream → loud manual-port refusal, nothing written
   (g) gcw label-only   → identical builds + curated-only rules change →
                          PATCH wave, metadata synced anyway, payload intact
+  (h) bathys wave      → git-class content wave on the agents/ carriers:
+                         rename-route + wrapper, skills in three carriers,
+                         curated not-shipped skipped, zcode AGENTS never
+                         written (manual boundary), metadata untouched
+  (i) jira engine-pin  → label-only engine-pin: PIN + all version refs synced
+                         in both launchers, label re-locked, band below the
+                         pin = honest no-op (no downgrade), metadata guard on
+  (j) catalog refusals → undeclared plugin = hub defect; unmapped = closed
+                         decision with reason + return condition (ADR-0010 §1)
 
 The gcw scenarios stub `build_bundle` at the module boundary (a real GCW
 builder run is exercised live by the DRY-RUN trains, not by the fixture —
@@ -693,6 +702,248 @@ def scenario_g(module):
         shutil.rmtree(base, ignore_errors=True)
 
 
+def build_upstream_bathys(base, new_tag):
+    """bathys fixture: agents/ carriers, curated not-shipped files."""
+    upstream = os.path.join(base, "upstream-bathys")
+    os.makedirs(upstream)
+    git("init", "-q", "-b", "main", cwd=upstream)
+    git("config", "user.name", "fixture", cwd=upstream)
+    git("config", "user.email", "fixture@example.invalid", cwd=upstream)
+    anchor = {
+        "agents/bathys-researcher.md": "RESEARCH-v1\n",
+        "agents/skills/bathys-deep-dive/SKILL.md": S1,
+        "agents/skills/bathys-find-docs/SKILL.md": "curated out of the hub\n",
+        "agents/HARNESS-DROPIN.md": "curated out of the hub\n",
+    }
+    for rel, content in anchor.items():
+        path = os.path.join(upstream, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(content)
+    git("add", "-A", cwd=upstream)
+    git("commit", "-q", "-m", "anchor", cwd=upstream)
+    git("tag", "-a", UP_ANCHOR_TAG, "-m", "anchor", cwd=upstream)
+    new = {
+        "agents/bathys-researcher.md": "RESEARCH-v2\n",          # M agent
+        "agents/skills/bathys-new/SKILL.md": "NEW-SKILL\n",      # A skill
+        "agents/skills/bathys-find-docs/SKILL.md": "curated, changed\n",  # curated M — skipped
+    }
+    for rel, content in new.items():
+        path = os.path.join(upstream, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(content)
+    git("add", "-A", cwd=upstream)
+    git("commit", "-q", "-m", "next", cwd=upstream)
+    git("tag", "-a", new_tag, "-m", "next", cwd=upstream)
+    return upstream
+
+
+def build_hub_bathys(base, label, payload_files):
+    hub = os.path.join(base, "hub-bathys")
+    os.makedirs(os.path.join(hub, "tools"))
+    os.makedirs(os.path.join(hub, ".github", "plugin"))
+    for name in ("upstream_currency.py", "version_bump.py", "plugin-sync"):
+        shutil.copy(os.path.join(TOOLS_SRC, name), os.path.join(hub, "tools", name))
+    with open(os.path.join(hub, "marketplace.json"), "w") as fh:
+        json.dump({"name": "agent-plugins", "plugins": [{"name": "bathys", "version": label}]}, fh)
+    with open(os.path.join(hub, ".github", "plugin", "marketplace.json"), "w") as fh:
+        json.dump({"name": "agent-plugins",
+                   "metadata": {"description": "fixture", "version": "0.56.2",
+                                "pluginRoot": "./vscode/plugins"},
+                   "plugins": [{"name": "bathys", "version": label}]}, fh)
+    for rel in ("plugins/bathys/vscode/plugin.json",
+                "plugins/bathys/zcode/.zcode-plugin/plugin.json",
+                "vscode/plugins/bathys/plugin.json"):
+        path = os.path.join(hub, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump({"name": "bathys", "version": label}, fh)
+    for rel, content in payload_files.items():
+        path = os.path.join(hub, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(content)
+    anchor_iso = (datetime.datetime.now(datetime.timezone.utc)
+                  - datetime.timedelta(hours=48)).isoformat(timespec="seconds")
+    with open(os.path.join(hub, "tools", "auto_train_state.json"), "w") as fh:
+        json.dump({"schema": 1, "plugins": {"bathys": {
+            "class": "surface-mapped", "anchor_tag": UP_ANCHOR_TAG,
+            "last_train_utc": anchor_iso, "last_wave": None,
+            "last_upstream": None, "last_pr": None}}}, fh, indent=2)
+    git("init", "-q", "-b", "main", cwd=hub)
+    git("config", "user.name", "fixture", cwd=hub)
+    git("config", "user.email", "fixture@example.invalid", cwd=hub)
+    git("add", "-A", cwd=hub)
+    git("commit", "-q", "-m", "fixture hub bathys", cwd=hub)
+    git("tag", "-a", "v1.0.0", "-m", "fixture hub tag", cwd=hub)
+    remote = os.path.join(base, "remote-bathys.git")
+    subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+    git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=remote)
+    git("remote", "add", "origin", remote, cwd=hub)
+    git("push", "-q", "origin", "main", cwd=hub)
+    git("push", "-q", "origin", "v1.0.0", cwd=hub)
+    return hub, remote
+
+
+def scenario_h(module):
+    print("== (h) bathys git-class content wave: agents rename-route, skills x3, curated skip, zcode agents boundary ==")
+    base = tempfile.mkdtemp(prefix="at-h-")
+    try:
+        upstream = build_upstream_bathys(base, "v6.24.0")
+        hub, _remote = build_hub_bathys(base, "6.23.9", {
+            "plugins/bathys/vscode/com.github.copilot/agents/bathys-researcher.agent.md": "RESEARCH-v1\n",
+            "vscode/plugins/bathys/agents/bathys-researcher.md": "RESEARCH-v1\n",
+            "plugins/bathys/zcode/agents/bathys-researcher.md": "ZCODE-ADAPTED\n",
+            "plugins/bathys/vscode/skills/bathys-deep-dive/SKILL.md": S1,
+            "plugins/bathys/zcode/skills/bathys-deep-dive/SKILL.md": S1,
+            "vscode/plugins/bathys/skills/bathys-deep-dive/SKILL.md": S1,
+            "plugins/bathys/vscode/skills/bathys-setup/SKILL.md": "hub-authored\n",
+        })
+        stub = GhStub(hub, "[currency-drift] bathys 6.23.9 → 6.24.0",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        rc, report, result = call_train(module, hub, upstream, "v6.24.0", True, plugin="bathys")
+        check("h: rc=0", rc == 0, str(report[-3:]))
+        check("h: wave content", result and result.get("wave") == "content", str(result))
+
+        def rd(rel):
+            return open(os.path.join(hub, rel)).read()
+        check("h: agent M on payload (rename) + wrapper",
+              rd("plugins/bathys/vscode/com.github.copilot/agents/bathys-researcher.agent.md") == "RESEARCH-v2\n"
+              and rd("vscode/plugins/bathys/agents/bathys-researcher.md") == "RESEARCH-v2\n")
+        check("h: zcode agent NOT written (manual boundary), advisory reported",
+              rd("plugins/bathys/zcode/agents/bathys-researcher.md") == "ZCODE-ADAPTED\n"
+              and any("zcode agents = manual-port boundary" in line for line in report),
+              str(report[:6]))
+        check("h: existing skill M landed in all three carriers",
+              rd("plugins/bathys/vscode/skills/bathys-deep-dive/SKILL.md") == S1
+              and rd("vscode/plugins/bathys/skills/bathys-deep-dive/SKILL.md") == S1)  # unchanged (no row)
+        check("h: new skill ADDed to all three carriers",
+              rd("plugins/bathys/vscode/skills/bathys-new/SKILL.md") == "NEW-SKILL\n"
+              and rd("plugins/bathys/zcode/skills/bathys-new/SKILL.md") == "NEW-SKILL\n"
+              and rd("vscode/plugins/bathys/skills/bathys-new/SKILL.md") == "NEW-SKILL\n")
+        check("h: curated not-shipped row skipped, no ADD, no conflict",
+              not os.path.exists(os.path.join(hub, "plugins/bathys/vscode/skills/bathys-find-docs/SKILL.md"))
+              and any("curated skip" in line for line in report), str(report[:6]))
+        check("h: metadata untouched (0.56.2 stays, bathys is not the lockstep source)",
+              json.load(open(os.path.join(hub, ".github/plugin/marketplace.json")))["metadata"]["version"] == "0.56.2")
+        check("h: carriers bumped to 6.24.0",
+              json.load(open(os.path.join(hub, "plugins/bathys/vscode/plugin.json")))["version"] == "6.24.0")
+        check("h: scope gate clean", module.scope_check(hub, "bathys", "content") == [],
+              str(module.scope_check(hub, "bathys", "content")))
+        check("h: anchor advanced", json.load(open(os.path.join(hub, "tools/auto_train_state.json")))
+              ["plugins"]["bathys"]["anchor_tag"] == "v6.24.0")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+JTM_RUN = "# jira-tempo-mcp==0.10.1 в $HOME/.local/share/jira-tempo-mcp/.venv\nPIN=\"0.10.1\"\nuvx pkg \"jira-tempo-mcp==0.10.1\"\n"
+
+
+def scenario_i(module):
+    print("== (i) jira engine-pin wave: pin sync + label re-lock; band no-op; catalog refusals ==")
+    base = tempfile.mkdtemp(prefix="at-i-")
+    try:
+        hub = os.path.join(base, "hub-jtm")
+        os.makedirs(os.path.join(hub, "tools"))
+        os.makedirs(os.path.join(hub, ".github", "plugin"))
+        for name in ("upstream_currency.py", "version_bump.py", "plugin-sync"):
+            shutil.copy(os.path.join(TOOLS_SRC, name), os.path.join(hub, "tools", name))
+        with open(os.path.join(hub, "marketplace.json"), "w") as fh:
+            json.dump({"name": "agent-plugins", "plugins": [{"name": "jira-tempo-mcp", "version": "0.10.8"}]}, fh)
+        with open(os.path.join(hub, ".github/plugin/marketplace.json"), "w") as fh:
+            json.dump({"name": "agent-plugins",
+                       "metadata": {"description": "fixture", "version": "0.56.2",
+                                    "pluginRoot": "./vscode/plugins"},
+                       "plugins": [{"name": "jira-tempo-mcp", "version": "0.10.8"}]}, fh)
+        for rel in ("plugins/jira-tempo-mcp/vscode/plugin.json",
+                    "plugins/jira-tempo-mcp/zcode/.zcode-plugin/plugin.json",
+                    "vscode/plugins/jira-tempo-mcp/plugin.json"):
+            path = os.path.join(hub, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                json.dump({"name": "jira-tempo-mcp", "version": "0.10.8"}, fh)
+        for rel in ("plugins/jira-tempo-mcp/vscode/mcp/run.sh",
+                    "plugins/jira-tempo-mcp/zcode/mcp/run.sh"):
+            path = os.path.join(hub, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(JTM_RUN)
+        anchor_iso = (datetime.datetime.now(datetime.timezone.utc)
+                      - datetime.timedelta(hours=48)).isoformat(timespec="seconds")
+        with open(os.path.join(hub, "tools", "auto_train_state.json"), "w") as fh:
+            json.dump({"schema": 1, "plugins": {"jira-tempo-mcp": {
+                "class": "label-only", "anchor_tag": None, "last_train_utc": anchor_iso,
+                "last_wave": None, "last_upstream": None, "last_pr": None}}}, fh, indent=2)
+        git("init", "-q", "-b", "main", cwd=hub)
+        git("config", "user.name", "fixture", cwd=hub)
+        git("config", "user.email", "fixture@example.invalid", cwd=hub)
+        git("add", "-A", cwd=hub)
+        git("commit", "-q", "-m", "fixture hub jtm", cwd=hub)
+        git("tag", "-a", "v1.0.0", "-m", "fixture hub tag", cwd=hub)
+        remote = os.path.join(base, "remote-jtm.git")
+        subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+        git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=remote)
+        git("remote", "add", "origin", remote, cwd=hub)
+        git("push", "-q", "origin", "main", cwd=hub)
+        git("push", "-q", "origin", "v1.0.0", cwd=hub)
+        stub = GhStub(hub, "[currency-drift] jira-tempo-mcp 0.10.8 → 0.10.9",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        # hub label 0.10.8 is AHEAD of upstream 0.10.9? no — 0.10.9 > 0.10.8;
+        # engine-pin compares pin (0.10.1) vs upstream anyway: drift resolves.
+        rc, report, result = call_train(module, hub, None, "v0.10.9", True, plugin="jira-tempo-mcp")
+        check("i: rc=0", rc == 0, str(report[-3:]))
+        check("i: wave label-only", result and result.get("wave") == "label-only", str(result))
+        vs = open(os.path.join(hub, "plugins/jira-tempo-mcp/vscode/mcp/run.sh")).read()
+        zs = open(os.path.join(hub, "plugins/jira-tempo-mcp/zcode/mcp/run.sh")).read()
+        check("i: PIN line synced in both launchers",
+              'PIN="0.10.9"' in vs and 'PIN="0.10.9"' in zs)
+        check("i: comment + install refs synced (all occurrences, both files)",
+              "jira-tempo-mcp==0.10.9" in vs and "0.10.1" not in vs and "0.10.1" not in zs)
+        check("i: label re-locked to engine version",
+              json.load(open(os.path.join(hub, "plugins/jira-tempo-mcp/vscode/plugin.json")))["version"] == "0.10.9"
+              and json.load(open(os.path.join(hub, "marketplace.json")))["plugins"][0]["version"] == "0.10.9")
+        check("i: metadata untouched",
+              json.load(open(os.path.join(hub, ".github/plugin/marketplace.json")))["metadata"]["version"] == "0.56.2")
+        check("i: scope gate green on the engine-pin tree",
+              module.scope_check(hub, "jira-tempo-mcp", "label-only") == [])
+        # re-invocations with --force (the 24h guard itself is proven in (b))
+        def forced(tagv):
+            try:
+                rep, res = module.train("jira-tempo-mcp", tagv, True, hub, True)
+                return 0, rep, res
+            except module.TrainUncertain as exc:
+                return 0, [f"UNSURE: {exc}"], None
+            except module.TrainError as exc:
+                return 1, [f"FAILED: {exc}"], None
+        # second call at the same version → pin already current → honest no-op
+        rc2, report2, _ = forced("v0.10.9")
+        check("i: pin current → rc=0 honest no-op", rc2 == 0 and any("no train" in l or "nothing to sync" in l for l in report2), str(report2[:2]))
+        # collision band example: upstream BELOW the pin → no downgrade, no train
+        rc3, report3, _ = forced("v0.10.2")
+        check("i: upstream < pin → honest no-op (no downgrade)", rc3 == 0 and any("no train" in l for l in report3), str(report3[:2]))
+        check("i: pin unchanged after refusals", 'PIN="0.10.9"' in open(os.path.join(hub, "plugins/jira-tempo-mcp/vscode/mcp/run.sh")).read())
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def scenario_j(module):
+    print("== (j) catalog refusals: undeclared plugin, unmapped closed decision ==")
+    rc, report, _ = call_train(module, "/nonexistent-hub", None, "v9.9.9", True, plugin="ghost-plugin")
+    joined = "\n".join(report)
+    check("j: undeclared plugin refused as hub defect",
+          rc == 1 and "NO enrollment declaration" in joined, joined[:200])
+    rc2, report2, _ = call_train(module, "/nonexistent-hub", None, "v9.9.9", True, plugin="google-workspace")
+    joined2 = "\n".join(report2)
+    check("j: unmapped refusal carries the reason + return condition",
+          rc2 == 1 and "declared UNMAPPED" in joined2 and "no carrier repository" in joined2
+          and "to automate:" in joined2, joined2[:300])
+
+
 def main():
     print(f"auto_train_selftest — repo under test: {REPO}")
     module = load_module()
@@ -703,6 +954,9 @@ def main():
     scenario_e(module)
     scenario_f(module)
     scenario_g(module)
+    scenario_h(module)
+    scenario_i(module)
+    scenario_j(module)
 
     passed = sum(1 for _n, ok, _d in RESULTS if ok)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]
