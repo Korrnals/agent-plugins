@@ -57,14 +57,56 @@ Anchoring for the delta audit (tools/auto_train_state.json, committed):
                     is reported as a conflict candidate and the train fails
                     loud rather than guessing (basis reported honestly).
 
-Enrollment: only `vesma` (surface-mapped) and `sculta` (label-only engine
-class — unpinned npx) are enrolled. Any other plugin fails loud: its drift
-issue remains the manual release-train signal. A content delta on `sculta`
+Enrollment: `vesma` (surface-mapped), `gcw` (surface-mapped, BUILD-BASED
+mapping, ADR-0010 — see the gcw section below) and `sculta` (label-only
+engine class — unpinned npx). Any other plugin fails loud: its drift issue
+remains the manual release-train signal. A content delta on `sculta`
 also fails loud (no surface mapping for the 3d vendor package).
 
+Gcw mirror mapping (ADR-0010, owner directive 2026-12-29 «хаб должен
+обновляться всегда»). Upstream repo is the PUBLIC MIRROR `vesmaro/GCW`
+(release tags; the private working org is never a CI source). The delta
+audit is BUILD-BASED: GCW's own VS Code plugin builder
+(integrations/vscode-plugin/build.sh) is run against a `git archive`
+materialization of BOTH the anchor tag and the new tag (upstream clone
+stays read-only — archive/show/diff only), and the dist payload is diffed:
+
+  bundle/agents/<n>.md        → plugins/gcw/vscode/com.github.copilot/agents/
+                                  <n>.agent.md (rename, verbatim bytes)
+                                + vscode/plugins/gcw/agents/<n>.md (wrapper)
+  bundle/skills/<stem>/...    → plugins/gcw/vscode/skills/<stem>/... — EXCEPT
+                                  the prompt-derived slash skills (stems of
+                                  plugins/*/prompts/*.prompt.md), which the
+                                  payload omits by design; the wrapper mirror
+                                  receives the full dist set.
+  bundle/LICENSE              → payload + wrapper LICENSE (verbatim)
+  bundle/docs/… bundle/assets/→ wrapper docs/assets (payload ships none)
+  <root>/instructions/<f>     → payload com.github.copilot/rules/<f> +
+                                  wrapper rules/<f> (direct copy, roots:
+                                  instructions/ and plugins/*/instructions/;
+                                  the hub-curated not-shipped set never
+                                  ADD-rides a train)
+
+The bundle's generated manifests/READMEs (plugin.json, marketplace index,
+README pair) are NOT mirrored — hub manifests are hub-authored; only the
+version LABELS move, via tools/version_bump.py. metadata.version in
+.github/plugin/marketplace.json is the gcw LOCKSTEP field (validate.py
+provenance gate): a gcw train syncs it to the new label in the same commit;
+trains of every other plugin still never touch it.
+
+Automation boundary (ADR-0010): the zcode flavor (plugins/gcw/zcode/**) is
+NOT build-portable — install_zcode.py emits a profile deployment (its own
+frontmatter policy + a machine-path provenance header), not a hub bundle.
+A gcw content wave lists the affected upstream sources under
+plugins/gcw/zcode as a MANUAL-PORT advisory; the train never writes that
+tree. The wrapper mirror (ADR-0005 parity) IS written by the train.
+
 Hard guards:
-  - metadata.version (`.github/plugin/marketplace.json`, gcw lockstep) is
-    NEVER touched — asserted unchanged before any commit;
+  - metadata.version (`.github/plugin/marketplace.json`) is NEVER touched by
+    a vesma/sculta train — asserted unchanged before any commit; for the gcw
+    build class it is the LOCKSTEP field of the gcw label (validate.py
+    provenance gate) and the train syncs it to the new version in the same
+    commit, asserting the pre-train lockstep held (ADR-0010 §3);
   - scope gate: the worktree delta must be M/A only, within the plugin's
     version-label rows + (content wave) mirrored payload surfaces;
   - max one train per plugin per 24h (state file; --force is the operator
@@ -79,10 +121,11 @@ Failures AFTER a successful merge leave the tree on main (honest partial
 state, reported on the issue and to the caller — never silently swallowed).
 
 GitHub interactions run through the `gh` CLI (GH_TOKEN in CI). The upstream
-clone is READ-ONLY here (git diff/show/rev-parse only) — locally point
-VESMA_UPSTREAM_CLONE at a checkout; in CI the workflow shallow-clones
-vesmaro/vesma by tag. The default clone path is a moving foreign worktree —
-never hardcoded outside this module.
+clone is READ-ONLY here (git diff/show/archive/rev-parse only) — locally
+point <PLUGIN>_UPSTREAM_CLONE (VESMA_UPSTREAM_CLONE, GCW_UPSTREAM_CLONE) at
+a checkout; in CI the workflow shallow-clones the enrolled repo
+(vesmaro/vesma, vesmaro/GCW — public mirrors) by tag. The default clone
+paths are foreign worktrees — never hardcoded outside this module.
 
 Self-test: tools/tests/auto_train_selftest.py (synthetic fixture, zero
 network; gate and gh boundaries are injected).
@@ -94,7 +137,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 import sys
 
@@ -103,27 +148,84 @@ EXIT_FAILURE = 1
 
 STATE_REL = os.path.join("tools", "auto_train_state.json")
 
-# Default upstream clone — override with VESMA_UPSTREAM_CLONE. READ-ONLY use.
+# Default upstream clones — override with <PLUGIN>_UPSTREAM_CLONE envs.
+# Both are used READ-ONLY (git diff/show/archive/rev-parse; ADR-0008 §4,
+# ADR-0010 §2 — the gcw bundle builds happen on a git-archive
+# materialization in a temp dir, never inside the clone).
 DEFAULT_UPSTREAM_CLONE = "/var/home/abyss/LABs/Projects/Project-Vesma/vesma"
+DEFAULT_GCW_CLONE = "/var/home/abyss/LABs/Projects/GCW"
 
-# Upstream repo paths that count as mirrored surfaces (delta audit scope).
+# Upstream repo paths that count as mirrored surfaces (vesma delta audit).
 UPSTREAM_SURFACE_ROOTS = (
     "integrations/skills",
     "integrations/agents",
     "integrations/instructions",
 )
 
-# Payload flavors that receive skill ports.
+# Payload flavors that receive skill ports (vesma).
 PAYLOAD_FLAVORS = ("vscode", "zcode", "hermes", "pi", "qwen")
 
 MARKER_RE = re.compile(r"<!--\s*vesma-integration:\s*v?([\w.\-+]+)\s*-->")
+
+# Per-plugin mirror configuration (ADR-0008 §3 + ADR-0010). Adding a plugin
+# here is the reviewed-code-change path ADR-0008 mandates — never a config
+# afterthought. Keys:
+#   repo             upstream GitHub repo (CI shallow-clone source)
+#   clone_env / clone_default  read-only upstream clone resolution
+#   surface_roots    git-level roots of the mirrored carrier surfaces
+#   marker_re        payload integration marker (None = markers absent)
+#   delta            delta-audit mode: "git" (surface paths) or "build"
+#                    (GCW's own bundle built at both tags, ADR-0010)
+#   lockstep_metadata .github/plugin/marketplace.json metadata.version is
+#                    THIS plugin's label (validate.py provenance gate) — a
+#                    train syncs it; every other train must not move it
+PLUGINS = {
+    "vesma": {
+        "repo": "vesmaro/vesma",
+        "clone_env": "VESMA_UPSTREAM_CLONE",
+        "clone_default": DEFAULT_UPSTREAM_CLONE,
+        "surface_roots": UPSTREAM_SURFACE_ROOTS,
+        "marker_re": MARKER_RE,
+        "delta": "git",
+        "lockstep_metadata": False,
+    },
+    "gcw": {
+        "repo": "vesmaro/GCW",
+        "clone_env": "GCW_UPSTREAM_CLONE",
+        "clone_default": DEFAULT_GCW_CLONE,
+        "surface_roots": ("instructions", "plugins"),
+        "marker_re": None,
+        "delta": "build",
+        "lockstep_metadata": True,
+        # dist/plugins/gcw subset that mirrors into hub trees; the rest of
+        # the bundle (plugin.json, README pair, marketplace index) is
+        # hub-authored and label-bumped instead.
+        "bundle_scope": ("agents", "skills", "docs", "assets", "LICENSE"),
+        # Hub-curated rules that intentionally never ship (commit 914495e);
+        # a train skips their rows instead of ADD-ing them back.
+        "rules_not_shipped": frozenset({
+            "cascade-fullproject.instructions.md",
+            "inter-session-communication.instructions.md",
+            "secrets-in-text.instructions.md",
+        }),
+        # zcode flavor = manual-port boundary (ADR-0010 §4): upstream roots
+        # whose changes are listed as an advisory; never auto-ported.
+        "advisory_roots": ("agents", "skills", "instructions", "plugins",
+                           "integrations/zcode"),
+    },
+}
 
 # Enrollment table: plugin → wave class. Outside this table auto-train
 # refuses (the drift issue stays the manual signal).
 ENROLLED = {
     "vesma": "surface-mapped",   # label-only AND content waves
+    "gcw": "surface-mapped-build",  # build-based mapping (ADR-0010)
     "sculta": "label-only-class",  # unpinned-npx engine; label wave only
 }
+
+
+def cfg_for(plugin):
+    return PLUGINS[plugin]
 
 # Upstream tags carry the v prefix; registry versions do not.
 TAG_PREFIX = "v"
@@ -301,6 +403,13 @@ class TrainUncertain(TrainError):
 def payload_surface_files(root, plugin):
     """All payload files under the plugin's mirrored surfaces."""
     hits = []
+    if plugin == "gcw":  # ADR-0010: the two mirrored hub trees (wrapper parity)
+        for base_rel in ("plugins/gcw/vscode", "vscode/plugins/gcw"):
+            base = os.path.join(root, *base_rel.split("/"))
+            for dirpath, _dirnames, filenames in os.walk(base):
+                for name in filenames:
+                    hits.append(os.path.relpath(os.path.join(dirpath, name), root))
+        return sorted(hits)
     base = os.path.join(root, "plugins", plugin)
     for flavor in PAYLOAD_FLAVORS:
         for sub in ("skills", "agents", "mcp"):
@@ -318,6 +427,8 @@ def payload_surface_files(root, plugin):
 
 def marker_anchor(root, plugin):
     """Newest vesma-integration marker version across the payload mirrors."""
+    if cfg_for(plugin).get("marker_re") is None:
+        return None  # markers absent by design (gcw mirrors carry none, ADR-0010)
     best = None
     for rel in payload_surface_files(root, plugin):
         try:
@@ -359,7 +470,7 @@ def resolve_anchor(root, plugin, state_row, clone):
 # ---------------------------------------------------------------------------
 
 
-def delta_audit(clone, anchor_tag, new_tag):
+def delta_audit(clone, anchor_tag, new_tag, plugin="vesma", roots=None):
     """git diff --name-status anchor..new on the upstream surface roots.
 
     Returns a list of dicts {status, path}. Raises when the tags are absent.
@@ -368,11 +479,11 @@ def delta_audit(clone, anchor_tag, new_tag):
         if not upstream_tag_exists(clone, tag):
             raise TrainError(
                 f"upstream clone lacks tag {tag} — fetch it or point "
-                f"VESMA_UPSTREAM_CLONE at a fresh checkout"
+                f"{cfg_for(plugin)['clone_env']} at a fresh checkout"
             )
     result = run_cmd(
         ["git", "-C", clone, "diff", "--name-status", "--no-renames", f"{anchor_tag}..{new_tag}",
-         "--", *UPSTREAM_SURFACE_ROOTS]
+         "--", *(roots or cfg_for(plugin)["surface_roots"])]
     )
     rows = []
     for line in result.stdout.splitlines():
@@ -381,6 +492,101 @@ def delta_audit(clone, anchor_tag, new_tag):
         status, path = line.split("\t", 1)
         rows.append({"status": status.strip(), "path": path.strip()})
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Gcw build-based surfaces (ADR-0010)
+# ---------------------------------------------------------------------------
+
+
+def build_bundle(clone, tag, workdir):
+    """Materialize upstream `tag` with `git archive` (the clone itself is
+    never written) and run GCW's OWN VS Code plugin builder against it.
+    Returns {relpath: text} of the mirrored bundle scope under
+    plugins/gcw/ of the dist output. The builder is the product's trusted
+    generator (integrations/vscode-plugin/build.sh) — this tool invents no
+    generator of its own (ADR-0010 §2)."""
+    cfg = cfg_for("gcw")
+    src = os.path.join(workdir, f"src-{tag}")
+    out = os.path.join(workdir, f"dist-{tag}")
+    os.makedirs(src, exist_ok=True)
+    archive = subprocess.run(["git", "-C", clone, "archive", "--format=tar", tag],
+                             capture_output=True)
+    if archive.returncode != 0:
+        raise TrainError(f"git archive {tag} failed: {archive.stderr[-400:]}")
+    extract = subprocess.run(["tar", "-x", "-C", src], input=archive.stdout)
+    if extract.returncode != 0:
+        raise TrainError(f"materializing {tag} into {src} failed (rc={extract.returncode})")
+    env = dict(os.environ, GCW_SRC=src, GCW_PLUGIN_OUT=out)
+    result = subprocess.run(["bash", os.path.join(src, "integrations", "vscode-plugin", "build.sh")],
+                            capture_output=True, text=True, env=env, cwd=src,
+                            )
+    if result.returncode != 0:
+        raise TrainError(
+            f"GCW bundle build failed for {tag} (rc={result.returncode}): "
+            f"{(result.stdout + result.stderr)[-800:]}")
+    base = os.path.join(out, "plugins", "gcw")
+    bundle = {}
+    for entry in cfg["bundle_scope"]:
+        target = os.path.join(base, entry)
+        if os.path.isfile(target):
+            bundle[entry] = read_text(target)
+        elif os.path.isdir(target):
+            for dirpath, _dirnames, filenames in os.walk(target):
+                for name in filenames:
+                    abs_path = os.path.join(dirpath, name)
+                    bundle[os.path.relpath(abs_path, base).replace(os.sep, "/")] = \
+                        read_text(abs_path)
+    return bundle
+
+
+def bundle_delta(anchor_bundle, new_bundle):
+    """Diff two built bundles → delta rows on the 'bundle/' namespace."""
+    rows = []
+    for rel in sorted(set(anchor_bundle) | set(new_bundle)):
+        if rel not in anchor_bundle:
+            rows.append({"status": "A", "path": f"bundle/{rel}"})
+        elif rel not in new_bundle:
+            rows.append({"status": "D", "path": f"bundle/{rel}"})
+        elif anchor_bundle[rel] != new_bundle[rel]:
+            rows.append({"status": "M", "path": f"bundle/{rel}"})
+    return rows
+
+
+def prompt_stems(clone, tag):
+    """Stems of upstream plugins/*/prompts/*.prompt.md — the dist
+    slash-skill dirs; the payload flavor omits them (wrapper keeps them)."""
+    result = run_cmd(["git", "-C", clone, "ls-tree", "-r", "--name-only", tag, "--", "plugins"])
+    return {os.path.basename(line)[: -len(".prompt.md")]
+            for line in result.stdout.splitlines() if line.endswith(".prompt.md")}
+
+
+def is_rules_carrier(path):
+    """instructions/<f> or plugins/<dept>/instructions/<f>."""
+    parts = path.split("/")
+    return parts[0] == "instructions" or (len(parts) > 2 and parts[2] == "instructions")
+
+
+def gcw_delta_audit(root, plugin, clone, anchor_tag, new_tag, workdir):
+    """ADR-0010 delta for gcw: built-bundle diff + rules-carrier git diff.
+
+    Returns (rows, bundles, slash_stems, curated_notes). Curated not-shipped
+    rules rows are removed (with a note); a bundle build for the anchor tag
+    is always produced here — the three-way base needs it."""
+    cfg = cfg_for(plugin)
+    new_bundle = build_bundle(clone, new_tag, workdir)
+    anchor_bundle = build_bundle(clone, anchor_tag, workdir)
+    rows = bundle_delta(anchor_bundle, new_bundle)
+    curated_notes = []
+    for row in delta_audit(clone, anchor_tag, new_tag, plugin):
+        if not is_rules_carrier(row["path"]):
+            continue  # source-only change: no hub surface effect (bundle diff covers outputs)
+        name = os.path.basename(row["path"])
+        if name in cfg["rules_not_shipped"]:
+            curated_notes.append(f"{row['status']} {row['path']} (hub-curated not-shipped — skipped)")
+            continue
+        rows.append(row)
+    return rows, {"base": anchor_bundle, "new": new_bundle}, prompt_stems(clone, new_tag), curated_notes
 
 
 def tree_compare_conflicts(root, plugin, clone, new_tag):
@@ -475,16 +681,77 @@ def stem_of(name):
     return os.path.splitext(name)[0]
 
 
+def map_upstream_path_gcw(root, plugin, upstream_path, slash_stems):
+    """GCW mirror map (ADR-0010): built-bundle row / rules-carrier row →
+    [(payload rel, wrapper rel)] hub targets. All transforms are identity —
+    the hub mirrors dist bytes verbatim (verified at v0.56.1: 51/51 agents,
+    127/127 payload skills, 136/136 wrapper skills, 33/33 shared rules)."""
+    payload = os.path.join("plugins", plugin, "vscode")
+    wrapper = os.path.join("vscode", "plugins", plugin)
+    if upstream_path.startswith("bundle/"):
+        rel = upstream_path[len("bundle/"):]
+        if rel.startswith("agents/"):
+            name = stem_of(rel[len("agents/"):])
+            return [os.path.join(payload, "com.github.copilot", "agents", f"{name}.agent.md"),
+                    os.path.join(wrapper, "agents", f"{name}.md")]
+        if rel.startswith("skills/"):
+            targets = [os.path.join(wrapper, rel)]
+            stem = rel[len("skills/"):].split("/")[0]
+            if stem not in slash_stems:  # payload omits prompt-derived slash skills
+                targets.insert(0, os.path.join(payload, rel))
+            return targets
+        if rel == "LICENSE":
+            return [os.path.join(payload, "LICENSE"), os.path.join(wrapper, "LICENSE")]
+        if rel.startswith(("docs/", "assets/")):
+            return [os.path.join(wrapper, rel)]  # payload ships no docs/assets
+        return []  # generated manifest/README pair — hub-authored, out of mirror scope
+    if is_rules_carrier(upstream_path):
+        name = os.path.basename(upstream_path)
+        return [os.path.join(payload, "com.github.copilot", "rules", name),
+                os.path.join(wrapper, "com.github.copilot", "rules", name)]
+    return []
+
+
+def make_mapper(plugin, root, slash_stems):
+    if cfg_for(plugin)["delta"] == "build":
+        def mapper(upstream_path):
+            targets = map_upstream_path_gcw(root, plugin, upstream_path, slash_stems)
+            # kind is recomputed per target from the hub tree inside the port plan
+            return [(rel, t_identity, None) for rel in targets]
+        return mapper
+    return lambda upstream_path: map_upstream_path(root, plugin, upstream_path)
+
+
+def make_fetcher(plugin, clone, bundles):
+    """(tag, upstream_path) → text. Bundle rows read the pre-built dist
+    trees; rules-carrier rows read git (the clone stays read-only)."""
+    if cfg_for(plugin)["delta"] != "build":
+        return lambda tag, path: run_cmd(["git", "-C", clone, "show", f"{tag}:{path}"]).stdout
+
+    def fetch(tag, path):
+        if path.startswith("bundle/"):
+            rel = path[len("bundle/"):]
+            bundle = bundles["new"] if tag == bundles["tag_new"] else bundles["base"]
+            if rel not in bundle:
+                raise TrainError(f"bundle/{rel} absent from the {tag} build (fetcher)")
+            return bundle[rel]
+        return run_cmd(["git", "-C", clone, "show", f"{tag}:{path}"]).stdout
+    return fetch
+
+
 # ---------------------------------------------------------------------------
 # Step C — port plan (three-way, mv-only)
 # ---------------------------------------------------------------------------
 
 
-def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag):
+def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag, mapper, fetcher):
     """Returns (port_ops, conflicts, upstream_deletions).
 
-    port_ops: {payload_rel, content, kind} for the CONTENT wave.
-    """
+    port_ops: {payload_rel, content, kind} for the CONTENT wave. `mapper`
+    maps an upstream surface row to hub targets; `fetcher` reads upstream
+    content at a tag (git for ADR-0008 classes, built-bundle/git hybrid for
+    the ADR-0010 build class)."""
+    marker_re = cfg_for(plugin).get("marker_re")
     conflicts = []
     deletions = []
     ops = []
@@ -492,11 +759,11 @@ def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag):
         if row["status"] == "D":
             deletions.append(row["path"])  # mv-only: deletions never propagate
             continue
-        targets = map_upstream_path(root, plugin, row["path"])
+        targets = mapper(row["path"])
         if not targets:
             conflicts.append(f"{row['path']} (no surface mapping)")
             continue
-        upstream_new = run_cmd(["git", "-C", clone, "show", f"{new_tag}:{row['path']}"]).stdout
+        upstream_new = fetcher(new_tag, row["path"])
         for rel, transform, kind in targets:
             target_abs = os.path.join(root, rel)
             if not os.path.isfile(target_abs):
@@ -504,15 +771,14 @@ def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag):
                 continue
             payload_now = read_text(target_abs)
             base_tag = anchor_tag
-            marker = MARKER_RE.search(payload_now)
-            if marker:
-                candidate = tag_for(marker.group(1))
-                if upstream_tag_exists(clone, candidate):
-                    base_tag = candidate
+            if marker_re:
+                marker = marker_re.search(payload_now)
+                if marker:
+                    candidate = tag_for(marker.group(1))
+                    if upstream_tag_exists(clone, candidate):
+                        base_tag = candidate
             if base_tag:
-                upstream_base = run_cmd(
-                    ["git", "-C", clone, "show", f"{base_tag}:{row['path']}"]
-                ).stdout
+                upstream_base = fetcher(base_tag, row["path"])
                 if payload_now == transform(upstream_base, base_tag):
                     ops.append({"rel": rel, "content": transform(upstream_new, new_tag), "kind": "M"})
                     continue
@@ -540,6 +806,8 @@ def bump_allowed_paths(plugin):
 
 
 def surface_allowed_prefixes(plugin):
+    if cfg_for(plugin)["delta"] == "build":  # gcw (ADR-0010): payload + wrapper mirror
+        return (f"plugins/{plugin}/vscode/", f"vscode/plugins/{plugin}/")
     base = f"plugins/{plugin}/"
     return tuple(
         [base + f + "/skills/" for f in PAYLOAD_FLAVORS]
@@ -607,6 +875,27 @@ def read_metadata_version(root):
         return json.loads(read_text(path)).get("metadata", {}).get("version")
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def sync_metadata_lockstep(root, new_version):
+    """Move metadata.version with the gcw label (ADR-0010 §3). The field is
+    not an independent version: tools/validate.py provenance gate ERRORS
+    when it drifts from the root marketplace gcw version (precedent
+    commits a2e77ce, 914495e — the lockstep moves with every gcw bump), so
+    a gcw train that left it behind would die at its own validate gate.
+    For every other plugin class the field stays untouched (metadata_guard).
+    """
+    path = os.path.join(root, ".github", "plugin", "marketplace.json")
+    text = read_text(path)
+    match = re.search(r'("metadata"\s*:\s*\{[^{}]*?"version"\s*:\s*")([\w.\-+]*)(")', text, re.S)
+    if not match:
+        raise RedGate("metadata.version not found in .github/plugin/marketplace.json")
+    new_text = text[:match.start(2)] + version_from_tag(new_version) + text[match.end(2):]
+    try:
+        json.loads(new_text)
+    except json.JSONDecodeError as exc:
+        raise RedGate(f"metadata lockstep sync produced invalid JSON: {exc}")
+    write_text(path, new_text)
 
 
 # ---------------------------------------------------------------------------
@@ -774,6 +1063,8 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             f"remains the manual release-train signal (ENROLLED = {sorted(ENROLLED)})"
         )
     wave_class = ENROLLED[plugin]
+    cfg = cfg_for(plugin)
+    build_class = cfg["delta"] == "build"
 
     # ---- Step A: versions -------------------------------------------------
     state = load_state(root)
@@ -808,13 +1099,22 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         raise TrainUncertain(f"no drift: hub {label} vs upstream {upstream} — no train")
 
     # ---- anchor + delta audit (Step B) ------------------------------------
-    clone = resolve_clone()
+    clone = resolve_clone(plugin)
+    bundles = None
+    slash_stems = set()
+    curated_notes = []
+    advisory_rows = []
     if wave_class == "label-only-class":
         delta_rows, anchor, basis = [], None, f"label-only engine class ({plugin}: unpinned npx; no surface mapping)"
     else:
         anchor, basis = resolve_anchor(root, plugin, state_row, clone)
+        if build_class and anchor is None:
+            raise TrainError(
+                f"{plugin} build-based train needs the state-file anchor "
+                f"(tools/auto_train_state.json) — no marker/tree fallback exists "
+                f"for built mirrors (ADR-0010)")
         if anchor == tag_for(upstream) or (anchor and version_from_tag(anchor) == upstream):
-            delta_rows, basis_note = [], "anchor already at the upstream tag"
+            delta_rows = []
             basis = f"{basis} — anchor == upstream tag, delta empty by definition"
         elif anchor is None:
             suspects = tree_compare_conflicts(root, plugin, clone, tag_for(upstream))
@@ -822,10 +1122,27 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
                 {"status": "M", "path": p} for p in suspects
             ]
             report.append(f"anchor: NONE — tree-vs-payload compare, {len(suspects)} divergent file(s) (adaptation-sensitive)")
-        else:
-            delta_rows = delta_audit(clone, anchor, tag_for(upstream))
+        elif build_class:
+            workdir = tempfile.mkdtemp(prefix="auto-train-bundle-")
+            try:
+                delta_rows, bundles, slash_stems, curated_notes = gcw_delta_audit(
+                    root, plugin, clone, anchor, tag_for(upstream), workdir)
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
+            bundles["tag_new"] = tag_for(upstream)
+            bundle_rows = sum(1 for r in delta_rows if r["path"].startswith("bundle/"))
             report.append(
-                f"delta audit {anchor}..{tag_for(upstream)} over {', '.join(UPSTREAM_SURFACE_ROOTS)}: "
+                f"delta audit {anchor}..{tag_for(upstream)}: GCW bundle diff {bundle_rows} row(s) "
+                f"+ rules carriers {len(delta_rows) - bundle_rows} row(s); builds ran on git-archive "
+                f"materializations, the clone stayed read-only (ADR-0010 §2)")
+            for note in curated_notes:
+                report.append(f"  curated skip: {note}")
+            advisory_rows = [f"{r['status']} {r['path']}" for r in delta_audit(
+                clone, anchor, tag_for(upstream), plugin, roots=cfg["advisory_roots"])]
+        else:
+            delta_rows = delta_audit(clone, anchor, tag_for(upstream), plugin)
+            report.append(
+                f"delta audit {anchor}..{tag_for(upstream)} over {', '.join(cfg['surface_roots'])}: "
                 f"{len(delta_rows)} file(s)"
             )
         report.append(f"anchor: {anchor or 'NONE'} (basis: {basis})")
@@ -838,7 +1155,9 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         wave = "content" if delta_rows else "label-only"
         if delta_rows:
             port_ops, conflicts, deletions = build_port_plan(
-                root, plugin, clone, delta_rows, anchor, tag_for(upstream)
+                root, plugin, clone, delta_rows, anchor, tag_for(upstream),
+                make_mapper(plugin, root, slash_stems),
+                make_fetcher(plugin, clone, bundles),
             )
         else:
             port_ops, conflicts, deletions = [], [], []
@@ -849,6 +1168,13 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             "manual port required — auto-train refuses to overwrite adapted mirrors; conflicts:\n  - "
             + "\n  - ".join(conflicts)
         )
+    if build_class and wave == "content" and advisory_rows:
+        report.append(f"zcode flavor = manual-port boundary (ADR-0010 §4): {len(advisory_rows)} "
+                      f"upstream source change(s), the train writes NO plugins/gcw/zcode/**")
+        for line in advisory_rows[:20]:
+            report.append(f"  zcode manual: {line}")
+        if len(advisory_rows) > 20:
+            report.append(f"  ... +{len(advisory_rows) - 20} more (full list in the PR body)")
     report.append(f"wave: {wave.upper()}" + (f" ({len(port_ops)} port op(s))" if port_ops else " (delta == 0)"))
     for op in port_ops:
         report.append(f"  port {op['kind']}: {op['rel']}")
@@ -891,7 +1217,20 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         print(bump.stdout)
         if bump.returncode != 0:
             raise RedGate(f"version_bump failed (rc={bump.returncode}): {bump.stderr[-500:]}")
-        metadata_guard(root, metadata_before)
+        if cfg.get("lockstep_metadata"):
+            # ADR-0010 §3: metadata.version is this plugin's label (the
+            # validate.py provenance gate errors on drift) — move it WITH
+            # the bump. Every other class keeps the never-touch guard.
+            if metadata_before != label:
+                raise RedGate(
+                    f"metadata.version {metadata_before!r} != hub label {label!r} before the "
+                    f"train — gcw lockstep already drifted, resolve manually (ADR-0010 §3)")
+            sync_metadata_lockstep(root, upstream)
+            if read_metadata_version(root) != upstream:
+                raise RedGate("metadata lockstep sync did not land")
+            report.append(f"metadata.version synced {metadata_before} → {upstream} (gcw lockstep)")
+        else:
+            metadata_guard(root, metadata_before)
 
         # commit the candidate BEFORE the gates: the lifecycle fixture clones
         # the hub repo (committed state only) and refreshes to the remote HEAD
@@ -951,12 +1290,30 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
                 "## Upstream delta",
                 "",
             ] + [
-                f"- {row['status']} `{row['path']}`" for row in delta_rows
-            ] + ([
+                f"- {row['status']} `{row['path']}`" for row in delta_rows[:60]
+            ] + ([f"- … +{len(delta_rows) - 60} more rows (bundle + rules carriers)"]
+                 if len(delta_rows) > 60 else []) + ([
                 "",
                 "## Port plan (mv-only; upstream deletions never propagated)",
                 "",
-            ] + [f"- {op['kind']} `{op['rel']}`" for op in port_ops] if port_ops else []) + [
+            ] + [f"- {op['kind']} `{op['rel']}`" for op in port_ops[:120]]
+              + ([f"- … +{len(port_ops) - 120} more ops"] if len(port_ops) > 120 else [])
+              if port_ops else []) + ([
+                "",
+                "## Hub-curated skips (rules never shipped — ADR-0010)",
+                "",
+            ] + [f"- {n}" for n in curated_notes] if curated_notes else []) + ([
+                "",
+                "## zcode flavor — manual-port advisory (ADR-0010 §4)",
+                "",
+                "The zcode leg is NOT build-portable: `install_zcode.py` emits a",
+                "profile deployment (its own frontmatter policy + a machine-path",
+                "provenance header), not a hub bundle. After this merge, re-port",
+                "plugins/gcw/zcode/** manually from the upstream source changes:",
+                "",
+            ] + [f"- {line}" for line in advisory_rows[:60]]
+              + ([f"- … +{len(advisory_rows) - 60} more"] if len(advisory_rows) > 60 else [])
+              if build_class and wave == "content" and advisory_rows else []) + [
                 "",
                 "## Gates",
                 "",
@@ -1056,12 +1413,12 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         raise TrainError(f"infrastructure failure: {exc}") from exc
 
 
-def resolve_clone():
-    return os.environ.get("VESMA_UPSTREAM_CLONE") or DEFAULT_UPSTREAM_CLONE
+def resolve_clone(plugin="vesma"):
+    cfg = cfg_for(plugin)
+    return os.environ.get(cfg["clone_env"]) or cfg["clone_default"]
 
 
 def write_temp_notes(body):
-    import tempfile
     handle = tempfile.NamedTemporaryFile("w", suffix=".md", delete=False)
     handle.write(body)
     handle.close()
@@ -1092,7 +1449,7 @@ def notify_failure(root, plugin, reason, rollback_problems):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="auto-train: detection→sync→release pipeline for one hub plugin (ADR-0008)")
-    parser.add_argument("plugin", help="hub plugin name (enrolled: vesma, sculta)")
+    parser.add_argument("plugin", help="hub plugin name (enrolled: vesma, gcw, sculta)")
     parser.add_argument("--upstream-tag", default=None,
                         help="explicit upstream version (skips the registry audit)")
     parser.add_argument("--apply", action="store_true",

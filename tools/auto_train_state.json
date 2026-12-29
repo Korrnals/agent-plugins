@@ -16,6 +16,13 @@
       "last_upstream": "0.6.0",
       "last_pr": 70,
       "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
+    },
+    "gcw": {
+      "anchor_tag": "v0.56.1",
+      "last_wave": null,
+      "last_upstream": null,
+      "last_pr": null,
+      "note": "enrolled by ADR-0010 (owner directive 2026-12-29); anchor = the upstream tag the hub 0.56.2 payload generation was ported from (914495e); no train has run yet (last_train_utc absent by design)"
     }
   }
 }
