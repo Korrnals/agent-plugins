@@ -68,7 +68,7 @@ The bridge is documented as a **diagnostic/escape utility, not the primary chann
   - `.mcp.json` stays whitelisted in `VSCODE_INSTANCE_ALLOWED` — dot-file readers remain legal;
   - the `$schema` requirement gate keeps every vscode `plugin.json` pinned to the Agent-Plugins schema.
 - **The shipped truth on the schema marker:** the five shipped vscode payloads retain the Agent-Plugins `$schema` marker and its semantics; only the containment-conformant command form and the launcher hardening changed here. The marker-drop experiment on this branch was tested and closed without adoption — the marker stays.
-- **Open owner calls carried forward:** tripwire rollout to the other four payloads (a one-line change each, gate-clean under the extended token regex); the vendor escalation dossier (issue pending).
+- **Open owner calls carried forward:** tripwire rollout to the other four payloads (a one-line change each, gate-clean under the extended token regex); the vendor escalation dossier (filed 2026-12-29 as microsoft/vscode#355043).
 
 ### Observation 2026-12-28 — plugin-scope MCP tools are enumerated but ungovernable
 
@@ -121,10 +121,14 @@ servers into personal configuration is discouraged unless an
 independent entry is intended — so the `-live` experiment was reverted
 for being both undocumented-merge-risky and doc-contrary.
 
+### Observation 2026-12-29 — marketplace transfer orphans installed plugin records (store keyed by clone path)
+
+After the hub's org transfer (`Korrnals/agent-plugins` → `vesmaro/agent-plugins`, 2026-12-27), the owner's build kept serving plugins from the pre-move payload. Mechanism: `~/.config/Code/agentPlugins/cache.json` records are keyed by the marketplace **clone path** — `{uri: file:///…/.vscode/agent-plugins/github.com/<org>/agent-plugins/plugins/<p>/zcode, nonce}` — with the payload copied into the nonce directory. Once the old org's clone directory is emptied, the installed record keeps serving its snapshot with no visible signal: the store copy stayed `vesma 6.23.11` (nonce mtime 2026-12-26, pre-wildcard agent grammar — i.e. still the empty-profile class) while the new clone and the native `mcp-config.json` launcher had already moved to 6.25.2. No official documentation describes install-record migration, dedupe or repair across marketplace re-registration (docs-audit card f83ef520 §4 — same unclassified-precedence class). Box remedy: with the app closed, drop the stale `file://` cache records and orphaned nonce directories (backup first), reinstall the plugin from the current registration — a plain Update is expected not to re-resolve the dead source URI; **field confirmation pending the owner's vesma reinstall (2026-12-29)**. Doctrinal consequence: after any marketplace repo move, installed plugin payloads are frozen at last-synced version until reinstall; hub announcements must state the reinstall step explicitly.
+
 ## References
 
 - **ADR-0005** «MCP command portability» — this repo (`docs/adr/0005-mcp-command-portability.md`): adjacent; the bash -c convention, the naive-host root cause, the portability gate. The undotted vscode form is superseded here; all other surfaces stand.
 - Archcom protocol 2026-12-26 (team-local, outside the repo): `~/.gcw/architectural-committee/2026-12-26-vscode-plugin-mcp-lifecycle.md`.
-- Vendor escalation dossier — pending (issue not yet filed; launcher stderr carries the `vendor bug #3` handle in the meantime).
+- Vendor escalation dossier — filed 2026-12-29 as microsoft/vscode#355043 (plugin MCP tools default-disabled, Tools-panel groups `0/N` not expandable, no payload-side grant); the adjacent component-visibility issue microsoft/vscode#347955 was closed 2026-12-09 not-fixed. Launcher stderr keeps the `vendor bug #3` handle meanwhile.
 - Plugin docs — agent-plugin-reference: format table and the reserved env contract (`PLUGIN_ROOT` / `PLUGIN_DATA` host injection).
 - Source commits on this branch: `170db3f` (pure `${PLUGIN_ROOT}` form, x5) and `dbf60fb` (tripwire, containment, sanitizer, pip-fallback removal, bridge ownership by server name).
