@@ -20,6 +20,19 @@ Scenario map (owner brief 27.12):
   (d) red gate         → stubbed validate RED → full rollback: no branch, no
                          merge, no tag/release, state file untouched, loud
                          ::error:: comment recorded
+  (e) gcw content      → build class (ADR-0010) on a stubbed builder: bundle
+                         rows route to payload (agents renamed) + wrapper,
+                         slash skills wrapper-only, rules dual-route, curated
+                         not-shipped skipped, zcode tree untouched, metadata
+                         lockstep synced, scope gate green
+  (f) gcw conflict     → wrapper file diverged from bundle@anchor AND changed
+                         upstream → loud manual-port refusal, nothing written
+  (g) gcw label-only   → identical builds + curated-only rules change →
+                         PATCH wave, metadata synced anyway, payload intact
+
+The gcw scenarios stub `build_bundle` at the module boundary (a real GCW
+builder run is exercised live by the DRY-RUN trains, not by the fixture —
+zero network AND zero external-repo builds here).
 
 Honesty contract: every check prints PASS/FAIL with a reason; the module
 prints an explicit UNTESTED section for the paths a fixture cannot cover
@@ -219,11 +232,11 @@ def patch_gates(module, validate_result=None, sync_result=None, lifecycle_result
     module.run_lifecycle = fake_factory("lifecycle", lifecycle_result or (True, "lifecycle_vscode rc=0 (stub)"))
 
 
-def call_train(module, hub, upstream, tag, apply_mode):
-    module.__dict__["resolve_clone"] = lambda: upstream
+def call_train(module, hub, upstream, tag, apply_mode, plugin="vesma"):
+    module.__dict__["resolve_clone"] = lambda p=None: upstream
     try:
         report, result = module.train(
-            "vesma", tag, apply_mode, hub, force=False)
+            plugin, tag, apply_mode, hub, force=False)
         return 0, report, result
     except module.TrainUncertain as exc:
         return 0, [f"UNSURE: {exc}"], None
@@ -426,6 +439,260 @@ def scenario_d(module):
         shutil.rmtree(base, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# Gcw build-class scenarios (ADR-0010)
+# ---------------------------------------------------------------------------
+
+A1 = "# alpha agent\nbase\n"
+A2 = "# alpha agent\nnew\n"
+B1 = "# beta agent\nnew hire\n"
+S1 = "# skill a\n"
+X1 = "# slash skill x\nold\n"
+X2 = "# slash skill x\nnew\n"
+LIC = "MIT-LIKE\n"
+GCW_ANCHOR_BUNDLE = {
+    "agents/gcw-alpha.md": A1,
+    "skills/s-a/SKILL.md": S1,
+    "skills/slash-x/SKILL.md": X1,
+    "LICENSE": LIC,
+}
+RULES_ANCHOR = "---\napplyTo: '**'\n---\n\nRULE-BODY\n"
+RULES_NEW = "---\napplyTo: '**'\n---\n\nRULE-BODY-UPDATED\n"
+CURATED_ANCHOR = "curated rule, never shipped by the hub\n"
+CURATED_NEW = "curated rule, changed upstream\n"
+PROMPT = "---\ndescription: x\n---\nbody\n"
+
+
+def build_upstream_gcw(base, new_tag, change_rules=True, change_curated=True):
+    """GCW-shaped fixture: rules carriers + a prompt stem (slash skill).
+    Tags: anchor UP_ANCHOR_TAG, new new_tag. Real git, zero network."""
+    upstream = os.path.join(base, "upstream-gcw")
+    os.makedirs(upstream)
+    git("init", "-q", "-b", "main", cwd=upstream)
+    git("config", "user.name", "fixture", cwd=upstream)
+    git("config", "user.email", "fixture@example.invalid", cwd=upstream)
+    anchor_files = {
+        "instructions/r.instructions.md": RULES_ANCHOR,
+        "instructions/cascade-fullproject.instructions.md": CURATED_ANCHOR,
+        "plugins/gcw-core/prompts/slash-x.prompt.md": PROMPT,
+        "plugins/gcw-core/skills/s-a/SKILL.md": S1,
+        "agents/gcw-alpha.agent.md": "raw source (bundle is stubbed)\n",
+    }
+    for rel, content in anchor_files.items():
+        path = os.path.join(upstream, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(content)
+    git("add", "-A", cwd=upstream)
+    git("commit", "-q", "-m", "anchor", cwd=upstream)
+    git("tag", "-a", UP_ANCHOR_TAG, "-m", "anchor", cwd=upstream)
+    new_files = {}
+    if change_rules:
+        new_files["instructions/r.instructions.md"] = RULES_NEW
+    if change_curated:
+        new_files["instructions/cascade-fullproject.instructions.md"] = CURATED_NEW
+    if new_files:
+        for rel, content in new_files.items():
+            path = os.path.join(upstream, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(content)
+        git("add", "-A", cwd=upstream)
+        git("commit", "-q", "-m", "next", cwd=upstream)
+    git("tag", "-a", new_tag, "-m", "next", cwd=upstream)
+    return upstream
+
+
+def build_hub_gcw(base, label, payload_files):
+    """Hub fixture for the gcw build class: three version carriers, both
+    marketplaces with metadata.version == label (lockstep), mirrored payload
+    trees and the untouched zcode legacy tree."""
+    hub = os.path.join(base, "hub")
+    os.makedirs(os.path.join(hub, "tools"))
+    os.makedirs(os.path.join(hub, ".github", "plugin"))
+    for name in ("upstream_currency.py", "version_bump.py", "plugin-sync"):
+        shutil.copy(os.path.join(TOOLS_SRC, name), os.path.join(hub, "tools", name))
+    with open(os.path.join(hub, "marketplace.json"), "w") as fh:
+        json.dump({"name": "agent-plugins", "plugins": [{"name": "gcw", "version": label}]}, fh)
+    with open(os.path.join(hub, ".github", "plugin", "marketplace.json"), "w") as fh:
+        json.dump({
+            "name": "agent-plugins",
+            "metadata": {"description": "fixture", "version": label, "pluginRoot": "./vscode/plugins"},
+            "plugins": [{"name": "gcw", "version": label}],
+        }, fh)
+    manifests = [
+        ("plugins/gcw/vscode/plugin.json", {"name": "gcw", "version": label}),
+        ("plugins/gcw/zcode/.zcode-plugin/plugin.json", {"name": "gcw", "version": label}),
+        ("vscode/plugins/gcw/plugin.json", {"name": "gcw", "version": label}),
+    ]
+    for rel, data in manifests:
+        path = os.path.join(hub, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            json.dump(data, fh)
+    for rel, content in payload_files.items():
+        path = os.path.join(hub, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(content)
+    anchor_iso = (datetime.datetime.now(datetime.timezone.utc)
+                  - datetime.timedelta(hours=48)).isoformat(timespec="seconds")
+    with open(os.path.join(hub, "tools", "auto_train_state.json"), "w") as fh:
+        json.dump({"schema": 1, "plugins": {"gcw": {
+            "anchor_tag": UP_ANCHOR_TAG, "last_train_utc": anchor_iso,
+            "last_wave": "content", "last_upstream": "6.23.0", "last_pr": None}}}, fh, indent=2)
+    git("init", "-q", "-b", "main", cwd=hub)
+    git("config", "user.name", "fixture", cwd=hub)
+    git("config", "user.email", "fixture@example.invalid", cwd=hub)
+    git("add", "-A", cwd=hub)
+    git("commit", "-q", "-m", "fixture hub gcw", cwd=hub)
+    git("tag", "-a", "v1.0.0", "-m", "fixture hub tag", cwd=hub)
+    remote = os.path.join(base, "remote-gcw.git")
+    subprocess.run(["git", "init", "-q", "--bare", remote], check=True)
+    git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=remote)
+    git("remote", "add", "origin", remote, cwd=hub)
+    git("push", "-q", "origin", "main", cwd=hub)
+    git("push", "-q", "origin", "v1.0.0", cwd=hub)
+    return hub, remote
+
+
+def gcw_payload_files(bundle):
+    """Hub trees pre-seeded to exactly bundle@anchor + rules@anchor (parity)."""
+    return {
+        "plugins/gcw/vscode/com.github.copilot/agents/gcw-alpha.agent.md": bundle["agents/gcw-alpha.md"],
+        "vscode/plugins/gcw/agents/gcw-alpha.md": bundle["agents/gcw-alpha.md"],
+        "plugins/gcw/vscode/skills/s-a/SKILL.md": bundle["skills/s-a/SKILL.md"],
+        "vscode/plugins/gcw/skills/s-a/SKILL.md": bundle["skills/s-a/SKILL.md"],
+        # payload omits the prompt-derived slash skill; the wrapper carries it
+        "vscode/plugins/gcw/skills/slash-x/SKILL.md": bundle["skills/slash-x/SKILL.md"],
+        "plugins/gcw/vscode/com.github.copilot/rules/r.instructions.md": RULES_ANCHOR,
+        "vscode/plugins/gcw/com.github.copilot/rules/r.instructions.md": RULES_ANCHOR,
+        "plugins/gcw/vscode/LICENSE": LIC,
+        "vscode/plugins/gcw/LICENSE": LIC,
+        # zcode legacy tree — boundary, the train must never touch it
+        "plugins/gcw/zcode/agents/gcw-alpha.md": "ZCODE LEGACY\n",
+    }
+
+
+def stub_bundles(module, anchor_bundle, new_bundle):
+    module.__dict__["build_bundle"] = lambda clone, tag, workdir: dict(
+        new_bundle if tag != UP_ANCHOR_TAG else anchor_bundle)
+
+
+def scenario_e(module):
+    print("== (e) gcw build-class content wave: dual routes, curated skip, zcode untouched ==")
+    base = tempfile.mkdtemp(prefix="at-e-")
+    try:
+        new_bundle = dict(GCW_ANCHOR_BUNDLE)
+        new_bundle["agents/gcw-alpha.md"] = A2          # M agent
+        new_bundle["agents/gcw-beta.md"] = B1            # A agent
+        new_bundle["skills/slash-x/SKILL.md"] = X2       # M slash skill (wrapper-only route)
+        new_bundle["skills/s-new/SKILL.md"] = "# new skill\n"  # A skill dir
+        upstream = build_upstream_gcw(base, "v6.24.0")
+        hub, _remote = build_hub_gcw(base, "6.23.9", gcw_payload_files(GCW_ANCHOR_BUNDLE))
+        stub_bundles(module, GCW_ANCHOR_BUNDLE, new_bundle)
+        stub = GhStub(hub, "[currency-drift] gcw 6.23.9 → 6.24.0",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        rc, report, result = call_train(module, hub, upstream, "v6.24.0", True, plugin="gcw")
+        check("e: rc=0", rc == 0, str(report[-3:]))
+        check("e: wave content", result and result.get("wave") == "content", str(result))
+        check("e: release minor v1.1.0", result and result.get("release") == "v1.1.0", str(result))
+
+        def rd(rel):
+            return open(os.path.join(hub, rel)).read()
+        check("e: payload agent rename route M",
+              rd("plugins/gcw/vscode/com.github.copilot/agents/gcw-alpha.agent.md") == A2)
+        check("e: wrapper agent route M", rd("vscode/plugins/gcw/agents/gcw-alpha.md") == A2)
+        check("e: new agent ADDed to both routes",
+              rd("plugins/gcw/vscode/com.github.copilot/agents/gcw-beta.agent.md") == B1
+              and rd("vscode/plugins/gcw/agents/gcw-beta.md") == B1)
+        check("e: slash skill M landed wrapper-only",
+              rd("vscode/plugins/gcw/skills/slash-x/SKILL.md") == X2
+              and not os.path.isdir(os.path.join(hub, "plugins/gcw/vscode/skills/slash-x")))
+        check("e: new plain skill ADDed to both routes",
+              rd("plugins/gcw/vscode/skills/s-new/SKILL.md") == "# new skill\n"
+              and rd("vscode/plugins/gcw/skills/s-new/SKILL.md") == "# new skill\n")
+        check("e: rules carrier M on payload + wrapper",
+              rd("plugins/gcw/vscode/com.github.copilot/rules/r.instructions.md") == RULES_NEW
+              and rd("vscode/plugins/gcw/com.github.copilot/rules/r.instructions.md") == RULES_NEW)
+        check("e: curated not-shipped rule NOT added, reported as skip",
+              not os.path.exists(os.path.join(
+                  hub, "plugins/gcw/vscode/com.github.copilot/rules/cascade-fullproject.instructions.md"))
+              and any("curated skip" in line for line in report), str(report[:6]))
+        check("e: zcode legacy tree untouched (ADR-0010 §4 boundary)",
+              rd("plugins/gcw/zcode/agents/gcw-alpha.md") == "ZCODE LEGACY\n")
+        check("e: zcode manual advisory present",
+              any("manual-port boundary" in line for line in report), str(report[:6]))
+        check("e: metadata.version lockstep synced to 6.24.0",
+              json.load(open(os.path.join(hub, ".github/plugin/marketplace.json")))["metadata"]["version"] == "6.24.0")
+        check("e: carriers bumped",
+              json.load(open(os.path.join(hub, "plugins/gcw/vscode/plugin.json")))["version"] == "6.24.0"
+              and json.load(open(os.path.join(hub, "vscode/plugins/gcw/plugin.json")))["version"] == "6.24.0"
+              and json.load(open(os.path.join(hub, "plugins/gcw/zcode/.zcode-plugin/plugin.json")))["version"] == "6.24.0")
+        check("e: scope gate clean on the trained tree",
+              module.scope_check(hub, "gcw", "content") == [],
+              str(module.scope_check(hub, "gcw", "content")))
+        check("e: anchor advanced to v6.24.0",
+              json.load(open(os.path.join(hub, "tools/auto_train_state.json")))["plugins"]["gcw"]["anchor_tag"] == "v6.24.0")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def scenario_f(module):
+    print("== (f) gcw three-way conflict: payload-adapted vs changed bundle → loud refusal ==")
+    base = tempfile.mkdtemp(prefix="at-f-")
+    try:
+        new_bundle = dict(GCW_ANCHOR_BUNDLE)
+        new_bundle["agents/gcw-alpha.md"] = A2
+        upstream = build_upstream_gcw(base, "v6.24.0")
+        payload = gcw_payload_files(GCW_ANCHOR_BUNDLE)
+        payload["vscode/plugins/gcw/agents/gcw-alpha.md"] = "LOCALLY ADAPTED\n"  # wrapper diverged
+        hub, _remote = build_hub_gcw(base, "6.23.9", payload)
+        stub_bundles(module, GCW_ANCHOR_BUNDLE, new_bundle)
+        stub = GhStub(hub, "[currency-drift] gcw 6.23.9 → 6.24.0",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        head_before = git("rev-parse", "HEAD", cwd=hub)
+        rc, report, _ = call_train(module, hub, upstream, "v6.24.0", True, plugin="gcw")
+        joined = "\n".join(report)
+        check("f: rc=1 conflict refusal", rc == 1, f"rc={rc}")
+        check("f: manual-port list names the diverged file",
+              "gcw-alpha" in joined and "payload-adapted" in joined, joined[:300])
+        check("f: nothing committed (HEAD unmoved, no branch)",
+              git("rev-parse", "HEAD", cwd=hub) == head_before
+              and git("branch", "--list", "auto-train/*", cwd=hub).strip() == "")
+        check("f: payload bytes intact (wrapper divergence preserved)",
+              open(os.path.join(hub, "vscode/plugins/gcw/agents/gcw-alpha.md")).read() == "LOCALLY ADAPTED\n")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def scenario_g(module):
+    print("== (g) gcw label-only: empty bundle delta + only-curated rules change → PATCH ==")
+    base = tempfile.mkdtemp(prefix="at-g-")
+    try:
+        upstream = build_upstream_gcw(base, "v6.24.1", change_rules=False)  # curated-only change
+        hub, _remote = build_hub_gcw(base, "6.23.9", gcw_payload_files(GCW_ANCHOR_BUNDLE))
+        stub_bundles(module, GCW_ANCHOR_BUNDLE, dict(GCW_ANCHOR_BUNDLE))  # identical builds
+        stub = GhStub(hub, "[currency-drift] gcw 6.23.9 → 6.24.1",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        rc, report, result = call_train(module, hub, upstream, "v6.24.1", True, plugin="gcw")
+        check("g: rc=0", rc == 0, str(report[-3:]))
+        check("g: wave label-only", result and result.get("wave") == "label-only", str(result))
+        check("g: release patch v1.0.1", result and result.get("release") == "v1.0.1", str(result))
+        check("g: metadata lockstep synced anyway",
+              json.load(open(os.path.join(hub, ".github/plugin/marketplace.json")))["metadata"]["version"] == "6.24.1")
+        check("g: payload mirrors untouched",
+              open(os.path.join(hub, "plugins/gcw/vscode/skills/s-a/SKILL.md")).read() == S1)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     print(f"auto_train_selftest — repo under test: {REPO}")
     module = load_module()
@@ -433,6 +700,9 @@ def main():
     scenario_b(module)
     scenario_c(module)
     scenario_d(module)
+    scenario_e(module)
+    scenario_f(module)
+    scenario_g(module)
 
     passed = sum(1 for _n, ok, _d in RESULTS if ok)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]

@@ -12,7 +12,10 @@ name: Auto-train (detect → sync → release)
 #                        set mode=apply only deliberately)
 #
 # What it does per open drift issue (or dispatch target):
-#   - enrolled plugins (vesma: surface-mapped; sculta: label-only engine
+#   - enrolled plugins (vesma: surface-mapped; gcw: surface-mapped,
+#     BUILD-BASED mapping per ADR-0010 — the mirror clone is shallow-checked
+#     out from vesmaro/GCW and the plugin bundle is rebuilt by GCW's own
+#     builder on a git-archive materialization; sculta: label-only engine
 #     class) → tools/auto_train.py --apply: three-way content port /
 #     label bump, hard gates (validate, plugin-sync selftest,
 #     lifecycle_vscode, scope check), PR, merge, annotated tag + release
@@ -84,7 +87,10 @@ jobs:
           import subprocess
           import sys
 
-          ENROLLED = {"vesma": "surface-mapped", "sculta": "label-only-class"}
+          # keep in sync with tools/auto_train.py ENROLLED (single source of
+          # truth lives in the tool; this select-side copy only routes)
+          ENROLLED = {"vesma": "surface-mapped", "gcw": "surface-mapped-build",
+                      "sculta": "label-only-class"}
           EVENT = os.environ["EVENT"]
           REPO = os.environ["REPO"]
           INPUT_PLUGIN = os.environ.get("INPUT_PLUGIN", "").strip()
@@ -121,7 +127,8 @@ jobs:
                   return
               gh("api", "-X", "POST", f"repos/{REPO}/issues/{issue_number}/comments",
                  "-f", "body=[auto-train] notification: plugin `" + plugin + "` is NOT enrolled in"
-                 " the auto-train pipeline (ADR-0008 enrollment: vesma, sculta) — its content"
+                 " the auto-train pipeline (ADR-0008 enrollment: vesma, sculta;"
+                 " ADR-0010 adds gcw, build-based) — its content"
                  " drift has no automated surface mapping. This issue remains the signal for a"
                  " MANUAL release train per the SEAM discipline.")
               print(f"  {plugin}: notification comment posted (manual train required)")
@@ -200,10 +207,31 @@ jobs:
             '+refs/tags/v*:refs/tags/v*'
           git -C upstream-vesma tag --list 'v*' | head -20
 
+      # ADR-0010: the gcw mirror is the PUBLIC vesmaro/GCW repo (the private
+      # working org is never a CI source). The tool rebuilds the plugin bundle
+      # by tag with GCW's own builder on a git-archive materialization — the
+      # clone itself stays read-only, no build runs inside it.
+      - name: Shallow-clone upstream GCW mirror by tag (read-only build source)
+        if: ${{ env.PLUGIN == 'gcw' }}
+        uses: actions/checkout@v4
+        with:
+          repository: vesmaro/GCW
+          ref: v${{ env.UPSTREAM_VERSION }}
+          path: upstream-gcw
+
+      - name: Fetch GCW anchor tags (bundle rebuild needs the anchor tree)
+        if: ${{ env.PLUGIN == 'gcw' }}
+        run: |
+          set -euo pipefail
+          git -C upstream-gcw fetch --depth=1 origin \
+            '+refs/tags/v*:refs/tags/v*'
+          git -C upstream-gcw tag --list 'v*' | tail -5
+
       - name: Run the auto-train
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VESMA_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-vesma
+          GCW_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-gcw
         run: |
           set -euo pipefail
           ARGS=""
