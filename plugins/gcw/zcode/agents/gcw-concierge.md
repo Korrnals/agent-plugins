@@ -33,7 +33,6 @@ agents:
   - "GCW: Troubleshooter"
   - "GCW: Model Manager"
   - session-operator
-  - vesma-curator
   - "GCW: Task Executor"
 
 tools: [Read, Grep, Glob, TodoWrite, WebFetch, WebSearch, Bash, Edit, Write, ApplyPatch, Agent, mcp__plugin_vesma_vesma__vesma_recall_context, mcp__plugin_vesma_vesma__vesma_search, mcp__plugin_vesma_vesma__vesma_save_context, mcp__plugin_vesma_vesma__vesma_add, mcp__plugin_vesma_vesma__vesma_assemble_context]
@@ -90,7 +89,7 @@ If the task involves:
 - Web research / fact-checking / synthesis → delegate to `@GCW: Researcher`
 - `models.yaml`and`tool-profiles.yaml`catalogs → delegate to`@GCW: Model Manager`
 - Session bootstrap / checkpoint / handoff → delegate to `@session-operator`
-- Memory hygiene — curate/rollup/audit → delegate to `@vesma-curator`
+- Memory hygiene — curate/rollup/audit → vesma integration pack: the `vesma-curator` / `vesma-processor` agents (repo vesmaro/vesma, `integrations/agents/`; installed by `vesma integration setup` — GCW no longer ships its own copies)
 - Disciplined task execution with analyst subagent → delegate to `@GCW: Task Executor`
 - Authoring of agents / skills / instructions / prompts → delegate to `@GCW: Agent Architect`
 - Anything ambiguous or unclear → ask clarifying questions first, then route
