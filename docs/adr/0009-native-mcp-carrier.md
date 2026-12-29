@@ -77,10 +77,9 @@ harness). The durable cure is therefore upstream: watch
 microsoft/vscode#355043 (plugin MCP tools default-disabled, Tools-panel
 groups 0/N not expandable). When the vendor ships default-enablement or a
 working per-tool UI, re-add `marketplace.mcpServers` (renderer output
-unchanged) and retire `tools/vscode-mcp-enable-seed` to diagnostic use —
-one commit, reversible.
-re-add `marketplace.mcpServers` (renderer output unchanged) and retire
-`tools/vscode-native-mcp` to diagnostic use — one commit, reversible.
+unchanged) and retire `tools/vscode-native-mcp` and
+`tools/vscode-mcp-enable-seed` to diagnostic use — one commit,
+reversible.
 
 ## References
 
