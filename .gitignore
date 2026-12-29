@@ -1,3 +1,5 @@
 tools/__pycache__/
 
-upstream-vesma/
+# CI delta/build clones (auto-train workspace; ADR-0008 §4 / ADR-0010 §2):
+# the train's clean-worktree gate must not see checkout@v4 side directories
+upstream-*/
