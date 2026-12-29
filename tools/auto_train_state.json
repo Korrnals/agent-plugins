@@ -2,6 +2,7 @@
   "schema": 1,
   "plugins": {
     "vesma": {
+      "class": "surface-mapped",
       "anchor_tag": "v6.25.1",
       "last_train_utc": "2026-12-28T19:59:26+00:00",
       "last_wave": "label-only",
@@ -10,19 +11,53 @@
       "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     },
     "sculta": {
+      "class": "label-only",
       "anchor_tag": "v0.6.0",
       "last_train_utc": "2026-12-28T20:06:00+00:00",
       "last_wave": "label-only",
       "last_upstream": "0.6.0",
       "last_pr": 70,
-      "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
+      "note": "auto-train state (ADR-0008); label-only engine (unpinned npx); anchor tracked for the record, no surface audit"
     },
     "gcw": {
+      "class": "surface-mapped",
       "anchor_tag": "v0.56.1",
       "last_wave": null,
       "last_upstream": null,
       "last_pr": null,
-      "note": "enrolled by ADR-0010 (owner directive 2026-12-29); anchor = the upstream tag the hub 0.56.2 payload generation was ported from (914495e); no train has run yet (last_train_utc absent by design)"
+      "note": "enrolled by ADR-0010 §3 (owner directive 2026-12-29); surface-mapped BUILD-BASED (bundle rebuilt at both tags); anchor = upstream tag the hub 0.56.2 payload generation was ported from (914495e); no train has run yet (last_train_utc absent by design)"
+    },
+    "bathys": {
+      "class": "surface-mapped",
+      "anchor_tag": "v0.15.0",
+      "last_wave": null,
+      "last_upstream": null,
+      "last_pr": null,
+      "note": "enrolled by ADR-0010 §5 (owner directive 2026-12-29); hub payload verified byte-identical to upstream v0.15.0 on the mapped carriers (3/3 skills, agent rename route x2); zcode AGENTS + 2 curated files excluded (manual port); hub label 0.15.5 currently ahead of tag v0.15.0 by hub-side bumps (no upstream drift until a tag > 0.15.5 lands)"
+    },
+    "jira-tempo-mcp": {
+      "class": "label-only",
+      "anchor_tag": null,
+      "last_wave": null,
+      "last_upstream": null,
+      "last_pr": null,
+      "note": "enrolled by ADR-0010 §5 as label-only ENGINE-PIN: engine version lives as PIN=\"0.10.1\" in both run.sh launchers; hub agents/skills are hub-authored adaptations of upstream copilot-integration carriers (verified divergent at v0.10.2) → content refresh is a manual port, drift issue stays its signal; hub label (0.10.8) is deliberately decoupled from engine (hotfix precedent)"
+    },
+    "a2a-orchestrator": {
+      "class": "label-only",
+      "anchor_tag": null,
+      "last_wave": null,
+      "last_upstream": null,
+      "last_pr": null,
+      "note": "enrolled by ADR-0010 §5 as label-only PARITY: upstream ships no plugin carriers (src/tests/docs only, verified 2026-12-29), engine unpinned (python -m a2a_orchestrator); hub payload is hub-authored; next upstream tag > hub label bumps labels"
+    },
+    "google-workspace": {
+      "class": "unmapped",
+      "anchor_tag": null,
+      "last_wave": null,
+      "last_upstream": null,
+      "last_pr": null,
+      "note": "ADR-0010 §5 closed refusal: no carrier repo — Google-hosted remote MCP is versionless/always-latest from the hub side; the currency audit skips it by design so no drift issue opens; re-classify only if Google publishes a versioned artifact"
     }
   }
 }

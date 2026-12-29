@@ -57,11 +57,15 @@ Anchoring for the delta audit (tools/auto_train_state.json, committed):
                     is reported as a conflict candidate and the train fails
                     loud rather than guessing (basis reported honestly).
 
-Enrollment: `vesma` (surface-mapped), `gcw` (surface-mapped, BUILD-BASED
-mapping, ADR-0010 — see the gcw section below) and `sculta` (label-only
-engine class — unpinned npx). Any other plugin fails loud: its drift issue
-remains the manual release-train signal. A content delta on `sculta`
-also fails loud (no surface mapping for the 3d vendor package).
+Catalog policy (ADR-0010): EVERY hub plugin declares its class in PLUGINS —
+`surface-mapped` (vesma: git-path mirror; gcw: BUILD-BASED mirror of GCW's
+own bundle — see the gcw section; bathys: verbatim mirror of the upstream
+agents/ carriers), `label-only` (sculta + a2a-orchestrator: parity label;
+jira-tempo-mcp: engine-PIN sync) or `unmapped` (google-workspace: closed
+refusal with a machine-readable reason — no carrier repo exists). An
+undeclared plugin fails loud as a hub defect; an unmapped one answers with
+its reason. Content refresh beyond a plugin's map (e.g. jira hub-adapted
+agents) stays a manual port: its drift issue is the signal.
 
 Gcw mirror mapping (ADR-0010, owner directive 2026-12-29 «хаб должен
 обновляться всегда»). Upstream repo is the PUBLIC MIRROR `vesmaro/GCW`
@@ -167,20 +171,34 @@ PAYLOAD_FLAVORS = ("vscode", "zcode", "hermes", "pi", "qwen")
 
 MARKER_RE = re.compile(r"<!--\s*vesma-integration:\s*v?([\w.\-+]+)\s*-->")
 
-# Per-plugin mirror configuration (ADR-0008 §3 + ADR-0010). Adding a plugin
-# here is the reviewed-code-change path ADR-0008 mandates — never a config
-# afterthought. Keys:
-#   repo             upstream GitHub repo (CI shallow-clone source)
+# CATALOG POLICY (ADR-0010, owner directive 2026-12-29 «не хочу тебя каждый
+# раз пинать по каждому плагину»): EVERY hub plugin declares its enrollment
+# class here — `surface-mapped` (content mirrors upstream via a reviewed map),
+# `label-only` (the engine comes from a registry/tag; no hub-mirrored content
+# surfaces) or `unmapped` (explicit closed refusal with a reason — automation
+# is structurally impossible today; the entry is the decision, not a gap).
+# A plugin missing from this table is a hub defect: tools/validate.py errors
+# when a marketplace plugin has no auto-train state row, and both
+# auto_train.py and the workflow's select refuse an undeclared plugin.
+# Keys:
+#   class            surface-mapped | label-only | unmapped
+#   repo             upstream GitHub repo (CI shallow-clone source; None for
+#                    unmapped/label-only without surfaces)
 #   clone_env / clone_default  read-only upstream clone resolution
 #   surface_roots    git-level roots of the mirrored carrier surfaces
-#   marker_re        payload integration marker (None = markers absent)
+#   marker_re        payload integration marker (None = markers absent →
+#                    the state anchor is mandatory for this plugin)
 #   delta            delta-audit mode: "git" (surface paths) or "build"
-#                    (GCW's own bundle built at both tags, ADR-0010)
+#                    (upstream's own bundle rebuilt at both tags)
+#   label_mode       label-only: "parity" (hub label = upstream version) or
+#                    "engine-pin" (hub label is decoupled carrier numbering;
+#                    the train syncs the launcher PIN and re-locks the label)
 #   lockstep_metadata .github/plugin/marketplace.json metadata.version is
 #                    THIS plugin's label (validate.py provenance gate) — a
 #                    train syncs it; every other train must not move it
 PLUGINS = {
     "vesma": {
+        "class": "surface-mapped",
         "repo": "vesmaro/vesma",
         "clone_env": "VESMA_UPSTREAM_CLONE",
         "clone_default": DEFAULT_UPSTREAM_CLONE,
@@ -190,6 +208,9 @@ PLUGINS = {
         "lockstep_metadata": False,
     },
     "gcw": {
+        # surface-mapped, BUILD-BASED mapping (ADR-0010 §3): the hub mirrors
+        # the output of GCW's own VS Code bundler, not upstream source paths.
+        "class": "surface-mapped",
         "repo": "vesmaro/GCW",
         "clone_env": "GCW_UPSTREAM_CLONE",
         "clone_default": DEFAULT_GCW_CLONE,
@@ -212,16 +233,103 @@ PLUGINS = {
         # whose changes are listed as an advisory; never auto-ported.
         "advisory_roots": ("agents", "skills", "instructions", "plugins",
                            "integrations/zcode"),
+        "advisory_note": ("zcode flavor = manual-port boundary (ADR-0010 §4): {n} "
+                          "upstream source change(s), the train writes NO plugins/gcw/zcode/**"),
+    },
+    "bathys": {
+        # surface-mapped, git class: the hub verbatim-mirrors the upstream
+        # agents/ carriers (verified byte-exact at v0.15.0: vscode agent +
+        # wrapper agent == payload agent == upstream; skills identical in
+        # all three carrier trees). zcode/agents/*.md is hub-grammatically
+        # ADAPTED (adds the mcp__plugin_bathys_bathys__* tools line) — it is
+        # a manual-port advisory, never auto-written.
+        "class": "surface-mapped",
+        "repo": "Korrnals/bathys",
+        "clone_env": "BATHYS_UPSTREAM_CLONE",
+        "clone_default": "/var/home/abyss/LABs/MCP/deepreserch",
+        "surface_roots": ("agents",),
+        "marker_re": None,
+        "delta": "git",
+        "label_mode": "parity",
+        "lockstep_metadata": False,
+        # hub-curated upstream files that intentionally never ship:
+        "not_shipped": frozenset({
+            "agents/skills/bathys-find-docs/SKILL.md",
+            "agents/HARNESS-DROPIN.md",
+        }),
+        # zcode/agents/*.md carries the hub-side MCP-grammar adaptation —
+        # advisory only, the train never writes it.
+        "zcode_boundary": True,
+        "advisory_note": ("zcode agents = manual-port boundary (ADR-0010 §5): {n} "
+                          "changed upstream agent(s), the train writes NO "
+                          "plugins/bathys/zcode/agents/** (hub-grammatical copy)"),
+    },
+    "jira-tempo-mcp": {
+        # label-only, engine-pin mode: the engine is a PyPI package pinned in
+        # the plugin launchers (run.sh x2); the hub's agent/skill payloads
+        # are hub-authored adaptations of the upstream integration carriers
+        # (verified divergent at v0.10.2 — 24-vs-25-tool policy wording,
+        # rewritten zcode agent). Content refresh = manual port; the drift
+        # issue stays its signal. Hub label numbering is DELIBERATELY ahead
+        # (0.10.8 vs PyPI 0.10.1 — hotfix precedent); an engine-pin train
+        # syncs the PIN and re-locks the label to the upstream version.
+        "class": "label-only",
+        "label_mode": "engine-pin",
+        "repo": "Korrnals/jira-tempo-mcp",
+        "pin_files": (
+            "plugins/jira-tempo-mcp/vscode/mcp/run.sh",
+            "plugins/jira-tempo-mcp/zcode/mcp/run.sh",
+        ),
+        "pin_re": re.compile(r'PIN="(?P<ver>[\d][\w.\-+]*)"'),
+        "clone_env": None,
+        "clone_default": None,
+        "lockstep_metadata": False,
+    },
+    "a2a-orchestrator": {
+        # label-only, parity: the upstream repo ships NO plugin carriers
+        # (src/tests/docs only — verified 2026-12-29); the whole hub payload
+        # (launchers, bridge, manifests) is hub-authored. The engine is
+        # unpinned (`python -m a2a_orchestrator` from the operator env), so
+        # an upstream tag means: hub label follows, content has nothing to
+        # port. Hub patch numbering rides ahead between trains (1.2.5 vs
+        # v1.2.0) — the next upstream tag above the label re-locks parity.
+        "class": "label-only",
+        "label_mode": "parity",
+        "repo": "Korrnals/a2a-orchestrator",
+        "clone_env": None,
+        "clone_default": None,
+        "lockstep_metadata": False,
+    },
+    "sculta": {
+        # label-only, parity: unpinned npx engine (ADR-0008 §3); a content
+        # delta cannot be detected or ported — the vendor package is the
+        # 3d artifact; the label IS the currency signal.
+        "class": "label-only",
+        "label_mode": "parity",
+        "repo": None,  # npm registry is the source (tools/upstream_currency.py)
+        "clone_env": None,
+        "clone_default": None,
+        "lockstep_metadata": False,
+    },
+    "google-workspace": {
+        # unmapped = a CLOSED decision with a machine-readable reason, not a
+        # TODO. The engine is Google's hosted remote MCP server: no carrier
+        # repo exists, versions are Google's own (always-latest), the audit
+        # SKIPS it (tools/upstream_currency.py SKIPPED_PLUGINS) so drift
+        # issues never open for it. If Google ever publishes a versioned
+        # artifact with content surfaces, re-classify via a catalog PR.
+        "class": "unmapped",
+        "reason": "no carrier repository: Google-hosted remote MCP is versionless from the hub's side (always-latest); the currency audit skips this plugin by design",
+        "to_automate": "a Google-side versioned artifact (pinned client lib or release notes feed) that the audit could resolve; until then any manual change here trains as a normal hub slice",
+        "clone_env": None,
+        "clone_default": None,
+        "lockstep_metadata": False,
     },
 }
 
-# Enrollment table: plugin → wave class. Outside this table auto-train
-# refuses (the drift issue stays the manual signal).
-ENROLLED = {
-    "vesma": "surface-mapped",   # label-only AND content waves
-    "gcw": "surface-mapped-build",  # build-based mapping (ADR-0010)
-    "sculta": "label-only-class",  # unpinned-npx engine; label wave only
-}
+# Back-compat view: the trainable subset (unmapped plugins are DECLARED
+# refusals, not enrollments — auto_train answers them with the reason).
+ENROLLED = {p: d["class"] for p, d in PLUGINS.items() if d["class"] != "unmapped"}
 
 
 def cfg_for(plugin):
@@ -728,13 +836,39 @@ def map_upstream_path_gcw(root, plugin, upstream_path, slash_stems):
     return []
 
 
+def map_upstream_path_bathys(root, plugin, upstream_path):
+    """bathys mirror map (ADR-0010 §5): upstream agents/ carriers → hub.
+    Agent rows go to the payload Copilot instance (rename) + the wrapper
+    mirror (both verified byte-identical to upstream at v0.15.0); skill rows
+    go to all three carriers (payload vscode, payload zcode, wrapper — all
+    three identical to upstream; the zcode agents dir is the boundary and
+    never appears here)."""
+    payload = "plugins/bathys/vscode"
+    zpay = "plugins/bathys/zcode"
+    wrap = "vscode/plugins/bathys"
+    if upstream_path.startswith("agents/skills/"):
+        rel = upstream_path[len("agents/"):]
+        return [(f"{payload}/{rel}", t_identity, None),
+                (f"{zpay}/{rel}", t_identity, None),
+                (f"{wrap}/{rel}", t_identity, None)]
+    if (upstream_path.startswith("agents/") and upstream_path.endswith(".md")
+            and "/skills/" not in upstream_path):
+        name = stem_of(os.path.basename(upstream_path))
+        return [(f"{payload}/com.github.copilot/agents/{name}.agent.md", t_identity, None),
+                (f"{wrap}/agents/{name}.md", t_identity, None)]
+    return []
+
+
 def make_mapper(plugin, root, slash_stems):
-    if cfg_for(plugin)["delta"] == "build":
+    cfg = cfg_for(plugin)
+    if cfg["delta"] == "build":
         def mapper(upstream_path):
             targets = map_upstream_path_gcw(root, plugin, upstream_path, slash_stems)
             # kind is recomputed per target from the hub tree inside the port plan
             return [(rel, t_identity, None) for rel in targets]
         return mapper
+    if plugin == "bathys":
+        return lambda upstream_path: map_upstream_path_bathys(root, plugin, upstream_path)
     return lambda upstream_path: map_upstream_path(root, plugin, upstream_path)
 
 
@@ -818,7 +952,8 @@ def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag, mapper
 
 
 def bump_allowed_paths(plugin):
-    """Version-label rows touched by tools/version_bump.py (scope gate)."""
+    """Version-label rows touched by tools/version_bump.py (scope gate);
+    engine-pin launchers join for the engine-pin mode (ADR-0010 §5)."""
     return {
         f"plugins/{plugin}/vscode/plugin.json",
         f"plugins/{plugin}/zcode/.zcode-plugin/plugin.json",
@@ -828,12 +963,16 @@ def bump_allowed_paths(plugin):
         f"plugins/{plugin}/pi/",
         f"plugins/{plugin}/hermes/",
         f"plugins/{plugin}/qwen/",
-    }
+    } | set(cfg_for(plugin).get("pin_files", ()))
 
 
 def surface_allowed_prefixes(plugin):
-    if cfg_for(plugin)["delta"] == "build":  # gcw (ADR-0010): payload + wrapper mirror
+    cfg = cfg_for(plugin)
+    if cfg.get("delta") == "build":  # gcw (ADR-0010 §3): payload + wrapper mirror
         return (f"plugins/{plugin}/vscode/", f"vscode/plugins/{plugin}/")
+    if plugin == "bathys":  # ADR-0010 §5: zcode AGENTS excluded (manual boundary)
+        return (f"plugins/{plugin}/vscode/", f"plugins/{plugin}/zcode/skills/",
+                f"vscode/plugins/{plugin}/")
     base = f"plugins/{plugin}/"
     return tuple(
         [base + f + "/skills/" for f in PAYLOAD_FLAVORS]
@@ -922,6 +1061,41 @@ def sync_metadata_lockstep(root, new_version):
     except json.JSONDecodeError as exc:
         raise RedGate(f"metadata lockstep sync produced invalid JSON: {exc}")
     write_text(path, new_text)
+
+
+def read_engine_pin(root, cfg):
+    """The pinned engine version from the launcher files; all pin files must
+    carry the same value (ADR-0010 §5 engine-pin mode)."""
+    ver = None
+    for rel in cfg["pin_files"]:
+        try:
+            text = read_text(os.path.join(root, rel))
+        except OSError as exc:
+            raise TrainError(f"pin file unreadable: {rel} ({exc})")
+        match = cfg["pin_re"].search(text)
+        if not match:
+            raise TrainError(f'no PIN="..." line in {rel} — an engine-pin train refuses to guess')
+        if ver is not None and match.group("ver") != ver:
+            raise TrainError(f"pin files disagree ({ver} vs {match.group('ver')}) — resolve manually")
+        ver = match.group("ver")
+    return ver
+
+
+def sync_engine_pin(root, cfg, old, new):
+    """Rewrite every version token occurrence in the pin files (the PIN=
+    line plus `package==<old>` install/comment references) with digit-boundary
+    matching so 0.10.1 never rewrites inside 0.10.12. Returns occurrence count."""
+    pattern = re.compile(r"(?<![\d.])" + re.escape(old) + r"(?![\d.])")
+    total = 0
+    for rel in cfg["pin_files"]:
+        path = os.path.join(root, rel)
+        text = read_text(path)
+        hits = pattern.findall(text)
+        if not hits:
+            raise RedGate(f"engine pin {old} not found in {rel} — refusing a partial sync")
+        write_text(path, pattern.sub(new, text))
+        total += len(hits)
+    return total
 
 
 # ---------------------------------------------------------------------------
@@ -1082,15 +1256,23 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
     report = []
     plan_only = not apply_mode
 
-    # ---- enrollment -------------------------------------------------------
-    if plugin not in ENROLLED:
+    # ---- catalog declaration (ADR-0010 policy) ------------------------------
+    if plugin not in PLUGINS:
         raise TrainError(
-            f"plugin {plugin!r} is not enrolled in auto-train — its drift issue "
-            f"remains the manual release-train signal (ENROLLED = {sorted(ENROLLED)})"
+            f"plugin {plugin!r} has NO enrollment declaration in the PLUGINS "
+            f"catalog (known: {sorted(PLUGINS)}) — a hub plugin is added to the "
+            f"catalog with its class first (ADR-0010), never trained ad hoc"
         )
-    wave_class = ENROLLED[plugin]
     cfg = cfg_for(plugin)
-    build_class = cfg["delta"] == "build"
+    klass = cfg["class"]
+    if klass == "unmapped":
+        raise TrainError(
+            f"plugin {plugin!r} is declared UNMAPPED (ADR-0010 — closed decision): "
+            f"{cfg.get('reason')}\n  to automate: {cfg.get('to_automate')}"
+        )
+    wave_class = klass
+    build_class = cfg.get("delta") == "build"
+    engine_pin = cfg.get("label_mode") == "engine-pin"
 
     # ---- Step A: versions -------------------------------------------------
     state = load_state(root)
@@ -1119,26 +1301,51 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
     sys.path.insert(0, os.path.join(root, "tools"))
     import upstream_currency as uc  # local import: version comparison only
 
-    if version_from_tag(tag_for(upstream)) == label:
-        raise TrainUncertain(f"hub label already at {label} — nothing to do (no train)")
-    if not uc.is_newer(upstream, label):
-        raise TrainUncertain(f"no drift: hub {label} vs upstream {upstream} — no train")
+    state_class = state_row.get("class")
+    if state_class and state_class != klass:
+        raise TrainError(
+            f"state row class {state_class!r} != PLUGINS catalog class {klass!r} "
+            f"— catalog and committed state drifted (ADR-0010); resolve manually"
+        )
+
+    pin_now = None
+    if engine_pin:
+        # label/pin decoupling (jira hotfix precedent): currency is judged on
+        # the launcher PIN vs the registry, NOT on the hub label (which may
+        # legitimately sit ahead of upstream between trains); when a train
+        # runs it syncs the PIN and re-locks the label to the upstream
+        # version. Upstream releases inside (pin, label] do not auto-signal —
+        # documented collision band (ADR-0010 §5).
+        pin_now = read_engine_pin(root, cfg)
+        if upstream == pin_now:
+            raise TrainUncertain(f"engine pin already at {pin_now} — nothing to sync (no train)")
+        if not uc.is_newer(upstream, pin_now):
+            raise TrainUncertain(f"no engine drift: pin {pin_now} vs upstream {upstream} — no train")
+        report.append(f"engine-pin: launcher PIN {pin_now} → {upstream}; hub label {label} re-locks to {upstream}")
+    else:
+        if version_from_tag(tag_for(upstream)) == label:
+            raise TrainUncertain(f"hub label already at {label} — nothing to do (no train)")
+        if not uc.is_newer(upstream, label):
+            raise TrainUncertain(f"no drift: hub {label} vs upstream {upstream} — no train")
 
     # ---- anchor + delta audit (Step B) ------------------------------------
-    clone = resolve_clone(plugin)
+    clone = resolve_clone(plugin) if klass == "surface-mapped" else None
     bundles = None
     slash_stems = set()
     curated_notes = []
     advisory_rows = []
-    if wave_class == "label-only-class":
-        delta_rows, anchor, basis = [], None, f"label-only engine class ({plugin}: unpinned npx; no surface mapping)"
+    if wave_class == "label-only":
+        delta_rows, anchor, basis = [], None, (
+            f"label-only class ({plugin}: engine from "
+            + ("launcher PIN + registry" if engine_pin else "registry/tag")
+            + "; no hub-mirrored content surfaces)")
     else:
         anchor, basis = resolve_anchor(root, plugin, state_row, clone)
-        if build_class and anchor is None:
+        if cfg.get("marker_re") is None and anchor is None:
             raise TrainError(
-                f"{plugin} build-based train needs the state-file anchor "
-                f"(tools/auto_train_state.json) — no marker/tree fallback exists "
-                f"for built mirrors (ADR-0010)")
+                f"{plugin} train needs the state-file anchor "
+                f"(tools/auto_train_state.json) — this class has no payload "
+                f"markers, so no marker/tree fallback exists (ADR-0010)")
         if anchor == tag_for(upstream) or (anchor and version_from_tag(anchor) == upstream):
             delta_rows = []
             basis = f"{basis} — anchor == upstream tag, delta empty by definition"
@@ -1161,20 +1368,29 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
                 f"delta audit {anchor}..{tag_for(upstream)}: GCW bundle diff {bundle_rows} row(s) "
                 f"+ rules carriers {len(delta_rows) - bundle_rows} row(s); builds ran on git-archive "
                 f"materializations, the clone stayed read-only (ADR-0010 §2)")
-            for note in curated_notes:
-                report.append(f"  curated skip: {note}")
             advisory_rows = [f"{r['status']} {r['path']}" for r in delta_audit(
                 clone, anchor, tag_for(upstream), plugin, roots=cfg["advisory_roots"])]
         else:
             delta_rows = delta_audit(clone, anchor, tag_for(upstream), plugin)
+            skipped = cfg.get("not_shipped", frozenset())
+            if skipped:
+                curated_notes = [f"{r['status']} {r['path']} (hub-curated not-shipped — skipped)"
+                                 for r in delta_rows if r["path"] in skipped]
+                delta_rows = [r for r in delta_rows if r["path"] not in skipped]
             report.append(
                 f"delta audit {anchor}..{tag_for(upstream)} over {', '.join(cfg['surface_roots'])}: "
                 f"{len(delta_rows)} file(s)"
             )
+            if cfg.get("zcode_boundary"):
+                advisory_rows = [f"{r['status']} {r['path']}" for r in delta_rows
+                                 if r["path"].startswith("agents/")
+                                 and "/skills/" not in r["path"]]
+        for note in curated_notes:
+            report.append(f"  curated skip: {note}")
         report.append(f"anchor: {anchor or 'NONE'} (basis: {basis})")
 
     # ---- Step C: wave + port plan -----------------------------------------
-    if wave_class == "label-only-class":
+    if wave_class == "label-only":
         wave = "label-only"
         port_ops, conflicts, deletions = [], [], []
     else:
@@ -1194,11 +1410,10 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             "manual port required — auto-train refuses to overwrite adapted mirrors; conflicts:\n  - "
             + "\n  - ".join(conflicts)
         )
-    if build_class and wave == "content" and advisory_rows:
-        report.append(f"zcode flavor = manual-port boundary (ADR-0010 §4): {len(advisory_rows)} "
-                      f"upstream source change(s), the train writes NO plugins/gcw/zcode/**")
+    if advisory_rows and wave == "content":
+        report.append(f"{cfg['advisory_note'].format(n=len(advisory_rows))}")
         for line in advisory_rows[:20]:
-            report.append(f"  zcode manual: {line}")
+            report.append(f"  manual port: {line}")
         if len(advisory_rows) > 20:
             report.append(f"  ... +{len(advisory_rows) - 20} more (full list in the PR body)")
     report.append(f"wave: {wave.upper()}" + (f" ({len(port_ops)} port op(s))" if port_ops else " (delta == 0)"))
@@ -1254,9 +1469,15 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             sync_metadata_lockstep(root, upstream)
             if read_metadata_version(root) != upstream:
                 raise RedGate("metadata lockstep sync did not land")
-            report.append(f"metadata.version synced {metadata_before} → {upstream} (gcw lockstep)")
+            report.append(f"metadata.version synced {metadata_before} → {upstream} (lockstep)")
         else:
             metadata_guard(root, metadata_before)
+        if engine_pin:
+            # ADR-0010 §5: the launcher PIN is the engine contract — sync it
+            # (PIN= line + `package==<old>` install refs) alongside the label.
+            hits = sync_engine_pin(root, cfg, pin_now, upstream)
+            report.append(f"engine pin {pin_now} -> {upstream}: {hits} occurrence(s) synced "
+                          f"in {len(cfg['pin_files'])} launcher file(s)")
 
         # commit the candidate BEFORE the gates: the lifecycle fixture clones
         # the hub repo (committed state only) and refreshes to the remote HEAD
@@ -1272,7 +1493,7 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             ("plugin-sync selftest", run_sync_selftest(root)),
             ("lifecycle_vscode", run_lifecycle(root)),
         ]
-        if wave == "content":
+        if wave == "content" or engine_pin:
             problems = scope_check(root, plugin, wave)
             gate_legs.append(("scope check", (not problems, "; ".join(problems))))
         gate_lines = []
@@ -1284,6 +1505,7 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
 
         # commit + state (pr filled after creation, second commit)
         state.setdefault("plugins", {})[plugin] = {
+            "class": klass,
             "anchor_tag": tag_for(upstream),
             "last_train_utc": now_utc(),
             "last_wave": wave,
@@ -1330,16 +1552,13 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
                 "",
             ] + [f"- {n}" for n in curated_notes] if curated_notes else []) + ([
                 "",
-                "## zcode flavor — manual-port advisory (ADR-0010 §4)",
+                "## Manual-port advisory (catalog boundary — ADR-0010)",
                 "",
-                "The zcode leg is NOT build-portable: `install_zcode.py` emits a",
-                "profile deployment (its own frontmatter policy + a machine-path",
-                "provenance header), not a hub bundle. After this merge, re-port",
-                "plugins/gcw/zcode/** manually from the upstream source changes:",
+                cfg["advisory_note"].format(n=len(advisory_rows)) + ":",
                 "",
             ] + [f"- {line}" for line in advisory_rows[:60]]
               + ([f"- … +{len(advisory_rows) - 60} more"] if len(advisory_rows) > 60 else [])
-              if build_class and wave == "content" and advisory_rows else []) + [
+              if advisory_rows and wave == "content" else []) + [
                 "",
                 "## Gates",
                 "",
@@ -1475,7 +1694,9 @@ def notify_failure(root, plugin, reason, rollback_problems):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="auto-train: detection→sync→release pipeline for one hub plugin (ADR-0008)")
-    parser.add_argument("plugin", help="hub plugin name (enrolled: vesma, gcw, sculta)")
+    parser.add_argument("plugin",
+                        help="hub plugin name — every class of the ADR-0010 catalog "
+                             f"answers: {sorted(PLUGINS)}")
     parser.add_argument("--upstream-tag", default=None,
                         help="explicit upstream version (skips the registry audit)")
     parser.add_argument("--apply", action="store_true",

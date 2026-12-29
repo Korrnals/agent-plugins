@@ -12,11 +12,16 @@ name: Auto-train (detect → sync → release)
 #                        set mode=apply only deliberately)
 #
 # What it does per open drift issue (or dispatch target):
-#   - enrolled plugins (vesma: surface-mapped; gcw: surface-mapped,
-#     BUILD-BASED mapping per ADR-0010 — the mirror clone is shallow-checked
-#     out from vesmaro/GCW and the plugin bundle is rebuilt by GCW's own
-#     builder on a git-archive materialization; sculta: label-only engine
-#     class) → tools/auto_train.py --apply: three-way content port /
+#   - catalog classes (ADR-0010 §1, mirrored in the CATALOG below):
+#       vesma  — surface-mapped (integrations/* git mirror)
+#       gcw    — surface-mapped, build-based (bundle rebuilt by GCW's own
+#                builder from vesmaro/GCW on a git-archive materialization)
+#       bathys — surface-mapped (upstream agents/ carriers verbatim)
+#       sculta, a2a-orchestrator — label-only parity
+#       jira-tempo-mcp — label-only engine-pin (launcher PIN sync + re-lock)
+#       google-workspace — unmapped (closed decision; the notify comment
+#                carries its reason and return condition)
+#     trainable classes → tools/auto_train.py --apply: three-way content port /
 #     label bump, hard gates (validate, plugin-sync selftest,
 #     lifecycle_vscode, scope check), PR, merge, annotated tag + release
 #     (label-only → PATCH, content → MINOR), drift issue closed with
@@ -87,10 +92,23 @@ jobs:
           import subprocess
           import sys
 
-          # keep in sync with tools/auto_train.py ENROLLED (single source of
-          # truth lives in the tool; this select-side copy only routes)
-          ENROLLED = {"vesma": "surface-mapped", "gcw": "surface-mapped-build",
-                      "sculta": "label-only-class"}
+          # Catalog mirror — keep in sync with PLUGINS in tools/auto_train.py
+          # (single source of truth lives in the tool; this select-side copy
+          # only routes). ADR-0010: every hub plugin declares its class;
+          # "unmapped" is a closed decision with a machine-readable reason.
+          CATALOG = {
+              "vesma": ("surface-mapped", ""),
+              "gcw": ("surface-mapped", "build-based bundle mapping (ADR-0010 §3)"),
+              "bathys": ("surface-mapped", "upstream agents/ carriers (ADR-0010 §5)"),
+              "sculta": ("label-only", "unpinned-npx engine; label parity"),
+              "a2a-orchestrator": ("label-only", "no upstream carriers; label parity"),
+              "jira-tempo-mcp": ("label-only", "launcher-PIN sync; content = manual port"),
+              "google-workspace": ("unmapped",
+                                   "no carrier repo — Google-hosted remote MCP is "
+                                   "versionless from the hub side (always-latest); "
+                                   "the audit skips it, drift cannot automate (ADR-0010 §5)"),
+          }
+          ENROLLED = {p: c for p, (c, _n) in CATALOG.items() if c != "unmapped"}
           EVENT = os.environ["EVENT"]
           REPO = os.environ["REPO"]
           INPUT_PLUGIN = os.environ.get("INPUT_PLUGIN", "").strip()
@@ -125,12 +143,19 @@ jobs:
               if comments and "[auto-train] notification" in comments[-1].get("body", ""):
                   print(f"  {plugin}: notification already the last comment — skipped")
                   return
+              if plugin in CATALOG:
+                  _cls, note = CATALOG[plugin]
+                  reason = ("declared UNMAPPED in the ADR-0010 catalog — " + note) if _cls == "unmapped" \
+                      else "class " + _cls + " (" + note + ") — reached the non-train path unexpectedly"
+              else:
+                  reason = ("has NO enrollment declaration in the ADR-0010 catalog — "
+                            "a hub plugin must declare its class (surface-mapped/label-only/unmapped) "
+                            "in tools/auto_train.py PLUGINS + tools/auto_train_state.json before it can train")
               gh("api", "-X", "POST", f"repos/{REPO}/issues/{issue_number}/comments",
-                 "-f", "body=[auto-train] notification: plugin `" + plugin + "` is NOT enrolled in"
-                 " the auto-train pipeline (ADR-0008 enrollment: vesma, sculta;"
-                 " ADR-0010 adds gcw, build-based) — its content"
-                 " drift has no automated surface mapping. This issue remains the signal for a"
-                 " MANUAL release train per the SEAM discipline.")
+                 "-f", "body=[auto-train] notification: plugin `" + plugin + "` " + reason
+                 + ". This issue remains the signal for a MANUAL release train per ADR-0008; "
+                 "if this plugin should automate, add it to the catalog (ADR-0010 §8) with a class, "
+                 "mirror map / label mode, and byte-verified anchor.")
               print(f"  {plugin}: notification comment posted (manual train required)")
 
           if EVENT == "repository_dispatch":
@@ -159,9 +184,13 @@ jobs:
 
           for target in targets:
               if target["plugin"] not in ENROLLED:
+                  decl = CATALOG.get(target["plugin"])
+                  if decl and decl[0] == "unmapped":
+                      raise SystemExit(f"plugin {target['plugin']} is UNMAPPED in the ADR-0010"
+                                       f" catalog ({decl[1]}) — refusing (closed decision, see §8)")
                   raise SystemExit(
-                      f"plugin {target['plugin']} is not enrolled in auto-train"
-                      f" (enrolled: {sorted(ENROLLED)}) — refusing")
+                      f"plugin {target['plugin']} is not an enrolled auto-train class"
+                      f" (trainable: {sorted(ENROLLED)}; catalog: {sorted(CATALOG)}) — refusing")
           print(json.dumps({"targets": targets}, indent=1))
           with open(os.environ.get("GITHUB_OUTPUT", "/dev/null"), "a") as out:
               out.write(f"targets={json.dumps(targets)}\n")
@@ -227,11 +256,31 @@ jobs:
             '+refs/tags/v*:refs/tags/v*'
           git -C upstream-gcw tag --list 'v*' | tail -5
 
+      # ADR-0010 §5: bathys is surface-mapped on the git class — the hub
+      # verbatim-mirrors the upstream agents/ carriers; clone by tag + fetch
+      # the anchor tag for the delta audit (same read-only recipe as vesma).
+      - name: Shallow-clone upstream bathys by tag (read-only delta source)
+        if: ${{ env.PLUGIN == 'bathys' }}
+        uses: actions/checkout@v4
+        with:
+          repository: Korrnals/bathys
+          ref: v${{ env.UPSTREAM_VERSION }}
+          path: upstream-bathys
+
+      - name: Fetch bathys anchor tags (delta audit needs anchor..new)
+        if: ${{ env.PLUGIN == 'bathys' }}
+        run: |
+          set -euo pipefail
+          git -C upstream-bathys fetch --depth=1 origin \
+            '+refs/tags/v*:refs/tags/v*'
+          git -C upstream-bathys tag --list 'v*' | tail -5
+
       - name: Run the auto-train
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VESMA_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-vesma
           GCW_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-gcw
+          BATHYS_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-bathys
         run: |
           set -euo pipefail
           ARGS=""

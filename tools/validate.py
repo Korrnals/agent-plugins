@@ -1837,6 +1837,48 @@ def check_him_matrix() -> None:
     check_him_monotonic_version(him)
 
 
+def check_enrollment_catalog(marketplace: dict) -> None:
+    """ADR-0010 catalog policy: EVERY marketplace plugin must carry an
+    auto-train enrollment declaration — a row in tools/auto_train_state.json
+    whose class agrees with the PLUGINS catalog in tools/auto_train.py. A
+    plugin cannot merge without declaring its enrollment class (this is the
+    cheap natural gate ADR-0010 §1 names; the catalog is imported, never
+    re-typed, so state and code cannot silently diverge)."""
+    state = load_json(ROOT / "tools" / "auto_train_state.json")
+    if state is None:
+        err("tools/auto_train_state.json: missing or invalid (ADR-0010 enrollment state)")
+        return
+    rows = state.get("plugins", {})
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "auto_train_catalog", ROOT / "tools" / "auto_train.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        catalog = {name: decl.get("class") for name, decl in mod.PLUGINS.items()}
+    except Exception as exc:  # noqa: BLE001 — a broken catalog is a hard error
+        err(f"tools/auto_train.py PLUGINS catalog not loadable: {exc}")
+        return
+    declared = {e.get("name") for e in marketplace.get("plugins", []) if e.get("name")}
+    for name in sorted(declared):
+        row = rows.get(name)
+        if row is None:
+            err(f"{name}: no auto-train enrollment row in tools/auto_train_state.json "
+                f"(ADR-0010 §1 — declare a class before merge)")
+            continue
+        state_class = row.get("class")
+        if state_class is None:
+            err(f"{name}: state row lacks 'class' (ADR-0010 §1)")
+        elif name not in catalog:
+            err(f"{name}: declared in state but missing from tools/auto_train.py PLUGINS")
+        elif state_class != catalog[name]:
+            err(f"{name}: state class {state_class!r} != catalog class {catalog[name]!r} "
+                f"(ADR-0010 §1 — catalog and state drifted)")
+    for name in sorted(set(catalog) - declared):
+        if name in rows:
+            err(f"{name}: PLUGINS catalog entry with no marketplace plugin (stale declaration)")
+
+
 def main() -> int:
     ci = os.environ.get("CI", "").strip().lower() in ("true", "1")
     if yaml is None:
@@ -1855,6 +1897,7 @@ def main() -> int:
     check_symlinks()
     check_mirror_parity()
     check_him_matrix()
+    check_enrollment_catalog(marketplace)
 
     seen_names: set = set()
     for entry in marketplace.get("plugins", []):
