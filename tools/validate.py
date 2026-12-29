@@ -755,6 +755,20 @@ PORTABLE_SURFACES = (
 )
 
 
+def check_launcher_exec_bits(pack: Path) -> None:
+    # Native mcp-config execs the mcp launchers directly ("exec .../x.sh");
+    # a launcher that lost mode 100755 turns into exit 126 on every user
+    # machine after marketplace auto-update (PR #85 regression, 2026-12-30).
+    dirs = [pack]
+    wrap = ROOT / "vscode" / "plugins" / pack.name
+    if wrap.is_dir():
+        dirs.append(wrap)
+    for d in dirs:
+        for sh in d.rglob("*.sh"):
+            if sh.parent.name == "mcp" and not (sh.stat().st_mode & 0o111):
+                err(f"launcher-exec-bit: {sh.relative_to(ROOT)} missing exec mode")
+
+
 def check_mcp_command_portability(pack: Path) -> None:
     for rel, key in PORTABLE_SURFACES:
         manifest = pack / rel
@@ -2008,6 +2022,7 @@ def main() -> int:
             continue
         check_instance_layout(pack)
         check_mcp_command_portability(pack)
+        check_launcher_exec_bits(pack)
         for inst_name in KNOWN_CHANNELS:
             inst = pack / inst_name
             if not inst.is_dir():
