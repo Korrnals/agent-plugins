@@ -25,7 +25,7 @@
       "last_train_utc": "2026-12-29T19:48:24+00:00",
       "last_wave": "content",
       "last_upstream": "0.58.2",
-      "last_pr": null,
+      "last_pr": 83,
       "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     },
     "bathys": {
