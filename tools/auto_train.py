@@ -530,14 +530,30 @@ def build_bundle(clone, tag, workdir):
     for entry in cfg["bundle_scope"]:
         target = os.path.join(base, entry)
         if os.path.isfile(target):
-            bundle[entry] = read_text(target)
+            bundle[entry] = bundle_read(target)
         elif os.path.isdir(target):
             for dirpath, _dirnames, filenames in os.walk(target):
                 for name in filenames:
                     abs_path = os.path.join(dirpath, name)
                     bundle[os.path.relpath(abs_path, base).replace(os.sep, "/")] = \
-                        read_text(abs_path)
+                        bundle_read(abs_path)
     return bundle
+
+
+BINARY_PREFIX = "sha256:"
+
+
+def bundle_read(abs_path):
+    """Text content, or a digest sentinel for binary files: a changed binary
+    never auto-rides the port (the mv-only writer is text); it surfaces as a
+    manual-port conflict instead. Unchanged binaries diff clean and stay
+    untouched (ADR-0010 §5)."""
+    with open(abs_path, "rb") as fh:
+        raw = fh.read()
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return BINARY_PREFIX + hashlib.sha256(raw).hexdigest()
 
 
 def bundle_delta(anchor_bundle, new_bundle):
@@ -767,9 +783,16 @@ def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag, mapper
         for rel, transform, kind in targets:
             target_abs = os.path.join(root, rel)
             if not os.path.isfile(target_abs):
+                if upstream_new.startswith(BINARY_PREFIX):
+                    conflicts.append(f"{row['path']} → {rel} (new BINARY upstream file — manual port, ADR-0010 §5)")
+                    continue
                 ops.append({"rel": rel, "content": transform(upstream_new, new_tag), "kind": "A"})
                 continue
-            payload_now = read_text(target_abs)
+            try:
+                payload_now = read_text(target_abs)
+            except UnicodeDecodeError:
+                conflicts.append(f"{rel} (binary payload file vs changed {row['path']} — manual port, ADR-0010 §5)")
+                continue
             base_tag = anchor_tag
             if marker_re:
                 marker = marker_re.search(payload_now)
@@ -777,6 +800,9 @@ def build_port_plan(root, plugin, clone, delta_rows, anchor_tag, new_tag, mapper
                     candidate = tag_for(marker.group(1))
                     if upstream_tag_exists(clone, candidate):
                         base_tag = candidate
+            if base_tag and upstream_new.startswith(BINARY_PREFIX):
+                conflicts.append(f"{row['path']} → {rel} (changed BINARY upstream file — manual port, ADR-0010 §5)")
+                continue
             if base_tag:
                 upstream_base = fetcher(base_tag, row["path"])
                 if payload_now == transform(upstream_base, base_tag):
