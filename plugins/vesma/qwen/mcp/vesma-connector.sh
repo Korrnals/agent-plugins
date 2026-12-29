@@ -93,8 +93,15 @@ if ! alive "$CODE"; then
     || { command -v distrobox-host-exec >/dev/null 2>&1 \
          && distrobox-host-exec systemctl --user start vesma-mcp-injector.service >/dev/null 2>&1; } \
     || log "could not start the unit from here"
-  sleep 1
-  CODE="$(probe)"
+  # unit-active != port-bound: a single short re-probe raced the injector
+  # startup and died (exit 2) before the harness would retry (2026-12-29).
+  # Bounded wait instead: probe every 0.5s for up to 15s.
+  _deadline=$(( $(date +%s) + 15 ))
+  while [ "$(date +%s)" -lt "$_deadline" ]; do
+    sleep 0.5
+    CODE="$(probe)"
+    alive "$CODE" && break
+  done
 fi
 alive "$CODE" \
   || die "injector not reachable at $VESMA_URL (code=${CODE:-none}) — hint: systemctl --user start vesma-mcp-injector, or 'vesma service status'"

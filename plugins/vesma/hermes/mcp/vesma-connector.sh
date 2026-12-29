@@ -54,10 +54,18 @@ older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head 
 # best effort, NEVER a downgrade; a refusal in pipx/uv-tool venvs degrades to
 # an honest warning, per the updater's own TOOL_MANAGER contract).
 if older "$CLI_VERSION" "$PLUGIN_VERSION"; then
-  log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update (user scope, best effort)"
-  "$CLI_BIN" self-update --scope user --yes >&2 \
-    || log "self-update refused or failed — continuing on $CLI_VERSION (no downgrade)"
-  CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || true
+  # The check costs 5–8s of handshake on every window start; while PyPI lags
+  # the plugin label it can never succeed, so retry it at most per 6h TTL.
+  STAMP="${XDG_DATA_HOME:-$HOME/.local/share}/vesma/.connector-selfupdate.stamp"
+  if [ -f "$STAMP" ] && ! find "$STAMP" -mmin +360 2>/dev/null | grep -q .; then
+    log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update check cached (TTL 6h)"
+  else
+    log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update (user scope, best effort)"
+    "$CLI_BIN" self-update --scope user --yes >&2 \
+      || log "self-update refused or failed — continuing on $CLI_VERSION (no downgrade)"
+    CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || true
+    mkdir -p "$(dirname "$STAMP")" 2>/dev/null && : > "$STAMP"
+  fi
 fi
 if older "$PLUGIN_VERSION" "$CLI_VERSION"; then
   log "CLI $CLI_VERSION > plugin parity $PLUGIN_VERSION — a hub plugin update is available (no downgrade here)"
@@ -90,8 +98,15 @@ if ! alive "$CODE"; then
     || { command -v distrobox-host-exec >/dev/null 2>&1 \
          && distrobox-host-exec systemctl --user start vesma-mcp-injector.service >/dev/null 2>&1; } \
     || log "could not start the unit from here"
-  sleep 1
-  CODE="$(probe)"
+  # unit-active != port-bound: a single short re-probe raced the injector
+  # startup and died (exit 2) before the harness would retry (2026-12-29).
+  # Bounded wait instead: probe every 0.5s for up to 15s.
+  _deadline=$(( $(date +%s) + 15 ))
+  while [ "$(date +%s)" -lt "$_deadline" ]; do
+    sleep 0.5
+    CODE="$(probe)"
+    alive "$CODE" && break
+  done
 fi
 alive "$CODE" \
   || die "injector not reachable at $VESMA_URL (code=${CODE:-none}) — hint: systemctl --user start vesma-mcp-injector, or 'vesma service status'"
