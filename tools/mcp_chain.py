@@ -23,6 +23,13 @@ routes through it, so the Windows regression class cannot return silently.
 
 Used by: tools/tests/mcp_chain_selftest.py (fixture scenarios) and the
 manifest generator; manifests embed the generated text.
+
+Verification status (owner directive 2026-12-31): Linux branch exercised live
+on the carrier machine; the Windows/WSL and Git Bash branches are covered by
+stub scenarios (fake uname/wsl.exe/wslpath/cygpath, 9/9) but have NOT yet been
+tested on real Windows or macOS hardware — the issue is considered solved in
+code and documentation, hardware acceptance is pending on the owner's separate
+Windows machine after the plugin update lands there.
 """
 
 OSVR = (
