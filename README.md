@@ -26,12 +26,12 @@ Copilot**, **Pi**, **Hermes**, **Qwen Code**). Манифест каждого �
 
 | Плагин | Что это | Каналы | Лицензия | Апстрим | Latest |
 |---|---|---|---|---|---|
-| **gcw** | Полноценная ИТ-команда из агентов и навыков | zcode · vscode | MIT | [vesmaro/GCW](https://github.com/vesmaro/GCW) | [![](https://img.shields.io/github/v/tag/vesmaro/GCW)](https://github.com/vesmaro/GCW/releases) ¹ |
+| **gcw** | Полноценная ИТ-команда из агентов и навыков | zcode · vscode · pi · hermes · qwen | MIT | [vesmaro/GCW](https://github.com/vesmaro/GCW) | [![](https://img.shields.io/github/v/tag/vesmaro/GCW)](https://github.com/vesmaro/GCW/releases) ¹ |
 | **vesma** | MCP-коннектор к self-hosted серверу памяти и знаний для ИИ-агентов + навыки `vesma-*` | zcode · vscode · pi · hermes · qwen | Apache-2.0 | [vesmaro/vesma](https://github.com/vesmaro/vesma) | [![](https://img.shields.io/npm/v/@vesmaro/vesma)](https://www.npmjs.com/package/@vesmaro/vesma) |
-| **bathys** | Локальный сервис глубокого исследования: search → extraction → distillation → cache, MCP stdio | zcode · vscode | MIT | [Korrnals/bathys](https://github.com/Korrnals/bathys) | [![](https://img.shields.io/github/v/tag/Korrnals/bathys)](https://github.com/Korrnals/bathys/releases) |
-| **jira-tempo-mcp** | MCP для self-hosted Jira + Tempo: журналы работ, отчёты | zcode · vscode | MIT | [Korrnals/jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) | [![](https://img.shields.io/npm/v/jira-tempo-mcp)](https://www.npmjs.com/package/jira-tempo-mcp) ² |
-| **google-workspace** | Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks и People через официальные удалённые MCP-серверы Google | zcode · vscode | — | [гайд Google по MCP-серверам](https://developers.google.com/workspace/guides/configure-mcp-servers) ³ | — ³ |
-| **a2a-orchestrator** | A2A-маршрутизация задач между агентами | zcode · vscode | MIT | [Korrnals/a2a-orchestrator](https://github.com/Korrnals/a2a-orchestrator) | [![](https://img.shields.io/github/v/tag/Korrnals/a2a-orchestrator)](https://github.com/Korrnals/a2a-orchestrator/releases) |
+| **bathys** | Локальный сервис глубокого исследования: search → extraction → distillation → cache, MCP stdio | zcode · vscode · pi · hermes · qwen | MIT | [Korrnals/bathys](https://github.com/Korrnals/bathys) | [![](https://img.shields.io/github/v/tag/Korrnals/bathys)](https://github.com/Korrnals/bathys/releases) |
+| **jira-tempo-mcp** | MCP для self-hosted Jira + Tempo: журналы работ, отчёты | zcode · vscode · pi · hermes · qwen | MIT | [Korrnals/jira-tempo-mcp](https://github.com/Korrnals/jira-tempo-mcp) | [![](https://img.shields.io/npm/v/jira-tempo-mcp)](https://www.npmjs.com/package/jira-tempo-mcp) ² |
+| **google-workspace** | Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks и People через официальные удалённые MCP-серверы Google | zcode · vscode · pi · hermes · qwen | — | [гайд Google по MCP-серверам](https://developers.google.com/workspace/guides/configure-mcp-servers) ³ | — ³ |
+| **a2a-orchestrator** | A2A-маршрутизация задач между агентами | zcode · vscode · pi · hermes · qwen | MIT | [Korrnals/a2a-orchestrator](https://github.com/Korrnals/a2a-orchestrator) | [![](https://img.shields.io/github/v/tag/Korrnals/a2a-orchestrator)](https://github.com/Korrnals/a2a-orchestrator/releases) |
 | **sculta** | Тонкая обёртка над upstream-движком Sculta — чистый Rust 3D-движок моделирования для ИИ-агентов: B-rep, CLI + MCP-сервер | zcode · vscode · pi · hermes · qwen | GPL-3.0 ⁴ | [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta) | [![](https://img.shields.io/npm/v/sculta-3d)](https://www.npmjs.com/package/sculta-3d) |
 
 ¹ `vesmaro/GCW` — публичное зеркало канона; может отставать от релизного
@@ -44,7 +44,7 @@ Copilot**, **Pi**, **Hermes**, **Qwen Code**). Манифест каждого �
 MCP-серверы Google (индекс — [google/mcp](https://github.com/google/mcp));
 managed endpoints выпускаются без публикуемых версий, поэтому бейджа нет.
 Настройка OAuth — в README инстансов (zcode: Configuration плагина,
-sensitive; VS Code: env-file с OAuth-кредами).
+sensitive; остальные каналы: env-file с OAuth-кредами).
 
 ⁴ Лицензия upstream-движка; обёртка хаба несёт MIT и не содержит кода
 апстрима.
@@ -75,8 +75,8 @@ Command Palette (`Ctrl+Shift+P`) → **Chat: Open Customizations** →
 
 ### Pi
 
-Канал есть у **sculta** и **vesma** (skills + MCP, без агентов). Из клона
-хаба:
+Канал есть у всех плагинов (skills + MCP, без агентов; у **gcw** — только
+skills, MCP-сервера нет). Из клона хаба:
 
 ```
 pi install ./plugins/<name>/pi
@@ -86,7 +86,8 @@ pi install ./plugins/<name>/pi
 (`pi install npm:…`) pi поддерживает, но обёрточные пакеты хаба в npm
 намеренно **не публикуются**: sculta — сторонняя утилита (её единственный
 npm-дом — апстрим-пакет `sculta-3d`), vesma сам публикуется как
-`@vesmaro/vesma`. Обновление локально установленного пакета — повторный
+`@vesmaro/vesma`; остальные плагины распространяются из репозитория хаба.
+Обновление локально установленного пакета — повторный
 `pi install` из свежего клона. Pi-пакет не
 умеет объявлять MCP-серверы: `mcp.json` инстанса — reference-артефакт, блок
 `mcpServers` мержится в `~/.pi/agent/mcp.json` вручную. Детали установки и
@@ -94,8 +95,8 @@ npm-дом — апстрим-пакет `sculta-3d`), vesma сам публик
 
 ### Hermes
 
-Канал есть у **sculta** и **vesma** (portable Agent Plugins 1.0; без
-`agents/` и `commands/` — их эквивалентов у portable-адаптера Hermes нет).
+Канал есть у всех плагинов (portable Agent Plugins 1.0; без `agents/` и
+`commands/` — их эквивалентов у portable-адаптера Hermes нет).
 Прямая git-дистрибуция — основной путь:
 
 ```
@@ -108,9 +109,10 @@ hermes plugins enable <name>
 
 ### Qwen Code
 
-Канал есть у **sculta** и **vesma** — нативный формат расширений Qwen Code
+Канал есть у всех плагинов — нативный формат расширений Qwen Code
 (`qwen-extension.json` объявляет stdio MCP-сервер и каталог `skills/`;
-ключи `commands`/`agents` не декларируются — этого контента у плагинов нет).
+ключи `commands`/`agents` не декларируются — в qwen-инстансы они не
+поставляются, как и `skills` у плагинов без навыков).
 Требуется Node.js **>= 22** для самого Qwen Code; грамматика тулзов
 действует с v0.29 (имена поколения 0.28 отвергаются рантаймом). Из клона
 хаба — локальная установка каталога расширения:
@@ -138,9 +140,9 @@ agent-plugins/
 │   └── <name>/
 │       ├── zcode/                    # .zcode-plugin/plugin.json + артефакты канала (agents/, commands/, skills/, mcp/)
 │       ├── vscode/                   # plugin.json 1.0 + com.github.copilot/, skills/, mcp/
-│       ├── pi/                       # package.json с ключом `pi`, skills/, mcp.json-reference — только у sculta и vesma
-│       ├── hermes/                   # plugin.json 1.0, skills/, mcp.json — только у sculta и vesma
-│       └── qwen/                     # qwen-extension.json, skills/ (+ mcp/ у vesma) — только у sculta и vesma
+│       ├── pi/                       # package.json с ключом `pi`, skills/, mcp.json-reference + mcp/ у MCP-плагинов
+│       ├── hermes/                   # plugin.json 1.0, skills/, mcp.json + mcp/ у MCP-плагинов
+│       └── qwen/                     # qwen-extension.json, skills/, mcp/ у MCP-плагинов
 ├── vscode/
 │   └── plugins/<name>/               # деплой-обёртки VS Code-линии (зеркалят vscode-инстансы)
 ├── .github/
@@ -207,3 +209,6 @@ python3 tools/validate.py
   `tools/validate.py` (fail-closed).
 - **15.12.2026** — добавлены каналы `pi` и `hermes` (sculta, vesma);
   директива изоляции каналов; sculta добавлен в каталог.
+- **30.12.2026** — каналы `pi`, `hermes` и `qwen` добавлены остальным пяти
+  плагинам (gcw, bathys, jira-tempo-mcp, google-workspace, a2a-orchestrator);
+  полный набор из пяти каналов — у всех семи плагинов.

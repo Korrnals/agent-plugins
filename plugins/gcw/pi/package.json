@@ -1,0 +1,32 @@
+{
+  "name": "@korrnals/gcw",
+  "version": "0.58.2",
+  "description": "GCW — General Coding Workflow: 129 workflow skills across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE). Skills-only package: subagent definitions and slash commands are not part of this channel.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "skills",
+    "gcw",
+    "workflow"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/gcw/pi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
+    "directory": "plugins/gcw/pi"
+  },
+  "files": [
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

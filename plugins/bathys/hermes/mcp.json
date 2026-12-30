@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "bathys": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/bathys\" \"$HOME/.hermes/agent-plugins/bathys\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\"; done; echo \"bathys: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/bathys, ~/.hermes/agent-plugins/bathys) — install the bathys plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    }
+  }
+}
