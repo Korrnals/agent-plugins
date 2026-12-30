@@ -299,9 +299,43 @@ jobs:
               print(f"  auto-PR: opened {created}")
               gh("pr", "edit", branch, "--add-assignee", OWNER, check=False)
 
+          # ------------------------------------------------------------------
+          # Event-driven follow-through (owner directive 2026-12-30, hook-first):
+          # a detected drift for an ENROLLED plugin dispatches the auto-train
+          # immediately — freshness must never wait for a schedule. Manual
+          # workflow_dispatch runs (version-override tests) do NOT auto-train;
+          # the daily sweep doubles as the retry loop for guard-deferred trains
+          # (a deferred train exits green with a comment on the drift issue).
+          # ------------------------------------------------------------------
+          try:
+              import auto_train as at_mod
+              TRAIN_ENROLLED = set(at_mod.ENROLLED)
+          except Exception as exc:
+              print(f"  emit: auto_train catalog unavailable ({exc}) — skipping emit")
+              TRAIN_ENROLLED = set()
+
+          def dispatch_train(row):
+              if TRIGGER == "workflow_dispatch":
+                  print(f"  emit: manual trigger — no auto-train dispatch for {row['plugin']}")
+                  return
+              if row["plugin"] not in TRAIN_ENROLLED:
+                  print(f"  emit: {row['plugin']} not enrolled for auto-train — skipped")
+                  return
+              payload = json.dumps({
+                  "event_type": "auto-train",
+                  "client_payload": {"plugin": row["plugin"],
+                                     "version": row["upstream_version"]},
+              })
+              path = "/tmp/auto-train-dispatch.json"
+              with open(path, "w") as fh:
+                  fh.write(payload)
+              gh("api", "-X", "POST", f"repos/{REPO}/dispatches", "--input", path)
+              print(f"  emit: auto-train dispatched — {row['plugin']} {row['upstream_version']}")
+
           for row in drift_rows:
               upsert_drift_issue(row)
               auto_label_pr(row)
+              dispatch_train(row)
 
           # ------------------------------------------------------------------
           # Job summary + final verdict
