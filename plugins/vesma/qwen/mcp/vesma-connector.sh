@@ -9,6 +9,7 @@ set -euo pipefail
 
 log() { printf '[vesma-connector] %s\n' "$*" >&2; }
 die() { log "ERROR: $*"; exit 2; }
+_OS="$(uname -s 2>/dev/null || echo unknown)"
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
@@ -16,13 +17,17 @@ export VESMA_URL="${VESMA_URL:-http://127.0.0.1:8789/mcp/}"
 # C2 loopback guard (the mcp_front discipline): the connector ships the
 # harness token to its target — a non-loopback VESMA_URL would exfiltrate
 # it. Refused BEFORE the token ever moves (same rule as vesma mcp-bridge).
-_up_host="$(python3 -c 'import os
-from urllib.parse import urlparse
-print((urlparse(os.environ.get("VESMA_URL", "")).hostname or "").lower())' 2>/dev/null || true)"
+# Pure-bash host extraction: python3 presence must not be assumed this early
+# on every host OS (2026-12-30 cross-platform wave, Windows/macOS report).
+_up_host="${VESMA_URL#*://}"; _up_host="${_up_host%%/*}"; _up_host="${_up_host%%\?*}"
+_up_host="$(printf '%s' "${_up_host%%:*}" | tr 'A-Z' 'a-z')"
 case "$_up_host" in
   127.0.0.1|localhost|::1) ;;
   *) die "refusing non-loopback VESMA_URL '${VESMA_URL}' — the connector ships the harness token to its target (loopback http(s) only)" ;;
 esac
+
+command -v python3 >/dev/null 2>&1 \
+  || die "python3 not found on ${_OS} — the connector needs it; install python3 (Linux/WSL: distro package; macOS: xcode-select --install or brew install python3)"
 
 manifest="$PLUGIN_ROOT/.zcode-plugin/plugin.json"
 [ -f "$manifest" ] || manifest="$PLUGIN_ROOT/plugin.json"
@@ -34,7 +39,9 @@ PLUGIN_VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])
 
 find_cli() {
   command -v vesma 2>/dev/null && return 0
-  for c in "$HOME/.local/bin/vesma" "$HOME/.vesma/venv/bin/vesma"; do
+  # macOS pip-user installs land under ~/Library/Python/3.x/bin (2026-12-30 wave)
+  for c in "$HOME/.local/bin/vesma" "$HOME/.vesma/venv/bin/vesma" \
+           "$HOME/Library/Python/"3*/bin/vesma; do
     [ -x "$c" ] && { printf '%s\n' "$c"; return 0; }
   done
   return 1
@@ -57,10 +64,18 @@ older() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head 
 # best effort, NEVER a downgrade; a refusal in pipx/uv-tool venvs degrades to
 # an honest warning, per the updater's own TOOL_MANAGER contract).
 if older "$CLI_VERSION" "$PLUGIN_VERSION"; then
-  log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update (user scope, best effort)"
-  "$CLI_BIN" self-update --scope user --yes >&2 \
-    || log "self-update refused or failed — continuing on $CLI_VERSION (no downgrade)"
-  CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || true
+  # The check costs 5–8s of handshake on every window start; while PyPI lags
+  # the plugin label it can never succeed, so retry it at most per 6h TTL.
+  STAMP="${XDG_DATA_HOME:-$HOME/.local/share}/vesma/.connector-selfupdate.stamp"
+  if [ -f "$STAMP" ] && ! find "$STAMP" -mmin +360 2>/dev/null | grep -q .; then
+    log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update check cached (TTL 6h)"
+  else
+    log "CLI $CLI_VERSION < plugin parity $PLUGIN_VERSION — self-update (user scope, best effort)"
+    "$CLI_BIN" self-update --scope user --yes >&2 \
+      || log "self-update refused or failed — continuing on $CLI_VERSION (no downgrade)"
+    CLI_VERSION="$("$CLI_BIN" --version 2>/dev/null | awk 'NR==1{print $2}')" || true
+    mkdir -p "$(dirname "$STAMP")" 2>/dev/null && : > "$STAMP"
+  fi
 fi
 if older "$PLUGIN_VERSION" "$CLI_VERSION"; then
   log "CLI $CLI_VERSION > plugin parity $PLUGIN_VERSION — a hub plugin update is available (no downgrade here)"
@@ -88,11 +103,18 @@ alive() { case "$1" in 200|401|403) return 0 ;; *) return 1 ;; esac; }
 
 CODE="$(probe)"
 if ! alive "$CODE"; then
-  log "injector $VESMA_URL not answering (code=${CODE:-none}) — starting vesma-mcp-injector.service"
-  systemctl --user start vesma-mcp-injector.service 2>/dev/null \
-    || { command -v distrobox-host-exec >/dev/null 2>&1 \
-         && distrobox-host-exec systemctl --user start vesma-mcp-injector.service >/dev/null 2>&1; } \
-    || log "could not start the unit from here"
+  log "injector $VESMA_URL not answering (code=${CODE:-none})"
+  if [ "$_OS" = "Darwin" ]; then
+    # macOS has no systemd: the connector never manages services there — the
+    # server is the user's to run (launchd agent or foreground) beforehand.
+    log "macOS: skipping service bootstrap (no systemd) — start the server first: vesma serve (skill: vesma-bootstrap)"
+  else
+    log "starting vesma-mcp-injector.service"
+    systemctl --user start vesma-mcp-injector.service 2>/dev/null \
+      || { command -v distrobox-host-exec >/dev/null 2>&1 \
+           && distrobox-host-exec systemctl --user start vesma-mcp-injector.service >/dev/null 2>&1; } \
+      || log "could not start the unit from here"
+  fi
   # unit-active != port-bound: a single short re-probe raced the injector
   # startup and died (exit 2) before the harness would retry (2026-12-29).
   # Bounded wait instead: probe every 0.5s for up to 15s.
@@ -103,8 +125,10 @@ if ! alive "$CODE"; then
     alive "$CODE" && break
   done
 fi
+_hint="systemctl --user start vesma-mcp-injector, or: vesma service status"
+[ "$_OS" = "Darwin" ] && _hint="start the server (vesma serve, or a launchd agent), or point VESMA_URL at a reachable instance"
 alive "$CODE" \
-  || die "injector not reachable at $VESMA_URL (code=${CODE:-none}) — hint: systemctl --user start vesma-mcp-injector, or 'vesma service status'"
+  || die "injector not reachable at $VESMA_URL (code=${CODE:-none}) — hint (${_OS}): ${_hint}"
 
 # The bridge ships with the CLI release that carries the one-organism wave.
 if ! "$CLI_BIN" mcp-bridge --help >/dev/null 2>&1; then

@@ -1,0 +1,15 @@
+# Line-endings contract (owner directive 2026-12-30, cross-platform wave).
+#
+# A CRLF shell launcher is unparseable by bash (shebang/`set -u` break with
+# ^M), and Windows clones with core.autocrlf=true materialize exactly that —
+# it was one of the two root causes of the vesma/bathys MCP deaths on Windows
+# (report plugin-mcp-cross-platform-issue 2026-12-30). EOL is enforced at the
+# repo level so every harness on every OS receives LF scripts; tools/
+# validate.py (scripts-eol) refuses a committed CR in *.sh.
+*.sh    text eol=lf
+*.py    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.svg   text eol=lf

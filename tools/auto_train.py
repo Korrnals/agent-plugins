@@ -1139,6 +1139,19 @@ def run_lifecycle(root):
     return ok, f"lifecycle_vscode rc={result.returncode}"
 
 
+def run_chain_selftest(root):
+    # Cross-platform wave (owner directive 2026-12-30): every shipped bash
+    # launcher must carry the mcp_chain osvr resolver and the resolver must
+    # behave on the Linux/WSL/Git Bash/macOS matrix. Absent at a synthetic
+    # fixture root is honest, not a failure (the file gate lives in validate).
+    suite = os.path.join(root, "tools", "tests", "mcp_chain_selftest.py")
+    if not os.path.isfile(suite):
+        return True, "mcp_chain selftest not present at this root — skipped"
+    result = run_cmd([sys.executable, "-I", "tools/tests/mcp_chain_selftest.py"], cwd=root, check=False)
+    ok = result.returncode == 0
+    return ok, f"mcp_chain selftest rc={result.returncode}"
+
+
 # ---------------------------------------------------------------------------
 # GitHub side (apply mode)
 # ---------------------------------------------------------------------------
@@ -1550,6 +1563,7 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
             ("validate", run_validate(root)),
             ("plugin-sync selftest", run_sync_selftest(root)),
             ("lifecycle_vscode", run_lifecycle(root)),
+            ("mcp_chain selftest", run_chain_selftest(root)),
         ]
         if wave == "content" or engine_pin:
             problems = scope_check(root, plugin, wave)

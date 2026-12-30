@@ -1,6 +1,6 @@
 {
   "name": "@korrnals/bathys",
-  "version": "0.15.5",
+  "version": "0.15.6",
   "description": "Bathys deep research: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier page extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
   "keywords": [
     "pi-package",

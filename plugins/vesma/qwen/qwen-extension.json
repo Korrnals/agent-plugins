@@ -1,12 +1,12 @@
 {
   "name": "vesma",
-  "version": "6.25.4",
+  "version": "6.25.5",
   "mcpServers": {
     "vesma": {
       "command": "bash",
       "args": [
         "-c",
-        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.qwen/extensions/vesma\" \"$HOME/.qwen/extensions/installed/vesma\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/vesma-connector.sh\" ] && exec \"$d/mcp/vesma-connector.sh\"; done; echo \"vesma: vesma-connector.sh not found (tried PLUGIN_ROOT, ~/.qwen/extensions/vesma, ~/.qwen/extensions/installed/vesma) — install the vesma extension or set PLUGIN_ROOT\" >&2; exit 1"
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; p=\"\"; for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.qwen/extensions/vesma\" \"$HOME/.qwen/extensions/installed/vesma\"; do [ -n \"$d\" ] && [ -f \"$d/mcp/vesma-connector.sh\" ] && { p=\"$d/mcp/vesma-connector.sh\"; break; }; done; [ -n \"$p\" ] || { echo \"OSV-NF agent-plugins MCP: vesma: vesma-connector.sh not found (tried PLUGIN_ROOT, ~/.qwen/extensions/vesma, ~/.qwen/extensions/installed/vesma) — install the vesma extension or set PLUGIN_ROOT\" >&2; exit 1; }; osvr \"$p\""
       ],
       "discoveryTimeoutMs": 120000
     }
