@@ -69,6 +69,15 @@ each staged file):
    (non-204, see the workflow's error message), so drift reports go silent
    only if the daily sweep also breaks.
 
+> **Org-move note (2026-12-30).** The hub now lives in the `vesmaro` org. A
+> fine-grained PAT still scoped to the old `Korrnals/agent-plugins` location
+> is dead on every endpoint (403) even though the GitHub UI keeps showing its
+> permissions as granted — select `vesmaro/agent-plugins` when minting the
+> token. Interim state: the deployed `HUB_NOTIFY_TOKEN` value on all six
+> carrier repos (five upstreams + the sculta fork) is a **classic** personal
+> token, not the fine-grained one from this step; replace it at the next
+> rotation.
+
 ## Step 2 — Copy the notify workflow into each upstream repo
 
 For each of the five repos: copy the staged `notify-hub.yml` to
@@ -214,6 +223,15 @@ and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
 - The dispatch endpoint answers `204` with an empty body — the notify
   workflow fails loudly on anything else (missing secret = explicit pre-check
   error, not a silent skip).
+- **Event path is currently dark on the Korrnals-namespace repos**
+  (account-level GitHub constraint, closed topic): `notify-hub.yml` runs do
+  not start there on GitHub's side. Live detection is the daily hub sweep
+  plus operator dispatches.
+- **Scheduled runs can be skipped or delayed** — the GitHub scheduled-runner
+  backlog is not guaranteed (observed 2026-12-30: neither the 06:00Z audit
+  nor the 06:30Z train started on time). When a day shows no audit run,
+  re-fire it via `workflow_dispatch` (optionally scoped to one plugin) —
+  that is the documented fallback of the detection chain, not an incident.
 - Audit tool exit codes: `0` no drift, `2` drift, `3` uncertain
   (network-error / no-release / unmapped — never treated as up-to-date),
   `1` usage error. The hub job turns `3` into a red run after processing any
