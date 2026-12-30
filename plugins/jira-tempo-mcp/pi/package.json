@@ -1,6 +1,6 @@
 {
   "name": "@korrnals/jira-tempo-mcp",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
   "keywords": [
     "pi-package",
