@@ -133,8 +133,13 @@ jobs:
                   match = re.fullmatch(
                       r"\[currency-drift\] (\S+) (\S+) → (\S+)", issue["title"])
                   if match:
+                      # titles carry the upstream tag shape ("v0.60.0") for the
+                      # GitHub-class sources; the train steps compose "v$VERSION"
+                      # again — normalize ONCE here (the dispatch path already
+                      # lstrips). Without it: clone ref "vv0.60.0" → red run.
                       rows.append({"number": issue["number"], "plugin": match.group(1),
-                                   "hub": match.group(2), "version": match.group(3)})
+                                   "hub": match.group(2),
+                                   "version": match.group(3).lstrip("v")})
               return rows
 
           def notify(issue_number, plugin):
