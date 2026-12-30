@@ -18,7 +18,8 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # --- каскад ресолва бинаря: BATHYS_BIN → официальный venv → PATH
 BIN=""
-for cand in "${BATHYS_BIN:-}" "${HOME:-}/.local/share/bathys/venv/bin/bathys"; do
+for cand in "${BATHYS_BIN:-}" "${HOME:-}/.local/share/bathys/venv/bin/bathys" \
+           "${HOME:-}/.local/share/bathys/venv/Scripts/bathys.exe"; do
   if [ -n "$cand" ] && [ -f "$cand" ] && [ -x "$cand" ]; then
     BIN="$cand"
     break

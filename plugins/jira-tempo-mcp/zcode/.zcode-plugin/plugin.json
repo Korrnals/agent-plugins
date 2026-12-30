@@ -1,6 +1,6 @@
 {
   "name": "jira-tempo-mcp",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
   "description_i18n": {
     "en": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the JTM: Jira Tempo Reports specialist agent and the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
@@ -60,7 +60,8 @@
       "type": "stdio",
       "command": "bash",
       "args": [
-        "${ZCODE_PLUGIN_ROOT}/mcp/run.sh"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT}/mcp/run.sh\""
       ],
       "env": {
         "JIRA_BASE_URL": "${user_config.jiraBaseUrl}",

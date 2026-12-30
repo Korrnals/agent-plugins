@@ -359,7 +359,7 @@ def check_launch_value(rel: str, sname: str, what: str, val: str, root: Path, to
 # ${...} token must be PLUGIN_ROOT-rooted (bare token, bash :-default, or the
 # D9 :?tripwire whose message names the missing host injection).
 # The runtime gate for this form is the naive-host spawn probe.
-SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{(PLUGIN_ROOT(?::[-?][^}]*)?)\}")
+SHELL_PROGRAM_TOKEN_RE = re.compile(r"\$\{((?:ZCODE_)?PLUGIN_ROOT(?::[-?][^}]*)?)\}")
 
 
 def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str | None) -> bool:
@@ -374,7 +374,7 @@ def check_bash_c_program(rel: str, sname: str, cmd: str, args: list, token: str 
     for tok in re.findall(r"\$\{[^}]*\}", program):
         if SHELL_PROGRAM_TOKEN_RE.fullmatch(tok) is None:
             err(f"{rel}: server '{sname}': foreign ${{...}} token '{tok}' in bash -c program — "
-                f"allowed: ${{PLUGIN_ROOT}} / ${{PLUGIN_ROOT:-default}} / ${{PLUGIN_ROOT:?tripwire message}}")
+                f"allowed: ${{[ZCODE_]PLUGIN_ROOT}} / ${{...:-default}} / ${{...:?tripwire message}}")
     return True
 
 
@@ -748,6 +748,7 @@ def check_zcode_composition(zdir: Path) -> None:
 # harness surface so the VS Code regression class cannot return silently.
 PORTABLE_SURFACES = (
     ("vscode/mcp.json", "mcpServers"),
+    ("zcode/mcp.json", "mcpServers"),
     ("pi/mcp.json", "mcpServers"),
     ("hermes/mcp.json", "mcpServers"),
     ("qwen/qwen-extension.json", "mcpServers"),
@@ -767,6 +768,44 @@ def check_launcher_exec_bits(pack: Path) -> None:
         for sh in d.rglob("*.sh"):
             if sh.parent.name == "mcp" and not (sh.stat().st_mode & 0o111):
                 err(f"launcher-exec-bit: {sh.relative_to(ROOT)} missing exec mode")
+
+
+def check_launcher_os_aware(pack: Path) -> None:
+    # Cross-platform wave (owner directive 2026-12-30): every bash-spawned MCP
+    # launcher must route through the tools/mcp_chain.py resolver ("osvr()") so
+    # a Windows C:\ plugin root reaches WSL and an unsupported host fails with
+    # an OSV-* message instead of a silent spawn death. Direct script-path
+    # argv (the shape that broke vesma/bathys on Windows) is banned outright.
+    for rel, key in PORTABLE_SURFACES:
+        manifest = pack / rel
+        if not manifest.is_file():
+            continue
+        d = load_json(manifest)
+        servers = (d or {}).get(key)
+        if not isinstance(servers, dict):
+            continue
+        base = f"plugins/{pack.name}/{rel}"
+        for sname, srv in servers.items():
+            if not isinstance(srv, dict):
+                continue
+            if srv.get("command") not in ("bash", "sh"):
+                continue
+            args = srv.get("args") or []
+            chain = args[1] if len(args) >= 2 and args[0] == "-c" else None
+            if chain is None:
+                err(f"launcher-os-aware: {base} {sname} spawns {srv.get('command')} without a -c chain")
+            elif "osvr() {" not in chain:
+                err(f"launcher-os-aware: {base} {sname} chain bypasses the mcp_chain osvr resolver")
+
+
+def check_scripts_eol(root: Path) -> None:
+    # LF contract (.gitattributes 2026-12-30): a CRLF .sh is unparseable by
+    # bash on any clone configured with autocrlf; committed CR = repo bug.
+    for sh in sorted(root.rglob("*.sh")):
+        if ".git" in sh.parts:
+            continue
+        if b"\r" in sh.read_bytes():
+            err(f"scripts-eol: {sh.relative_to(root)} contains CRLF line endings")
 
 
 def check_mcp_command_portability(pack: Path) -> None:
@@ -1992,7 +2031,8 @@ def main() -> int:
     # legacy wrappers keep their own validation
     wrap_base = ROOT / "vscode" / "plugins"
     if wrap_base.is_dir():
-        for pack in sorted(wrap_base.iterdir()):
+        check_scripts_eol(ROOT)
+    for pack in sorted(wrap_base.iterdir()):
             if not pack.is_dir():
                 continue
             for md in pack.rglob("*.md"):
@@ -2022,6 +2062,7 @@ def main() -> int:
             continue
         check_instance_layout(pack)
         check_mcp_command_portability(pack)
+        check_launcher_os_aware(pack)
         check_launcher_exec_bits(pack)
         for inst_name in KNOWN_CHANNELS:
             inst = pack / inst_name

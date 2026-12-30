@@ -32,6 +32,7 @@ check() {
 PY=""
 for cand in "${A2A_PYTHON:-}" \
             "${HOME:-}/.a2a-orchestrator/venv/bin/python3" \
+            "${HOME:-}/.a2a-orchestrator/venv/Scripts/python.exe" \
             "$(command -v python3 2>/dev/null || true)"; do
   if check "$cand"; then
     PY="$cand"

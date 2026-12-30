@@ -3,8 +3,12 @@
   "mcpServers": {
     "vesma": {
       "type": "stdio",
-      "command": "./mcp/vesma-connector.sh",
-      "timeoutMs": 30000
+      "command": "bash",
+      "timeoutMs": 30000,
+      "args": [
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/vesma-connector.sh\""
+      ]
     }
   }
 }

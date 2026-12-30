@@ -3,73 +3,82 @@
   "mcpServers": {
     "gmail": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "gmail"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"gmail\""
       ],
       "timeoutMs": 120000
     },
     "drive": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "drive"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"drive\""
       ],
       "timeoutMs": 120000
     },
     "calendar": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "calendar"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"calendar\""
       ],
       "timeoutMs": 120000
     },
     "docs": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "docs"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"docs\""
       ],
       "timeoutMs": 120000
     },
     "sheets": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "sheets"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"sheets\""
       ],
       "timeoutMs": 120000
     },
     "slides": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "slides"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"slides\""
       ],
       "timeoutMs": 120000
     },
     "chat": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "chat"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"chat\""
       ],
       "timeoutMs": 120000
     },
     "tasks": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "tasks"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"tasks\""
       ],
       "timeoutMs": 120000
     },
     "people": {
       "type": "stdio",
-      "command": "./mcp/run.sh",
+      "command": "bash",
       "args": [
-        "people"
+        "-c",
+        "osvr() { s=\"$1\"; shift; case \"$(uname -s 2>/dev/null || echo X)\" in MINGW*|MSYS*|CYGWIN*) if command -v wsl.exe >/dev/null 2>&1; then exec wsl.exe --exec /bin/bash -- \"$(wslpath -u \"$(cygpath -w \"$s\" 2>/dev/null || printf %s \"$s\")\" 2>/dev/null || printf %s \"$s\")\" \"$@\"; fi; echo \"OSV-W1 agent-plugins MCP: Windows host needs WSL (wsl.exe not found) - run the harness inside WSL; support matrix: hub README\" >&2; exit 1;; Linux) case \"$s\" in [A-Za-z]:[\\\\/]*) if command -v wslpath >/dev/null 2>&1; then exec /bin/bash \"$(wslpath \"$s\")\" \"$@\"; fi; echo \"OSV-W2 agent-plugins MCP: Windows-style plugin path reached a shell without wslpath - run under WSL bash; support matrix: hub README\" >&2; exit 1;; esac; exec /bin/bash \"$s\" \"$@\";; *) exec /bin/bash \"$s\" \"$@\";; esac; }; osvr \"${ZCODE_PLUGIN_ROOT:-$PWD}/mcp/run.sh\" \"people\""
       ],
       "timeoutMs": 120000
     }
