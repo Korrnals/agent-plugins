@@ -1,6 +1,6 @@
 {
   "name": "@korrnals/gcw",
-  "version": "0.58.2",
+  "version": "0.60.0",
   "description": "GCW — General Coding Workflow: 129 workflow skills across 21 departments (engineering, frontend, QA, security, ML, product, design, research, SRE). Skills-only package: subagent definitions and slash commands are not part of this channel.",
   "keywords": [
     "pi-package",
