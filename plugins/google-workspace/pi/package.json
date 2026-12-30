@@ -1,0 +1,36 @@
+{
+  "name": "@korrnals/google-workspace",
+  "version": "0.1.10",
+  "description": "Connect Google Workspace (Gmail, Drive, Calendar, Docs, Sheets, Slides, Chat, Tasks, People) via Google's official remote MCP servers. OAuth handled by an mcp-remote bridge (requires Node.js/npx); destructive tools disabled by default; per-tool toggles via GW_DISABLED_TOOLS.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "mcp",
+    "google",
+    "gmail",
+    "workspace",
+    "oauth"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/google-workspace/pi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
+    "directory": "plugins/google-workspace/pi"
+  },
+  "files": [
+    "skills",
+    "mcp",
+    "mcp.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

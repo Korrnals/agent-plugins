@@ -1,0 +1,35 @@
+{
+  "name": "@korrnals/bathys",
+  "version": "0.15.5",
+  "description": "Bathys deep research: a local MCP search service that runs the whole pipeline itself - metasearch with dedup, two-tier page extraction, query-tailored distillation with hard token budgets, TTL cache and robots ethics. Includes the deep-dive / source-audit skills. Requires the bathys package installed on this machine (one-liner installer, see the bathys-setup skill).",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "mcp",
+    "research",
+    "search",
+    "bathys"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/bathys/pi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
+    "directory": "plugins/bathys/pi"
+  },
+  "files": [
+    "skills",
+    "mcp",
+    "mcp.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

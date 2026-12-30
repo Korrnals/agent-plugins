@@ -1,0 +1,86 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "gmail": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"gmail\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (gmail) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "drive": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"drive\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (drive) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "calendar": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"calendar\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (calendar) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "docs": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"docs\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (docs) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "sheets": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"sheets\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (sheets) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "slides": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"slides\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (slides) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "chat": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"chat\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (chat) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "tasks": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"tasks\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (tasks) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    },
+    "people": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/google-workspace\" \"$HOME/.pi/plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"people\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/google-workspace, ~/.pi/plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Google Workspace MCP (people) stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    }
+  }
+}

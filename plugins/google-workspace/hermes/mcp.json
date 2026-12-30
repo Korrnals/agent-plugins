@@ -1,0 +1,86 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "gmail": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"gmail\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "drive": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"drive\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "calendar": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"calendar\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "docs": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"docs\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "sheets": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"sheets\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "slides": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"slides\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "chat": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"chat\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "tasks": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"tasks\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    },
+    "people": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.hermes/plugins/google-workspace\" \"$HOME/.hermes/agent-plugins/google-workspace\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\" \"people\"; done; echo \"google-workspace: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.hermes/plugins/google-workspace, ~/.hermes/agent-plugins/google-workspace) — install the google-workspace plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeoutMs": 30000
+    }
+  }
+}

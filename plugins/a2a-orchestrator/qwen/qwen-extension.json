@@ -1,0 +1,14 @@
+{
+  "name": "a2a-orchestrator",
+  "version": "1.2.5",
+  "mcpServers": {
+    "a2a-orchestrator": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.qwen/extensions/a2a-orchestrator\" \"$HOME/.qwen/extensions/installed/a2a-orchestrator\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\"; done; echo \"a2a-orchestrator: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.qwen/extensions/a2a-orchestrator, ~/.qwen/extensions/installed/a2a-orchestrator) — install the a2a-orchestrator plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "discoveryTimeoutMs": 120000
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "bathys": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.pi/agent/plugins/bathys\" \"$HOME/.pi/plugins/bathys\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\"; done; echo \"bathys: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.pi/agent/plugins/bathys, ~/.pi/plugins/bathys) — install the bathys plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "timeout": 120,
+      "description": "Bathys Deep Research stdio MCP server. Self-locating bash -c launcher: PLUGIN_ROOT, then the standard pi install roots — safe to merge into ~/.pi/agent/mcp.json regardless of cwd (see README)."
+    }
+  }
+}

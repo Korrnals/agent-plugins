@@ -1,0 +1,35 @@
+{
+  "name": "@korrnals/jira-tempo-mcp",
+  "version": "0.11.1",
+  "description": "Self-hosted Jira (Server/Data Center) + Tempo Timesheets: log work with summary comments, list and aggregate worklogs, generate weekly / team / by-tasks reports in txt/md/json, create issues from task templates. Includes the setup / reports skills. Self-installs the jira-tempo-mcp server on first MCP start (Python 3 required) and a Jira Personal Access Token is needed.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "mcp",
+    "jira",
+    "tempo",
+    "worklogs"
+  ],
+  "author": {
+    "name": "Korrnals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/vesmaro/agent-plugins/tree/main/plugins/jira-tempo-mcp/pi",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vesmaro/agent-plugins.git",
+    "directory": "plugins/jira-tempo-mcp/pi"
+  },
+  "files": [
+    "skills",
+    "mcp",
+    "mcp.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  }
+}

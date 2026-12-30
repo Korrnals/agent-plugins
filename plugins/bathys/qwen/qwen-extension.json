@@ -1,0 +1,15 @@
+{
+  "name": "bathys",
+  "version": "0.15.5",
+  "mcpServers": {
+    "bathys": {
+      "command": "bash",
+      "args": [
+        "-c",
+        "for d in \"${PLUGIN_ROOT:-}\" \"$HOME/.qwen/extensions/bathys\" \"$HOME/.qwen/extensions/installed/bathys\"; do [ -n \"$d\" ] && [ -x \"$d/mcp/run.sh\" ] && exec \"$d/mcp/run.sh\"; done; echo \"bathys: mcp/run.sh not found (tried PLUGIN_ROOT, ~/.qwen/extensions/bathys, ~/.qwen/extensions/installed/bathys) — install the bathys plugin or set PLUGIN_ROOT\" >&2; exit 1"
+      ],
+      "discoveryTimeoutMs": 120000
+    }
+  },
+  "skills": "skills"
+}
