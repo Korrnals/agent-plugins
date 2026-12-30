@@ -867,6 +867,9 @@ def scenario_i(module):
                 json.dump({"name": "jira-tempo-mcp", "version": "0.10.8"}, fh)
         for rel in ("plugins/jira-tempo-mcp/vscode/mcp/run.sh",
                     "plugins/jira-tempo-mcp/zcode/mcp/run.sh",
+                    "plugins/jira-tempo-mcp/pi/mcp/run.sh",
+                    "plugins/jira-tempo-mcp/hermes/mcp/run.sh",
+                    "plugins/jira-tempo-mcp/qwen/mcp/run.sh",
                     "vscode/plugins/jira-tempo-mcp/mcp/run.sh"):
             path = os.path.join(hub, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -894,6 +897,22 @@ def scenario_i(module):
                       merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
         module.run_gh = stub
         patch_gates(module)
+        # coverage guard (PR #91): an undeclared PIN= launcher copy must
+        # refuse the train before anything is written (class defect of the
+        # channel launchers, PR #92 follow-up).
+        ghost = os.path.join(hub, "plugins/jira-tempo-mcp/ghost/mcp/run.sh")
+        os.makedirs(os.path.dirname(ghost), exist_ok=True)
+        with open(ghost, "w") as fh:
+            fh.write(JTM_RUN)
+        try:
+            module.check_pin_coverage("jira-tempo-mcp",
+                                      module.cfg_for("jira-tempo-mcp"), hub)
+            check("i: coverage guard refuses an undeclared PIN= launcher",
+                  False, "check_pin_coverage did not raise")
+        except module.TrainError as exc:
+            check("i: coverage guard refuses an undeclared PIN= launcher",
+                  "ghost" in str(exc), str(exc)[:160])
+        os.remove(ghost)
         # hub label 0.10.8 is AHEAD of upstream 0.10.9? no — 0.10.9 > 0.10.8;
         # engine-pin compares pin (0.10.1) vs upstream anyway: drift resolves.
         rc, report, result = call_train(module, hub, None, "v0.10.9", True, plugin="jira-tempo-mcp")
@@ -905,6 +924,12 @@ def scenario_i(module):
               'PIN="0.10.9"' in vs and 'PIN="0.10.9"' in zs)
         check("i: comment + install refs synced (all occurrences, both files)",
               "jira-tempo-mcp==0.10.9" in vs and "0.10.1" not in vs and "0.10.1" not in zs)
+        # every declared channel launcher moves with the pin (post-#92 shape)
+        for ch in ("pi", "hermes", "qwen"):
+            with open(os.path.join(hub, f"plugins/jira-tempo-mcp/{ch}/mcp/run.sh")) as fh:
+                ch_text = fh.read()
+            check(f"i: {ch} channel launcher PIN synced too",
+                  'PIN="0.10.9"' in ch_text and "0.10.1" not in ch_text)
         check("i: label re-locked to engine version",
               json.load(open(os.path.join(hub, "plugins/jira-tempo-mcp/vscode/plugin.json")))["version"] == "0.10.9"
               and json.load(open(os.path.join(hub, "marketplace.json")))["plugins"][0]["version"] == "0.10.9")
