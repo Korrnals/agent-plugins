@@ -509,6 +509,15 @@ class TrainUncertain(TrainError):
     """Audit says no train (clean / hub-ahead / uncertain) — exit 0 path."""
 
 
+class TrainDeferred(TrainUncertain):
+    """Daily guard blocks an apply train — exit 0 path with an issue trail.
+
+    Owner directive 2026-12-30 (hook-first freshness): freshness must not
+    depend on the clock being right at a scheduled moment. A guard-blocked
+    train is therefore a GREEN deferral, never a red run: the next upstream
+    release event or the daily sweep re-trains automatically."""
+
+
 # ---------------------------------------------------------------------------
 # Anchor resolution (state > markers > tree compare)
 # ---------------------------------------------------------------------------
@@ -1311,10 +1320,30 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         if plan_only:
             print(f"  guard: a train for {plugin} already ran <24h ago ({state_row.get('last_train_utc')}) — dry-run continues")
         else:
-            raise TrainError(
+            # Hook-first freshness (owner directive 2026-12-30): a guard-blocked
+            # apply is a GREEN deferral with an issue trail, never a red run —
+            # the next release event or the daily sweep re-trains on its own.
+            until = "unknown (see state file)"
+            try:
+                when = datetime.datetime.fromisoformat(str(state_row.get("last_train_utc")))
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=datetime.timezone.utc)
+                until = (when + datetime.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M UTC")
+            except ValueError:
+                pass
+            deferred = (
                 f"daily guard: {plugin} already trained at {state_row.get('last_train_utc')} — "
-                f"max 1 train per plugin per 24h (override with --force)"
+                f"max 1 train per plugin per 24h; DEFERRED, retry after {until}. The next "
+                "upstream release event (or the daily sweep) re-trains automatically — "
+                "no manual action needed; --force overrides for operators."
             )
+            try:
+                number = find_drift_issue(root, plugin)
+                if number:
+                    issue_comment(root, number, "[auto-train] " + deferred)
+            except Exception:
+                pass  # the comment is best-effort visibility, never a second failure
+            raise TrainDeferred(deferred)
 
     if upstream_tag_arg:
         # the CI workflow passes the TAG shape (v-prefixed); normalize to a

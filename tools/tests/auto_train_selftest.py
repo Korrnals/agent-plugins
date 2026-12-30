@@ -339,11 +339,15 @@ def scenario_b(module):
         check("b: upstream files unmodified in payload only (no clone writes)",
               open(os.path.join(upstream, "integrations/skills/vesma-code.md")).read() == SKILL_A)
 
-        # daily guard: second train same day must refuse
+        # daily guard: second train same day defers GREEN (hook-first, 2026-12-30)
         module.run_gh = stub
         rc2, report2, _ = call_train(module, hub, upstream, "1.4.6", apply_mode=True)
-        check("b: daily guard blocks second same-day train (rc=1)", rc2 == 1, str(report2[:2]))
+        check("b: daily guard defers a second same-day train (rc=0 NO-OP)", rc2 == 0, str(report2[:2]))
         check("b: guard message present", any("daily guard" in line for line in report2), str(report2[:2]))
+        check("b: guard deferral names the retry window",
+              any("DEFERRED, retry after" in line for line in report2), str(report2[:2]))
+        check("b: guard deferral comments the drift issue",
+              any("daily guard" in " ".join(c) for c in stub.calls), "no deferred comment recorded")
     finally:
         shutil.rmtree(base, ignore_errors=True)
 

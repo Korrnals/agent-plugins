@@ -27,20 +27,25 @@ each staged file):
 
 ## Architecture recap
 
-- **Event path (owned upstreams only).** A published release in any of the
-  five owned repos fires `notify-hub.yml`, which POSTs a
-  `repository_dispatch` (`event_type: upstream-released`, payload
-  `{plugin, version, release_url}`) to `vesmaro/agent-plugins`. The hub's
-  `upstream-currency-audit` workflow runs the audit limited to that plugin:
-  on drift it upserts a tracking issue titled
-  `[currency-drift] <plugin> <hubver> → <upstreamver>` (idempotent by title
-  prefix; existing issue gets title/body refresh + a re-detection comment —
-  no close/reopen churn).
-- **Scheduled path (all plugins).** Daily 06:00 UTC sweep runs
-  `tools/upstream_currency.py audit --json` over every marketplace plugin:
-  npm registry for `vesma` (`@vesmaro/vesma`) and `sculta` (`sculta-3d`),
-  PyPI for `jira-tempo-mcp`, GitHub releases for `gcw` / `bathys` /
-  `a2a-orchestrator`.
+- **Event path (owned upstreams only) — the PRIMARY freshness mechanism**
+  (owner directive 2026-12-30, hook-first). A published release in any owned
+  repo fires `notify-hub.yml`, which POSTs a `repository_dispatch`
+  (`event_type: upstream-released`, payload `{plugin, version, release_url}`)
+  to `vesmaro/agent-plugins`. The hub's `upstream-currency-audit` workflow
+  runs the audit limited to that plugin: on drift it upserts a tracking issue
+  titled `[currency-drift] <plugin> <hubver> → <upstreamver>` (idempotent by
+  title prefix; existing issue gets title/body refresh + a re-detection
+  comment — no close/reopen churn) **and immediately emits
+  `event_type: auto-train` `{plugin, version}`** for every enrolled plugin —
+  release → hub sync → hub release, no clock dependency. Manual
+  `workflow_dispatch` runs (version-override tests) never auto-emit.
+- **Scheduled path (all plugins) — SAFETY NET, not the freshness
+  mechanism.** Daily 06:00 UTC sweep runs `tools/upstream_currency.py audit
+  --json` over every marketplace plugin: npm registry for `vesma`
+  (`@vesmaro/vesma`) and `sculta` (`sculta-3d`), PyPI for `jira-tempo-mcp`,
+  GitHub releases for `gcw` / `bathys` / `a2a-orchestrator`. The sweep also
+  emits auto-train (same follow-through as events), which makes it the retry
+  loop for guard-deferred drifts and for any missed hook.
 - **Label-only auto-PR allowlist.** `AUTO_LABEL_BUMP = {"sculta"}` (defined
   once in `tools/upstream_currency.py`): when sculta drifts, the workflow
   bumps version labels via `tools/version_bump.py` on branch
@@ -72,11 +77,15 @@ each staged file):
 > **Org-move note (2026-12-30).** The hub now lives in the `vesmaro` org. A
 > fine-grained PAT still scoped to the old `Korrnals/agent-plugins` location
 > is dead on every endpoint (403) even though the GitHub UI keeps showing its
-> permissions as granted — select `vesmaro/agent-plugins` when minting the
-> token. Interim state: the deployed `HUB_NOTIFY_TOKEN` value on all six
-> carrier repos (five upstreams + the sculta fork) is a **classic** personal
-> token, not the fine-grained one from this step; replace it at the next
-> rotation.
+> permissions as granted (and secret lists come back empty for such tokens —
+> GET rights lie). Always select `vesmaro/agent-plugins` when minting the
+> token. **Resealed 2026-12-30:** `HUB_NOTIFY_TOKEN` on all six carriers
+> (`vesmaro/vesma`, `vesmaro/GCW`, `Korrnals/bathys`, `Korrnals/a2a-orchestrator`,
+> `Korrnals/jira-tempo-mcp`, `vesmaro/sculta`) now holds a working hub-scoped
+> token (POST `/dispatches` → 204 verified). The earlier jtm re-export had
+> sealed the dead old-scope token: its notify runs FIRED and failed on the
+> non-204 check — which had been misread as "workflows do not start
+> (account-level)". There is no account-level blocker on this chain.
 
 ## Step 2 — Copy the notify workflow into each upstream repo
 
@@ -132,7 +141,10 @@ chat or commit messages; quote it by reference only.
 
 wrong-nebula/sculta is third-party: no push/admin there, so no notify workflow
 can be installed upstream. Instead a FORK in our namespace — `Korrnals/sculta`
-— mirrors the upstream and carries the trigger. The fork's only job is the
+at authoring time, SINCE MOVED to `vesmaro/sculta` (old URL 301-redirects; the
+sync/notify workflow is active on the new location, secrets resealed 2026-12-30;
+`tools/ensure_sculta_fork.py` still references the old path — follow-up board
+card) — mirrors the upstream and carries the trigger. The fork's only job is the
 notify: the hub audit still reads npm (`registry.npmjs.org/sculta-3d`) as
 sculta's source of truth, and sculta stays in `AUTO_LABEL_BUMP` (label-only
 auto-PR).
@@ -223,10 +235,16 @@ and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
 - The dispatch endpoint answers `204` with an empty body — the notify
   workflow fails loudly on anything else (missing secret = explicit pre-check
   error, not a silent skip).
-- **Event path is currently dark on the Korrnals-namespace repos**
-  (account-level GitHub constraint, closed topic): `notify-hub.yml` runs do
-  not start there on GitHub's side. Live detection is the daily hub sweep
-  plus operator dispatches.
+- **Hook inventory (audited & repaired 2026-12-30):** `vesmaro/vesma` notify
+  — deployed, two proven green release runs. `Korrnals/jira-tempo-mcp` /
+  `Korrnals/bathys` / `Korrnals/a2a-orchestrator` — notify deployed and
+  firing; jtm releases v0.11.0–v0.12.0 produced RED notify runs because the
+  sealed `HUB_NOTIFY_TOKEN` was the dead old-scope token, NOT an
+  "account-level" blocker — all carrier secrets are now resealed to a
+  working hub-scoped token. `vesmaro/GCW` — had no workflow file at all
+  (0 Actions runs ever); `notify-hub.yml` deployed to main on 2026-12-30.
+  The sculta fork moved `Korrnals/sculta → vesmaro/sculta` (old URL 301s);
+  "Sync upstream and notify hub" is active there and resealed.
 - **Scheduled runs can be skipped or delayed** — the GitHub scheduled-runner
   backlog is not guaranteed (observed 2026-12-30: neither the 06:00Z audit
   nor the 06:30Z train started on time). When a day shows no audit run,
@@ -259,16 +277,18 @@ train (ships on branch `feat/auto-train`).
 | Piece | Location |
 |---|---|
 | Train driver | `tools/auto_train.py` (dry-run default; `--apply` executes) |
-| Train workflow | `.github/workflows/auto-train.yml` — schedule 06:30 UTC (30 min after the sweep), `repository_dispatch` `auto-train` payload `{plugin, version}`, `workflow_dispatch` |
+| Train workflow | `.github/workflows/auto-train.yml` — PRIMARY trigger: `repository_dispatch` `auto-train` `{plugin, version}` emitted by the audit on every enrolled drift (event & sweep); fallback: schedule 06:30 UTC; operator: `workflow_dispatch` |
 | State (anchor + daily guard) | `tools/auto_train_state.json` — committed; `anchor_tag` = last synced upstream tag, `last_train_utc` feeds the max-1-train-per-plugin-per-24h guard |
 | Decision record | `docs/adr/0008-full-auto-currency-train.md` |
 | Fixture suite | `tools/tests/auto_train_selftest.py` (`python3 -I tools/tests/auto_train_selftest.py`, zero network) |
 
 Flow per open `[currency-drift]` issue (or dispatch target):
 
-1. **Select** job parses open drift issues; enrolled plugins (`vesma`,
-   `sculta`) become train targets, any other plugin gets a notification
-   comment (its drift stays manual release-train work).
+1. **Select** job parses open drift issues / the dispatch payload; every
+   plugin enrolled in the ADR-0010 catalog (class ≠ unmapped — currently
+   vesma, gcw, bathys, sculta, jira-tempo-mcp, a2a-orchestrator) becomes a
+   train target; any other plugin gets a notification comment (its drift
+   stays manual release-train work).
 2. **Train** job (matrix, max-parallel 1) runs
    `python3 tools/auto_train.py <plugin> --upstream-tag v<ver> --apply`.
    For vesma it first shallow-clones `vesmaro/vesma` by tag into
@@ -303,6 +323,11 @@ Flow per open `[currency-drift]` issue (or dispatch target):
 
 ### Failure playbook
 
+- Daily-guard block in apply mode is NOT a failure (hook-first, 2026-12-30):
+  the driver exits GREEN as `TrainDeferred`, comments the drift issue with
+  `DEFERRED, retry after <last_train+24h>`, and the next upstream release
+  event or the daily sweep re-trains automatically. No branch, no PR, no
+  red run.
 - ANY red gate or step failure before merge: the train branch is deleted
   (local + remote, closing the PR), the drift issue gets
   `::error::auto-train failed: <gate>` and STAYS OPEN, exit non-zero. Start
