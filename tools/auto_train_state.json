@@ -38,11 +38,12 @@
     },
     "jira-tempo-mcp": {
       "class": "label-only",
-      "anchor_tag": null,
-      "last_wave": null,
-      "last_upstream": null,
-      "last_pr": null,
-      "note": "enrolled by ADR-0010 §5 as label-only ENGINE-PIN: engine version lives as PIN=\"0.10.1\" in both run.sh launchers; hub agents/skills are hub-authored adaptations of upstream copilot-integration carriers (verified divergent at v0.10.2) → content refresh is a manual port, drift issue stays its signal; hub label (0.10.8) is deliberately decoupled from engine (hotfix precedent)"
+      "anchor_tag": "v0.11.1",
+      "last_train_utc": "2026-12-30T00:27:03+00:00",
+      "last_wave": "label-only",
+      "last_upstream": "0.11.1",
+      "last_pr": 90,
+      "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     },
     "a2a-orchestrator": {
       "class": "label-only",
