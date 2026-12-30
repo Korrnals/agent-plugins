@@ -38,11 +38,11 @@
     },
     "jira-tempo-mcp": {
       "class": "label-only",
-      "anchor_tag": "v0.11.1",
-      "last_train_utc": "2026-12-30T00:27:03+00:00",
+      "anchor_tag": "v0.12.0",
+      "last_train_utc": "2026-12-30T08:14:41+00:00",
       "last_wave": "label-only",
-      "last_upstream": "0.11.1",
-      "last_pr": 90,
+      "last_upstream": "0.12.0",
+      "last_pr": null,
       "note": "auto-train state (ADR-0008); anchor_tag = last synced upstream tag"
     },
     "a2a-orchestrator": {
