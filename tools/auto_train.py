@@ -266,9 +266,9 @@ PLUGINS = {
     },
     "jira-tempo-mcp": {
         # label-only, engine-pin mode: the engine is a PyPI package pinned in
-        # the plugin launchers (run.sh x3 — wrapper copies + the vscode tree
-        # mirror, all must move together or validate's mirror-parity gate
-        # counts a third WARN); the hub's agent/skill payloads
+        # the plugin launchers (run.sh x6 — the five channel instances + the
+        # vscode tree mirror, all must move together or validate's
+        # mirror-parity gate counts a third WARN); the hub's agent/skill payloads
         # are hub-authored adaptations of the upstream integration carriers
         # (verified divergent at v0.10.2 — 24-vs-25-tool policy wording,
         # rewritten zcode agent). Content refresh = manual port; the drift
@@ -281,6 +281,9 @@ PLUGINS = {
         "pin_files": (
             "plugins/jira-tempo-mcp/vscode/mcp/run.sh",
             "plugins/jira-tempo-mcp/zcode/mcp/run.sh",
+            "plugins/jira-tempo-mcp/pi/mcp/run.sh",
+            "plugins/jira-tempo-mcp/hermes/mcp/run.sh",
+            "plugins/jira-tempo-mcp/qwen/mcp/run.sh",
             "vscode/plugins/jira-tempo-mcp/mcp/run.sh",
         ),
         "pin_re": re.compile(r'PIN="(?P<ver>[\d][\w.\-+]*)"'),
