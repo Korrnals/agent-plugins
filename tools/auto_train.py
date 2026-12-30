@@ -1255,6 +1255,28 @@ def wait_mergeable(repo, pr_number, want_head, attempts=20, pause=3):
     return False
 
 
+def check_pin_coverage(plugin, cfg, root):
+    """An engine-pin train must sync EVERY launcher copy in the plugin
+    footprint (instance trees + the vscode wrapper): a missed copy desyncs
+    mirror parity, adds a third WARN and burns the validate gate mid-wave
+    (jtm v0.11.0 failure, 2026-12-29)."""
+    import glob as _glob
+    pinned = set()
+    for pat in (f"plugins/{plugin}/*/mcp/*.sh", f"vscode/plugins/{plugin}/mcp/*.sh"):
+        for rel in _glob.glob(os.path.join(root, pat)):
+            relp = os.path.relpath(rel, root)
+            try:
+                if "PIN=" in read_text(rel):
+                    pinned.add(relp)
+            except OSError:
+                continue
+    missing = sorted(pinned - set(cfg.get("pin_files", ())))
+    if missing:
+        raise TrainError(
+            "engine-pin coverage: launcher copies carrying PIN= are missing "
+            f"from PLUGINS[{plugin!r}]['pin_files']: {missing} — add them to the catalog")
+
+
 def train(plugin, upstream_tag_arg, apply_mode, root, force):
     report = []
     plan_only = not apply_mode
@@ -1319,6 +1341,7 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
         # runs it syncs the PIN and re-locks the label to the upstream
         # version. Upstream releases inside (pin, label] do not auto-signal —
         # documented collision band (ADR-0010 §5).
+        check_pin_coverage(plugin, cfg, root)
         pin_now = read_engine_pin(root, cfg)
         if upstream == pin_now:
             raise TrainUncertain(f"engine pin already at {pin_now} — nothing to sync (no train)")

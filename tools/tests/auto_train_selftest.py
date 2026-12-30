@@ -866,7 +866,8 @@ def scenario_i(module):
             with open(path, "w") as fh:
                 json.dump({"name": "jira-tempo-mcp", "version": "0.10.8"}, fh)
         for rel in ("plugins/jira-tempo-mcp/vscode/mcp/run.sh",
-                    "plugins/jira-tempo-mcp/zcode/mcp/run.sh"):
+                    "plugins/jira-tempo-mcp/zcode/mcp/run.sh",
+                    "vscode/plugins/jira-tempo-mcp/mcp/run.sh"):
             path = os.path.join(hub, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as fh:
