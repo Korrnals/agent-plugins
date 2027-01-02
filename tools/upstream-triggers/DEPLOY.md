@@ -143,17 +143,17 @@ wrong-nebula/sculta is third-party: no push/admin there, so no notify workflow
 can be installed upstream. Instead a FORK in our namespace — `Korrnals/sculta`
 at authoring time, SINCE MOVED to `vesmaro/sculta` (old URL 301-redirects; the
 sync/notify workflow is active on the new location, secrets resealed 2026-12-30;
-`tools/ensure_sculta_fork.py` still references the old path — follow-up board
-card) — mirrors the upstream and carries the trigger. The fork's only job is the
+`tools/ensure_sculta_fork.py` targets the new path since card 614a0b93) —
+mirrors the upstream and carries the trigger. The fork's only job is the
 notify: the hub audit still reads npm (`registry.npmjs.org/sculta-3d`) as
 sculta's source of truth, and sculta stays in `AUTO_LABEL_BUMP` (label-only
 auto-PR).
 
 | Piece | Location | Ships with |
 |---|---|---|
-| Fork-ensure tool | `tools/ensure_sculta_fork.py` (modes: default ensure, `--dry-run`, `--set-secret`) | hub branch |
-| Fork sync workflow | `tools/upstream-triggers/Korrnals-sculta/sync-upstream.yml` (staging) | copied into the FORK as `.github/workflows/sync-upstream.yml` |
-| Fork secret | `HUB_NOTIFY_TOKEN` on `Korrnals/sculta` | deploy phase (Step F3) |
+| Fork-ensure tool | `tools/ensure_sculta_fork.py` (modes: default ensure, `--dry-run`, `--set-secret`, `--self-test`) | hub branch |
+| Fork sync workflow | `tools/upstream-triggers/Korrnals-sculta/sync-upstream.yml` (staging; the directory name is a leftover of the pre-org-move location — the workflow itself targets `vesmaro/sculta`) | copied into the FORK as `.github/workflows/sync-upstream.yml` |
+| Fork secret | `HUB_NOTIFY_TOKEN` on `vesmaro/sculta` | deploy phase (Step F3) |
 
 ### F1 — Create the fork + enable Actions (idempotent)
 
@@ -164,11 +164,11 @@ GH_TOKEN=<same PAT> python3 tools/ensure_sculta_fork.py                         
 
 Sequence (every HTTP status reported verbatim; reruns are no-ops once done):
 
-1. `GET /repos/Korrnals/sculta` — 200 means the fork exists (skip creation);
+1. `GET /repos/vesmaro/sculta` — 200 means the fork exists (skip creation);
    404 → `POST /repos/wrong-nebula/sculta/forks` (202, async) and poll the
    GET until 200 (up to 180 s, 10 s interval — override with
    `--poll-timeout` / `--poll-interval`).
-2. `PUT /repos/Korrnals/sculta/actions/permissions`
+2. `PUT /repos/vesmaro/sculta/actions/permissions`
    `{"enabled": true, "allowed_actions": "all"}` → 204. Without this the sync
    workflow will not run.
 
@@ -180,12 +180,12 @@ and the notify secret.
 ### F2 — Upload the sync workflow to the FORK
 
 Copy `tools/upstream-triggers/Korrnals-sculta/sync-upstream.yml` to
-`Korrnals/sculta` → `.github/workflows/sync-upstream.yml` on the fork's
+`vesmaro/sculta` → `.github/workflows/sync-upstream.yml` on the fork's
 default branch. Two paths:
 
-- git path: `gh repo clone Korrnals/sculta` → copy the file → commit
+- git path: `gh repo clone vesmaro/sculta` → copy the file → commit
   (`ci: sync upstream sculta and notify hub (D10)`) → push;
-- contents API path: `PUT /repos/Korrnals/sculta/contents/.github/workflows/sync-upstream.yml`
+- contents API path: `PUT /repos/vesmaro/sculta/contents/.github/workflows/sync-upstream.yml`
   with the base64 content (needs contents:write on the fork).
 
 What the workflow does per run (schedule 05:30 UTC daily + manual
@@ -216,7 +216,7 @@ and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
 
 ### F4 — Verification (fork path)
 
-1. `Korrnals/sculta` → Actions → "Sync upstream and notify hub" → run
+1. `vesmaro/sculta` → Actions → "Sync upstream and notify hub" → run
    workflow (workflow_dispatch). First run with a new upstream release:
    merge + tag + fork release + `repository_dispatch delivered (HTTP 204)`.
    A second run must print `fork already has tag ... — no new upstream
@@ -250,6 +250,10 @@ and the hub's daily 06:00 UTC sweep is the safety net (it reads npm directly).
   nor the 06:30Z train started on time). When a day shows no audit run,
   re-fire it via `workflow_dispatch` (optionally scoped to one plugin) —
   that is the documented fallback of the detection chain, not an incident.
+  The audit now watchdogs itself (card 614a0b93): >26h without a prior
+  scheduled run opens/refreshes ONE `[schedule-sentinel] Upstream currency
+  audit schedule stale` issue in the hub — that issue is the machine signal
+  to re-fire; healthy days stay silent.
 - Audit tool exit codes: `0` no drift, `2` drift, `3` uncertain
   (network-error / no-release / unmapped — never treated as up-to-date),
   `1` usage error. The hub job turns `3` into a red run after processing any

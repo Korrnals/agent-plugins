@@ -21,6 +21,18 @@ name: Upstream currency audit
 # uncertain rows (network-error / no-release / unmapped — an incomplete audit
 # must be visible), 0 otherwise. Drift itself does NOT fail the job: the
 # tracking issue / auto-PR is the designed signal.
+#
+# Schedule sentinel (card 614a0b93): the final step (runs `always()`) checks
+# the health of THIS workflow's own `schedule` trigger via
+# evaluate_schedule_sentinel() — >26h without a prior scheduled run (the
+# current run excluded; only event=schedule runs count) is stale: a
+# ::warning:: line, a job-summary section, and ONE idempotent
+# [schedule-sentinel] issue (created or refreshed, never duplicated, assignee
+# best-effort). Healthy runs stay silent (no issue, no warning). The sentinel
+# is a visibility path only: it never exits non-zero, never blocks drift
+# processing or the auto-train emit, and fails open on transient API errors
+# (a skipped/delayed schedule must still be loud — that is exactly the blind
+# spot it watches).
 
 on:
   schedule:
@@ -42,6 +54,7 @@ permissions:
   issues: write
   contents: write
   pull-requests: write
+  actions: read # sentinel reads this workflow's run list (GET /actions/workflows/.../runs)
 
 concurrency:
   group: upstream-currency-audit
@@ -365,3 +378,85 @@ jobs:
           print("verdict: processed (exit 0)")
           DRIVER_EOF
           cat currency-audit-summary.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+
+      - name: Schedule sentinel (watchdog for the schedule trigger itself)
+        # Runs under always(): the watchdog must fire even when the audit or
+        # the drift processing step turned the job red. It never exits
+        # non-zero and never masks the original failure.
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # GITHUB_RUN_ID (default Actions env) excludes the currently running
+          # schedule run — it must never count itself as the freshness proof.
+        run: |
+          set -euo pipefail
+          python3 << 'SENTINEL_EOF'
+          import datetime
+          import json
+          import os
+          import subprocess
+          import sys
+
+          sys.path.insert(0, "tools")
+          import upstream_currency as uc
+
+          REPO = os.environ["REPO"]
+          OWNER = os.environ["OWNER"]
+          RUN_URL = os.environ["RUN_URL"]
+          CURRENT_RUN_ID = os.environ.get("GITHUB_RUN_ID", "")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
+
+          def gh(*args):
+              result = subprocess.run(["gh", *args], capture_output=True, text=True)
+              if result.returncode != 0:
+                  raise RuntimeError(
+                      f"gh {' '.join(args)} failed (rc={result.returncode}): "
+                      f"{result.stderr[-300:]}")
+              return result.stdout
+
+          def remember(block):
+              """Job summary + the persistent audit summary artifact."""
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write(block + "\n")
+              with open("currency-audit-summary.md", "a", encoding="utf-8") as fh:
+                  fh.write(block + "\n")
+
+          # Fail open: a transient gh/API error must never crash the audit.
+          try:
+              payload = gh("api",
+                           f"repos/{REPO}/actions/workflows/"
+                           f"upstream-currency-audit.yml/runs?event=schedule&per_page=10")
+              runs = json.loads(payload).get("workflow_runs", [])
+              status = uc.evaluate_schedule_sentinel(runs, current_run_id=CURRENT_RUN_ID)
+          except Exception as exc:
+              print(f"::warning::[schedule-sentinel] fail-open: could not evaluate "
+                    f"schedule freshness ({exc})")
+              sys.exit(0)
+
+          if not status["stale"]:
+              # Healthy: an OK line only — no issue, no warning, zero noise.
+              print(f"[schedule-sentinel] OK — {status['reason']}")
+              remember(status["summary_markdown"])
+              sys.exit(0)
+
+          print(status["warning_line"])
+          remember(status["summary_markdown"])
+          try:
+              upserted = uc.upsert_sentinel_issue(
+                  REPO, status, gh, owner=OWNER,
+                  now_str=datetime.datetime.now(datetime.timezone.utc).strftime(
+                      "%Y-%m-%d %H:%M UTC"),
+                  run_url=RUN_URL)
+              if upserted["number"] is not None:
+                  verb = "created" if upserted["created"] else "refreshed"
+                  print(f"[schedule-sentinel] issue {verb} #{upserted['number']} "
+                        f"(issue stays open until the schedule is seen healthy)")
+          except Exception as exc:
+              print(f"::warning::[schedule-sentinel] issue upsert failed "
+                    f"(visibility only, the audit continues) ({exc})")
+          sys.exit(0)
+          SENTINEL_EOF

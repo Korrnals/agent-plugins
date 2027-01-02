@@ -121,8 +121,17 @@ Hard guards:
 Rollback (apply mode): ANY red gate or failed step before the merge → the
 train branch is deleted (local + remote, which closes any PR), the drift
 issue gets a `::error::auto-train failed: <gate>` comment, exit non-zero.
-Failures AFTER a successful merge leave the tree on main (honest partial
-state, reported on the issue and to the caller — never silently swallowed).
+Failures BEFORE branch creation have no branch to roll back — the driver
+still comments `::error::auto-train failed: <reason>` on the drift issue
+(nothing to clean, the worktree is left exactly as it was) — and dry-run
+keeps its no-GitHub-writes contract (stderr only). Failures AFTER a
+successful merge leave the tree on main (honest partial state, reported on
+the issue and to the caller — never silently swallowed). The workflow adds
+the last net: its `if: failure()` step names the exact failed step/gate for
+failures that hit before the tool even started (checkout, deps, the tag
+clones — ADR-0008 §7, card 6686bf1b) via resolve_failed_gate() /
+build_early_failure_body(), deduplicated against the tool's own comment by
+should_comment_early_failure().
 
 GitHub interactions run through the `gh` CLI (GH_TOKEN in CI). The upstream
 clone is READ-ONLY here (git diff/show/archive/rev-parse only) — locally
@@ -1719,15 +1728,19 @@ def train(plugin, upstream_tag_arg, apply_mode, root, force):
     except RedGate as exc:
         problems = rollback_branch(root, branch, pushed, base_sha)
         notify_failure(root, plugin, str(exc), problems)
+        exc.reported = True  # main() must not double-comment
         raise
     except TrainError as exc:
         problems = rollback_branch(root, branch, pushed, base_sha)
         notify_failure(root, plugin, str(exc), problems)
+        exc.reported = True  # main() must not double-comment
         raise
     except (subprocess.CalledProcessError, OSError) as exc:
         problems = rollback_branch(root, branch, pushed, base_sha)
-        notify_failure(root, plugin, f"infrastructure failure: {exc}", problems)
-        raise TrainError(f"infrastructure failure: {exc}") from exc
+        wrapped = TrainError(f"infrastructure failure: {exc}")
+        notify_failure(root, plugin, str(wrapped), problems)
+        wrapped.reported = True  # main() must not double-comment
+        raise wrapped from exc
 
 
 def resolve_clone(plugin="vesma"):
@@ -1742,20 +1755,97 @@ def write_temp_notes(body):
     return handle.name
 
 
-def notify_failure(root, plugin, reason, rollback_problems):
-    """Loud failure notice on the drift issue; never silent."""
-    print(f"::error::auto-train failed: {reason}", file=sys.stderr)
+AUTO_TRAIN_FAILURE_MARK = "::error::auto-train failed:"
+
+PRE_BRANCH_FAILURE_NOTE = (
+    "No train branch was created (the failure hit before branch creation); "
+    "no merge, no tag, no release. The drift issue stays open.")
+
+
+def notify_failure(root, plugin, reason, rollback_problems, note=None):
+    """Loud failure notice on the drift issue; never silent. ``note`` replaces
+    the default rollback tail — the pre-branch path (failure before the branch
+    existed, nothing to roll back) passes PRE_BRANCH_FAILURE_NOTE so the
+    comment stays truthful."""
+    print(f"{AUTO_TRAIN_FAILURE_MARK} {reason}", file=sys.stderr)
     if rollback_problems:
         print(f"::error::rollback problems: {rollback_problems}", file=sys.stderr)
+    if rollback_problems:
+        tail = "\n\nRollback problems: " + "; ".join(rollback_problems)
+    else:
+        tail = note or ("\n\nTrain branch deleted; no merge, no tag, no release. "
+                        "The drift issue stays open.")
     try:
         number = find_drift_issue(root, plugin)
         if number:
-            issue_comment(root, number, "::error::auto-train failed: " + reason +
-                          ("\n\nRollback problems: " + "; ".join(rollback_problems)
-                           if rollback_problems else
-                           "\n\nTrain branch deleted; no merge, no tag, no release. The drift issue stays open."))
+            issue_comment(root, number, f"{AUTO_TRAIN_FAILURE_MARK} {reason}" + tail)
     except Exception as exc:  # noqa: BLE001 — the failure must still exit non-zero
         print(f"::warning::could not comment the drift issue: {exc}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------
+# Workflow early-failure support (ADR-0008 §7 visibility, card 6686bf1b)
+#
+# .github/workflows/auto-train.yml ids every pre-branch step of the train job
+# and, under `if: failure()`, resolves THE failed gate with
+# resolve_failed_gate() and comments the [currency-drift] issue with
+# build_early_failure_body() — the machine trail lands on the issue even when
+# the failure hit BEFORE auto_train.py could report anything (checkout, pip
+# install, a tag clone whose ref does not exist). should_comment_early_failure()
+# suppresses the duplicate when the tool's own notify_failure already posted
+# for this run. The step never closes the issue and never masks the red run.
+# ---------------------------------------------------------------------------
+
+# Step ids in auto-train.yml (job `train`) in execution order -> gate label.
+TRAIN_STEP_GATES = (
+    ("checkout", "checkout"),
+    ("setup_python", "setup-python"),
+    ("install_deps", "install_deps"),
+    ("clone_vesma", "clone_vesma"),
+    ("fetch_vesma_tags", "fetch_vesma_tags"),
+    ("clone_gcw", "clone_gcw"),
+    ("fetch_gcw_tags", "fetch_gcw_tags"),
+    ("clone_bathys", "clone_bathys"),
+    ("fetch_bathys_tags", "fetch_bathys_tags"),
+    ("run_train", "run_train"),
+)
+
+
+def resolve_failed_gate(step_conclusions):
+    """First step (execution order) whose conclusion == 'failure', as its
+    gate label; None when nothing failed — a green run must stay
+    comment-free. 'skipped' (conditional clones for other plugins) and any
+    other non-failure conclusion never match."""
+    for step_id, gate in TRAIN_STEP_GATES:
+        if str(step_conclusions.get(step_id, "")).lower() == "failure":
+            return gate
+    return None
+
+
+def build_early_failure_body(gate, plugin, version, mode, run_url):
+    """The machine comment left on the [currency-drift] issue when the train
+    failed before/without the tool's own notify_failure. Pure visibility: the
+    issue stays open (ADR-0008 §7) — this is never a state change."""
+    return (f"[auto-train] failed before branch creation: {gate} "
+            f"(plugin={plugin}, version={version or '-'}, mode={mode or '-'}, "
+            f"run={run_url or '-'}). Issue remains open per ADR-0008 §7.")
+
+
+def should_comment_early_failure(comments, gate):
+    """False when the tool itself already reported this failure on the issue
+    (notify_failure posts `::error::auto-train failed: ...`; under the
+    auto-train concurrency group the newest comment is this run's trail) —
+    posting again would be duplicate spam. Pre-train step failures
+    (gate != 'run_train') always comment: auto_train.py never ran, so nothing
+    can have reported. A green run never reaches this (resolve_failed_gate()
+    returned None and the workflow step is a no-op)."""
+    if gate != "run_train":
+        return True
+    if not comments:
+        return True
+    newest = comments[-1]
+    body = newest.get("body", "") if isinstance(newest, dict) else ""
+    return AUTO_TRAIN_FAILURE_MARK not in body
 
 
 # ---------------------------------------------------------------------------
@@ -1785,7 +1875,18 @@ def main(argv=None):
         print("verdict: NO-OP (honest) — exit 0")
         return EXIT_OK
     except TrainError as exc:
-        print(f"::error::auto-train failed: {exc}", file=sys.stderr)
+        if not getattr(exc, "reported", False):
+            # Escaped train() without its own issue notice — a pre-branch
+            # failure (dirty worktree, delta conflict, missing anchor/tag...)
+            # or any dry-run failure. ADR-0008 §7: every apply-mode failure
+            # leaves the machine trail on the drift issue; dry-run keeps its
+            # no-GitHub-writes contract (stderr only). Nothing to roll back —
+            # the worktree is untouched by construction.
+            if args.apply:
+                notify_failure(root, args.plugin, str(exc), [],
+                               note=PRE_BRANCH_FAILURE_NOTE)
+            else:
+                print(f"{AUTO_TRAIN_FAILURE_MARK} {exc}", file=sys.stderr)
         return EXIT_FAILURE
     print("== auto-train " + ("APPLY" if args.apply else "DRY-RUN") + f" — {args.plugin} ==")
     for line in report:

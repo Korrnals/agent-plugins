@@ -36,6 +36,15 @@ name: Auto-train (detect → sync → release)
 # The upstream vesma tree is shallow-cloned by tag from vesmaro/vesma into
 # ./upstream-vesma and handed to the tool via VESMA_UPSTREAM_CLONE (the tool
 # uses the tree READ-ONLY).
+#
+# Early-failure visibility (ADR-0008 §7, card 6686bf1b): every pre-branch
+# step of the train job carries an explicit id; a final `if: failure()` step
+# resolves THE failed gate (tools/auto_train.py resolve_failed_gate) and
+# comments the `[currency-drift] <plugin> ...` issue with the machine trail —
+# covering failures that hit BEFORE auto_train.py could report (checkout,
+# deps, a tag clone whose ref does not exist). It deduplicates against the
+# tool's own ::error:: comment, never closes the issue, never masks the red
+# run, and swallows only its own API errors.
 
 on:
   schedule:
@@ -215,17 +224,21 @@ jobs:
       MODE: ${{ github.event.inputs.mode || 'apply' }}
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           fetch-depth: 0
 
       - uses: actions/setup-python@v5
+        id: setup_python
         with:
           python-version: "3.12"
 
       - name: Install validate dependencies (strict CI gate needs PyYAML)
+        id: install_deps
         run: python3 -m pip install --quiet pyyaml
 
       - name: Shallow-clone upstream vesma by tag (read-only delta source)
+        id: clone_vesma
         if: ${{ env.PLUGIN == 'vesma' }}
         uses: actions/checkout@v4
         with:
@@ -234,6 +247,7 @@ jobs:
           path: upstream-vesma
 
       - name: Fetch upstream anchor tags (delta audit needs anchor..new)
+        id: fetch_vesma_tags
         if: ${{ env.PLUGIN == 'vesma' }}
         run: |
           set -euo pipefail
@@ -246,6 +260,7 @@ jobs:
       # by tag with GCW's own builder on a git-archive materialization — the
       # clone itself stays read-only, no build runs inside it.
       - name: Shallow-clone upstream GCW mirror by tag (read-only build source)
+        id: clone_gcw
         if: ${{ env.PLUGIN == 'gcw' }}
         uses: actions/checkout@v4
         with:
@@ -254,6 +269,7 @@ jobs:
           path: upstream-gcw
 
       - name: Fetch GCW anchor tags (bundle rebuild needs the anchor tree)
+        id: fetch_gcw_tags
         if: ${{ env.PLUGIN == 'gcw' }}
         run: |
           set -euo pipefail
@@ -265,6 +281,7 @@ jobs:
       # verbatim-mirrors the upstream agents/ carriers; clone by tag + fetch
       # the anchor tag for the delta audit (same read-only recipe as vesma).
       - name: Shallow-clone upstream bathys by tag (read-only delta source)
+        id: clone_bathys
         if: ${{ env.PLUGIN == 'bathys' }}
         uses: actions/checkout@v4
         with:
@@ -273,6 +290,7 @@ jobs:
           path: upstream-bathys
 
       - name: Fetch bathys anchor tags (delta audit needs anchor..new)
+        id: fetch_bathys_tags
         if: ${{ env.PLUGIN == 'bathys' }}
         run: |
           set -euo pipefail
@@ -281,6 +299,7 @@ jobs:
           git -C upstream-bathys tag --list 'v*' | tail -5
 
       - name: Run the auto-train
+        id: run_train
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VESMA_UPSTREAM_CLONE: ${{ github.workspace }}/upstream-vesma
@@ -296,3 +315,82 @@ jobs:
           fi
           python3 tools/auto_train.py "$PLUGIN" \
             --upstream-tag "v$UPSTREAM_VERSION" $ARGS --root "$GITHUB_WORKSPACE"
+
+      # ADR-0008 §7 (card 6686bf1b): ANY failure must leave the machine trail
+      # on the [currency-drift] issue — including failures that hit BEFORE
+      # auto_train.py could report (checkout, deps, a tag clone whose ref does
+      # not exist). The step never closes the issue, never turns the red job
+      # green, deduplicates against the tool's own ::error:: comment, and
+      # handles its own API errors (a comment failure must not add noise).
+      - name: Comment early failure on drift issue (ADR-0008 §7)
+        if: ${{ failure() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STEP_CHECKOUT: ${{ steps.checkout.conclusion }}
+          STEP_SETUP_PYTHON: ${{ steps.setup_python.conclusion }}
+          STEP_INSTALL_DEPS: ${{ steps.install_deps.conclusion }}
+          STEP_CLONE_VESMA: ${{ steps.clone_vesma.conclusion }}
+          STEP_FETCH_VESMA_TAGS: ${{ steps.fetch_vesma_tags.conclusion }}
+          STEP_CLONE_GCW: ${{ steps.clone_gcw.conclusion }}
+          STEP_FETCH_GCW_TAGS: ${{ steps.fetch_gcw_tags.conclusion }}
+          STEP_CLONE_BATHYS: ${{ steps.clone_bathys.conclusion }}
+          STEP_FETCH_BATHYS_TAGS: ${{ steps.fetch_bathys_tags.conclusion }}
+          STEP_RUN_TRAIN: ${{ steps.run_train.conclusion }}
+        run: |
+          set -euo pipefail
+          python3 << 'EARLY_FAIL_EOF'
+          import json
+          import os
+          import sys
+
+          sys.path.insert(0, "tools")
+          try:
+              import auto_train as at
+          except Exception as exc:  # checkout itself failed -> no tools to load
+              print(f"::warning::early-failure comment skipped: "
+                    f"auto_train import failed ({exc})")
+              sys.exit(0)
+
+          REPO = os.environ["REPO"]
+          PLUGIN = os.environ["PLUGIN"]
+          VERSION = os.environ.get("UPSTREAM_VERSION", "")
+          MODE = os.environ.get("MODE", "apply")
+          RUN_URL = os.environ.get("RUN_URL", "")
+
+          conclusions = {
+              step_id: os.environ.get("STEP_" + step_id.upper(), "")
+              for step_id, _gate in at.TRAIN_STEP_GATES
+          }
+          gate = at.resolve_failed_gate(conclusions)
+          if gate is None:
+              # Green runs (or conclusions the resolver does not map) stay
+              # comment-free by design.
+              print("early-failure: no failed step resolved — nothing to comment")
+              sys.exit(0)
+
+          try:
+              number = at.find_drift_issue(".", PLUGIN)
+              if not number:
+                  print(f"early-failure: no open [currency-drift] issue for "
+                        f"{PLUGIN} — nothing to comment")
+                  sys.exit(0)
+              comments = json.loads(
+                  at.run_gh("api",
+                            f"repos/{REPO}/issues/{number}/comments?per_page=100",
+                            check=False).stdout or "[]")
+              if not at.should_comment_early_failure(comments, gate):
+                  print(f"early-failure: the train tool already reported this "
+                        f"failure on issue #{number} — duplicate suppressed")
+                  sys.exit(0)
+              body = at.build_early_failure_body(gate, PLUGIN, VERSION, MODE, RUN_URL)
+              at.issue_comment(".", number, body)
+              print(f"early-failure: machine comment posted on issue #{number} "
+                    f"(gate {gate}); issue remains open")
+          except Exception as exc:
+              # Own-API errors only — the original job failure stays red.
+              print(f"::warning::early-failure comment failed "
+                    f"(the job stays red) ({exc})")
+              sys.exit(0)
+          EARLY_FAIL_EOF
