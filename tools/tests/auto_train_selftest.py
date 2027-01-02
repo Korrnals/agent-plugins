@@ -38,6 +38,18 @@ Scenario map (owner brief 27.12):
                          pin = honest no-op (no downgrade), metadata guard on
   (j) catalog refusals → undeclared plugin = hub defect; unmapped = closed
                          decision with reason + return condition (ADR-0010 §1)
+  (k) early-failure     → the .github/workflows/auto-train.yml contract
+                         (ADR-0008 §7, card 6686bf1b): YAML parses, every
+                         pre-branch step carries an id, one if: failure()
+                         step reads every STEP_* conclusion, never closes
+                         the issue, and routes through the tool's
+                         resolve_failed_gate / build_early_failure_body /
+                         should_comment_early_failure (gate resolution,
+                         execution order, green = silent, dedup)
+  (l) pre-branch fail   → dirty worktree in apply mode: rc=1, the drift
+                         issue still gets the ::error:: machine comment
+                         (nothing to roll back — the dirty tree survives),
+                         HEAD unmoved, no branch, issue stays open
 
 The gcw scenarios stub `build_bundle` at the module boundary (a real GCW
 builder run is exercised live by the DRY-RUN trains, not by the fixture —
@@ -974,6 +986,129 @@ def scenario_j(module):
           and "to automate:" in joined2, joined2[:300])
 
 
+# ---------------------------------------------------------------------------
+# Early-failure visibility (ADR-0008 §7, card 6686bf1b)
+# ---------------------------------------------------------------------------
+
+WORKFLOW_REL = os.path.join(".github", "workflows", "auto-train.yml")
+
+
+def scenario_k(module):
+    print("== (k) early-failure visibility: workflow contract + gate resolution ==")
+    try:
+        import yaml
+    except ImportError:
+        check("k: PyYAML present for the workflow-shape gate", False,
+              "PyYAML is required for the workflow contract checks (CI installs it)")
+        return
+    with open(os.path.join(REPO, WORKFLOW_REL), "r", encoding="utf-8") as fh:
+        wf = yaml.safe_load(fh)
+    check("k: auto-train.yml parses as YAML with a train job",
+          isinstance(wf, dict) and isinstance(wf.get("jobs", {}).get("train"), dict),
+          str(type(wf)))
+    train = wf["jobs"]["train"]
+    steps = [s for s in train.get("steps", []) if isinstance(s, dict)]
+    ids = [s.get("id") for s in steps]
+    required_ids = {step_id for step_id, _gate in module.TRAIN_STEP_GATES}
+    check("k: every pre-branch step carries an explicit id (gate detection surface)",
+          required_ids <= set(ids), f"ids={ids} missing={sorted(required_ids - set(ids))}")
+    early = [s for s in steps if s.get("if") == "${{ failure() }}"]
+    check("k: exactly one if: failure() early-failure step exists",
+          len(early) == 1, f"got {len(early)}")
+    if early:
+        env = early[0].get("env") or {}
+        step_envs = {k for k in env if k.startswith("STEP_")}
+        want = {"STEP_" + step_id.upper() for step_id in required_ids}
+        check("k: early-failure step reads every step conclusion via STEP_* env",
+              want <= step_envs, f"missing={sorted(want - step_envs)}")
+        script = early[0].get("run", "")
+        check("k: early-failure step never closes the drift issue",
+              "state=closed" not in script, "script must not PATCH state=closed")
+        check("k: early-failure step routes through the tool's helpers",
+              "resolve_failed_gate" in script and "build_early_failure_body" in script
+              and "should_comment_early_failure" in script,
+              "script must reuse the tested gate/dedup/body builders")
+
+    all_green = {step_id: "success" for step_id, _ in module.TRAIN_STEP_GATES}
+    check("k: gate resolution picks the clone step on clone failure",
+          module.resolve_failed_gate({**all_green, "clone_vesma": "failure"}) == "clone_vesma",
+          str(module.resolve_failed_gate({**all_green, "clone_vesma": "failure"})))
+    check("k: gate resolution follows execution order on multiple failures",
+          module.resolve_failed_gate({"clone_vesma": "failure", "install_deps": "failure",
+                                      "checkout": "success"}) == "install_deps",
+          str(module.resolve_failed_gate({"clone_vesma": "failure", "install_deps": "failure",
+                                          "checkout": "success"})))
+    check("k: run_train failure resolves last (the tool boundary)",
+          module.resolve_failed_gate({**all_green, "run_train": "failure"}) == "run_train",
+          str(module.resolve_failed_gate({**all_green, "run_train": "failure"})))
+    check("k: green run resolves NO gate (zero effect when healthy)",
+          module.resolve_failed_gate(all_green) is None,
+          str(module.resolve_failed_gate(all_green)))
+    check("k: skipped conditional steps never resolve as failure",
+          module.resolve_failed_gate({"checkout": "success", "clone_vesma": "skipped"}) is None,
+          str(module.resolve_failed_gate({"checkout": "success", "clone_vesma": "skipped"})))
+
+    body = module.build_early_failure_body("clone_vesma", "vesma", "6.24.2", "apply",
+                                           "https://ci.example.invalid/run/9")
+    check("k: early-failure body carries gate/plugin/version/mode/run + open-issue note",
+          body.startswith("[auto-train] failed before branch creation: clone_vesma ")
+          and "plugin=vesma" in body and "version=6.24.2" in body
+          and "mode=apply" in body and "run=https://ci.example.invalid/run/9" in body
+          and "Issue remains open per ADR-0008 §7" in body, body)
+
+    check("k: dedup — a pre-train gate always comments (the tool never ran)",
+          module.should_comment_early_failure(
+              [{"body": module.AUTO_TRAIN_FAILURE_MARK + " stale"}], "clone_vesma") is True,
+          "pre-train gates must never be suppressed")
+    check("k: dedup — tool-reported run_train failure suppresses the duplicate",
+          module.should_comment_early_failure(
+              [{"body": "re-detected"}, {"body": module.AUTO_TRAIN_FAILURE_MARK + " gate validate RED"}],
+              "run_train") is False,
+          "newest comment already carries the failure mark")
+    check("k: dedup — run_train failure WITHOUT a tool comment still comments",
+          module.should_comment_early_failure([{"body": "re-detected"}], "run_train") is True,
+          "pre-branch tool crashes leave no comment — the workflow must")
+    check("k: dedup — empty comment list always comments",
+          module.should_comment_early_failure([], "run_train") is True, "")
+
+
+def scenario_l(module):
+    print("== (l) pre-branch failure comments the issue without rollback ==")
+    base = tempfile.mkdtemp(prefix="at-l-")
+    try:
+        upstream = build_upstream(base, UP_ANCHOR_FILES, "v1.4.9", {})
+        hub, _remote = build_hub(base, "1.4.2", {
+            "plugins/vesma/vscode/skills/vesma-code/SKILL.md": SKILL_A,
+        }, {})
+        stub = GhStub(hub, "[currency-drift] vesma 1.4.2 → 1.4.9",
+                      merge_sha_provider=lambda: git("rev-parse", "HEAD", cwd=hub).strip())
+        module.run_gh = stub
+        patch_gates(module)
+        module.__dict__["resolve_clone"] = lambda p=None: upstream
+        dirty = os.path.join(hub, "plugins", "vesma", "vscode", "dirty.txt")
+        with open(dirty, "w") as fh:
+            fh.write("uncommitted operator change\n")
+        head_before = git("rev-parse", "HEAD", cwd=hub)
+        rc = module.main(["vesma", "--upstream-tag", "v1.4.9", "--apply", "--root", hub])
+        joined = " ".join(" ".join(c) for c in stub.of("issues/47/comments"))
+        check("l: dirty worktree fails the apply train (rc=1)", rc == 1, f"rc={rc}")
+        check("l: machine failure comment recorded on the drift issue",
+              "::error::auto-train failed: worktree not clean" in joined, joined[:300])
+        check("l: comment names the pre-branch note (no branch was created)",
+              "No train branch was created" in joined, joined[:300])
+        check("l: the drift issue is never closed by a failure",
+              not stub.of("state=closed"), str(stub.of("state=closed")))
+        check("l: rollback did NOT nuke the dirty worktree",
+              os.path.isfile(dirty)
+              and open(dirty).read().startswith("uncommitted operator change"),
+              "the operator's uncommitted change must survive a pre-branch failure")
+        check("l: HEAD unmoved, no train branch",
+              git("rev-parse", "HEAD", cwd=hub) == head_before
+              and git("branch", "--list", "auto-train/*", cwd=hub).strip() == "", "")
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def main():
     print(f"auto_train_selftest — repo under test: {REPO}")
     module = load_module()
@@ -987,6 +1122,8 @@ def main():
     scenario_h(module)
     scenario_i(module)
     scenario_j(module)
+    scenario_k(module)
+    scenario_l(module)
 
     passed = sum(1 for _n, ok, _d in RESULTS if ok)
     failed = [(n, d) for n, ok, d in RESULTS if not ok]

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Ensure the Korrnals/sculta fork of wrong-nebula/sculta exists and is ready.
+"""Ensure the vesmaro/sculta fork of wrong-nebula/sculta exists and is ready.
 
 D10 owner directive: wrong-nebula/sculta is third-party (no push/admin there),
 so the currency trigger is carried by a FORK in our namespace with automatic
-upstream mirroring. This tool runs the idempotent fork-ensure sequence via the
-API token (read from GH_TOKEN / GITHUB_TOKEN env — never printed, never
-written to disk):
+upstream mirroring. The fork was created as `Korrnals/sculta` at authoring
+time and SINCE MOVED to `vesmaro/sculta` with the 2026-12-30 org move (the
+old URL 301-redirects); this tool targets the new home (card 614a0b93).
+It runs the idempotent fork-ensure sequence via the API token (read from
+GH_TOKEN / GITHUB_TOKEN env — never printed, never written to disk):
 
-    GET  /repos/Korrnals/sculta                     -> 200: fork exists (skip)
-    POST /repos/wrong-nebula/sculta/forks           -> 202 (async creation)
-        {"default_branch": true}                    then poll GET until 200
-    PUT  /repos/Korrnals/sculta/actions/permissions -> 204
+    GET  /repos/vesmaro/sculta                     -> 200: fork exists (skip)
+    POST /repos/wrong-nebula/sculta/forks          -> 202 (async creation)
+        {"default_branch": true}                   then poll GET until 200
+    PUT  /repos/vesmaro/sculta/actions/permissions -> 204
         {"enabled": true, "allowed_actions": "all"}
 
 Every step's HTTP status is reported verbatim. Exit 0 on success, 1 on loud
@@ -27,6 +29,8 @@ Modes:
                      encryption; when absent this env refuses — use the manual
                      UI path documented in tools/upstream-triggers/DEPLOY.md.
                      This tool never pip-installs anything.
+    --self-test      fixture suite over a mocked api_request (no network,
+                     no writes)
 
 The fork's only job is to carry the notify trigger: the hub audit still reads
 npm (registry.npmjs.org/sculta-3d) as sculta's source of truth — see
@@ -43,10 +47,10 @@ import urllib.error
 import urllib.request
 
 API = "https://api.github.com"
-FORK_OWNER = "Korrnals"
+FORK_OWNER = "vesmaro"
 FORK_REPO = "sculta"
 SOURCE_REPO = "wrong-nebula/sculta"
-USER_AGENT = "Korrnals-agent-plugins-ensure-sculta-fork"
+USER_AGENT = "vesmaro-agent-plugins-ensure-sculta-fork"
 SECRET_NAME = "HUB_NOTIFY_TOKEN"
 
 EXIT_OK = 0
@@ -106,7 +110,9 @@ def ensure_fork(token, dry_run, poll_timeout, poll_interval):
     fork_repo_path = f"/repos/{FORK_OWNER}/{FORK_REPO}"
     exists, status = fork_exists(token)
     if dry_run:
-        action = "skip (exists)" if exists else f"PLAN POST /repos/{SOURCE_REPO}/forks + poll {fork_repo_path}"
+        action = ("skip (exists)" if exists else
+                  f"POST /repos/{SOURCE_REPO}/forks + poll {fork_repo_path} "
+                  f"(async creation)")
         print(f"  PLAN: {action}")
     else:
         if not exists:
@@ -219,12 +225,139 @@ def set_secret(token):
     return True
 
 
+def run_self_test():
+    """Fixture suite over a mocked api_request — zero network, zero writes.
+
+    Covers: the moved fork home (vesmaro/sculta — card 614a0b93), the user
+    agent, fork_exists hitting /repos/vesmaro/sculta, both --dry-run plans
+    (fork present / absent, read-only), the write path (mocked 404 -> POST
+    202 -> poll 200 -> PUT 204), and --dry-run/--set-secret mutual exclusion.
+    """
+    import contextlib
+    import io
+
+    failures = []
+    checks = 0
+
+    def check(label, condition, detail=""):
+        nonlocal checks
+        checks += 1
+        if condition:
+            print(f"PASS {label}")
+        else:
+            print(f"FAIL {label}" + (f" — {detail}" if detail else ""))
+            failures.append(label)
+
+    saved_api = api_request
+
+    class Recorder:
+        """Mock api_request: records (method, path), serves a scripted
+        status sequence, then a benign 200 when the script runs dry."""
+
+        def __init__(self, script):
+            self.calls = []
+            self._script = list(script)
+
+        def __call__(self, method, path, token, payload=None, timeout=30):
+            self.calls.append((method, path))
+            if self._script:
+                return self._script.pop(0)
+            return 200, None, "{}"
+
+    def run_mode(argv, script):
+        rec = Recorder(script)
+        globals()["api_request"] = rec
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = main(argv)
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else 0
+        globals()["api_request"] = saved_api
+        return rec, out.getvalue() + err.getvalue(), code
+
+    saved_token_env = os.environ.get("GH_TOKEN")
+    os.environ["GH_TOKEN"] = "selftest-dummy-token"  # never printed; restored below
+    try:
+        check(
+            "fork home moved to the org: FORK_OWNER == 'vesmaro' (card 614a0b93)",
+            FORK_OWNER == "vesmaro" and f"/repos/{FORK_OWNER}/{FORK_REPO}" == "/repos/vesmaro/sculta",
+            f"got {FORK_OWNER}/{FORK_REPO}")
+        check(
+            "user agent names the new org",
+            USER_AGENT == "vesmaro-agent-plugins-ensure-sculta-fork", USER_AGENT)
+        check(
+            "upstream source unchanged (wrong-nebula/sculta stays the vendor repo)",
+            SOURCE_REPO == "wrong-nebula/sculta", SOURCE_REPO)
+
+        rec, out, code = run_mode(
+            [], [(200, {"id": 1}, "{}"), (204, None, "")])
+        check(
+            "fork present: GET /repos/vesmaro/sculta -> HTTP 200, then Actions PUT",
+            rec.calls[:1] == [("GET", "/repos/vesmaro/sculta")]
+            and "-> HTTP 200" in out and code == EXIT_OK
+            and rec.calls[-1] == ("PUT", "/repos/vesmaro/sculta/actions/permissions"),
+            f"calls={rec.calls} rc={code} out={out}")
+
+        rec, out, code = run_mode(["--dry-run"], [(200, {"id": 1}, "{}")])
+        check(
+            "dry-run 200: GET reported, PLAN: skip (exists), exit 0",
+            "-> HTTP 200" in out and "/repos/vesmaro/sculta" in out
+            and "PLAN: skip (exists)" in out and code == EXIT_OK, out)
+        check(
+            "dry-run 200: permissions PUT planned, not executed (read-only)",
+            "PLAN: PUT /repos/vesmaro/sculta/actions/permissions" in out
+            and rec.calls == [("GET", "/repos/vesmaro/sculta")], out)
+
+        rec, out, code = run_mode(["--dry-run"], [(404, None, '{"message": "Not Found"}')])
+        check(
+            "dry-run 404: PLAN forks POST + poll of the new fork path, exit 0",
+            "PLAN: POST /repos/wrong-nebula/sculta/forks" in out
+            and "poll /repos/vesmaro/sculta" in out and code == EXIT_OK
+            and rec.calls == [("GET", "/repos/vesmaro/sculta")], out)
+
+        rec, out, code = run_mode(["--poll-interval", "0"], [
+            (404, None, "{}"),
+            (202, None, "{}"),
+            (200, {"id": 1}, "{}"),
+            (204, None, ""),
+        ])
+        check(
+            "ensure sequence (mocked): POST forks 202 -> poll 200 -> PUT 204",
+            code == EXIT_OK and rec.calls == [
+                ("GET", "/repos/vesmaro/sculta"),
+                ("POST", "/repos/wrong-nebula/sculta/forks"),
+                ("GET", "/repos/vesmaro/sculta"),
+                ("PUT", "/repos/vesmaro/sculta/actions/permissions"),
+            ],
+            f"calls={rec.calls} rc={code} out={out}")
+
+        rec, out, code = run_mode(["--dry-run", "--set-secret"], [])
+        check(
+            "--dry-run and --set-secret are mutually exclusive (exit 2)",
+            code == 2 and "mutually exclusive" in out, f"rc={code} out={out}")
+    finally:
+        if saved_token_env is None:
+            os.environ.pop("GH_TOKEN", None)
+        else:
+            os.environ["GH_TOKEN"] = saved_token_env
+        globals()["api_request"] = saved_api
+
+    print()
+    if failures:
+        print(f"SELF-TEST FAILED: {len(failures)} of {checks} checks failed: {failures}")
+        return EXIT_FAILURE
+    print(f"SELF-TEST ALL-PASS ({checks} checks)")
+    return EXIT_OK
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="ensure_sculta_fork.py",
         description="Idempotent fork-ensure for wrong-nebula/sculta -> "
-        f"{FORK_OWNER}/{FORK_REPO} (D10 owner directive). Writes to GitHub — "
-        "deploy phase only.",
+        f"{FORK_OWNER}/{FORK_REPO} (D10 owner directive; fork moved to the "
+        "vesmaro org 2026-12-30). Writes to GitHub — deploy phase only.",
     )
     parser.add_argument(
         "--dry-run",
@@ -237,13 +370,20 @@ def main(argv=None):
         help="seal the HUB_NOTIFY_TOKEN env value into the fork's Actions "
         "secret (requires PyNaCl; manual UI path otherwise)",
     )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="run the mocked-fixture test suite (no network, no writes)",
+    )
     parser.add_argument("--poll-timeout", type=int, default=180)
     parser.add_argument("--poll-interval", type=float, default=10.0)
     args = parser.parse_args(argv)
 
-    token = token_from_env()
+    if args.self_test:
+        return run_self_test()
     if args.dry_run and args.set_secret:
         parser.error("--dry-run and --set-secret are mutually exclusive")
+    token = token_from_env()
 
     if args.set_secret:
         ok = set_secret(token)

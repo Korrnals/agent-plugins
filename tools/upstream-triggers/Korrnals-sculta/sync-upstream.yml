@@ -1,9 +1,11 @@
 name: Sync upstream and notify hub
 
 # D10 owner directive — wrong-nebula/sculta fork mirror (deployed to the FORK
-# Korrnals/sculta, never to wrong-nebula). Keeps the fork current with the
-# third-party upstream and fires the same upstream-released notify the owned
-# repos send, so the hub's upstream-currency-audit treats sculta like the rest.
+# vesmaro/sculta, never to wrong-nebula; the fork was created as
+# Korrnals/sculta and moved to the vesmaro org on 2026-12-30 — card 614a0b93).
+# Keeps the fork current with the third-party upstream and fires the same
+# upstream-released notify the owned repos send, so the hub's
+# upstream-currency-audit treats sculta like the rest.
 #
 # The fork's only job is to carry the trigger: the hub audit still reads npm
 # (registry.npmjs.org/sculta-3d) as sculta's source of truth.
@@ -118,7 +120,7 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/Korrnals/sculta/releases \
+            https://api.github.com/repos/vesmaro/sculta/releases \
             --data "$payload")
           if [ "$code" != "201" ]; then
             echo "::error::fork release creation returned HTTP $code (expected 201)" >&2
